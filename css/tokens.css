@@ -1,0 +1,93 @@
+/* ============================================================
+   TOKENS DE DISEÑO — Colectivo Doblecara
+   ------------------------------------------------------------
+   Todo el color, espaciado y tipografia del sistema vive aca,
+   como "custom properties" de CSS (variables). Ningun otro
+   archivo escribe un color literal: siempre var(--nombre).
+
+   La paleta replica la de la tienda (pagina_merch), para que
+   caja y tienda se vean como el mismo producto:
+     - fondo #0a0a0a  (el --background de app/globals.css)
+     - texto #fafafa  (el --foreground)
+     - escala de grises neutros
+     - el acento es BLANCO, no un color
+
+   Esa ultima decision es la clave de la identidad: la marca es
+   monocroma (el sello es negro puro o blanco puro), asi que el
+   color se reserva unicamente para señales de estado —
+   verde/ambar/rojo. Cuando algo aparece coloreado en pantalla,
+   significa que hay que mirarlo.
+   ============================================================ */
+
+:root {
+  /* ---- Superficies (de mas oscuro a mas claro) ----
+     Los grises corresponden a la escala "neutral" que usa la
+     tienda via Tailwind, para que los tonos calcen exactamente. */
+  --bg:          #0a0a0a;  /* fondo de la pagina */
+  --surface:     #171717;  /* tarjetas            (neutral-900) */
+  --surface-alt: #262626;  /* elementos internos  (neutral-800) */
+  --border:      #262626;  /* (neutral-800) */
+  --border-soft: #404040;  /* bordes de mas contraste (neutral-700) */
+
+  /* ---- Texto ---- */
+  --text:        #fafafa;  /* principal */
+  --text-muted:  #a3a3a3;  /* secundario (neutral-400) */
+  --text-faint:  #737373;  /* terciario  (neutral-500) */
+
+  /* ---- Acento: blanco sobre negro ----
+     Igual que los filtros activos de la tienda (bg-white text-black). */
+  --accent:       #fafafa;
+  --accent-hover: #ffffff;
+  --accent-text:  #0a0a0a;  /* texto que va encima del acento */
+
+  /* ---- Estados semanticos ----
+     Los unicos colores del sistema. Desaturados para que convivan
+     con el monocromo sin gritar. */
+  --ok:    #4ade80;
+  --warn:  #fbbf24;
+  --error: #f87171;
+
+  /* ---- Tipografia ----
+     La tienda usa Geist. Geist no viene instalada en Windows y una
+     PWA offline no puede descargar fuentes, asi que uso una cadena
+     de grotescas neutras ya presentes en el sistema, que es lo mas
+     cercano. Si consigues los .woff2 de Geist, se agregan con
+     @font-face y se ponen primeras en esta lista: es el unico
+     cambio necesario. */
+  --font-ui: "Segoe UI Variable Display", "Segoe UI", Inter, system-ui,
+             -apple-system, "Helvetica Neue", Arial, sans-serif;
+
+  /* Monoespaciada para montos: todos los digitos miden lo mismo,
+     asi las cifras quedan alineadas en columna y no "bailan"
+     al actualizarse. Critico en una pantalla de caja. */
+  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+
+  /* ---- Escala de espaciado ----
+     Una escala fija en vez de numeros arbitrarios mantiene el
+     ritmo visual consistente en toda la interfaz. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  /* ---- Radios ----
+     La tienda usa rounded-xl (12px) en las tarjetas de producto
+     y rounded-full en los filtros. Replicamos ambos. */
+  --radius:      12px;
+  --radius-sm:   8px;
+  --radius-full: 999px;
+
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+
+  /* ---- Zona tactil minima ----
+     44px es el minimo para que un dedo acierte sin precision.
+     En caja, con gente apurada y poca luz, esto pesa mas que la
+     estetica. */
+  --touch: 44px;
+
+  /* Transicion estandar. La tienda usa transition-colors en todo
+     lo interactivo; mantenemos el mismo gesto. */
+  --t: 150ms ease;
+}

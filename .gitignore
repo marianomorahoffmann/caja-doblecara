@@ -1,0 +1,16 @@
+# Sistema operativo
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Editores
+.vscode/
+.idea/
+
+# Respaldos y exports generados en uso real — son datos, no código
+datos/
+*.xlsx
+respaldo-*.json
+
+# Recortes de análisis de tipografía (regenerables)
+marca/analisis/

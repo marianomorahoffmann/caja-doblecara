@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <!-- viewport: sin esto, un celular renderiza la pagina como si fuera de 980px y todo se ve diminuto -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <!-- theme-color pinta la barra de titulo de la ventana cuando la PWA esta instalada -->
+  <meta name="theme-color" content="#0a0a0a">
+
+  <title>Caja Doblecara</title>
+
+  <!-- El manifest es lo que convierte esta pagina en "instalable".
+       Sin el, Chrome nunca ofrece el boton de Instalar. -->
+  <link rel="manifest" href="manifest.webmanifest">
+
+  <!-- tokens.css define los colores y medidas como variables.
+       app.css los consume. Separarlos permite cambiar toda la identidad
+       visual editando un solo archivo (util para cuando llegue el manual de marca). -->
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+  <header class="app-header">
+    <div class="brand">
+      <!-- Version blanca del sello, sobre el fondo negro de la app.
+           alt="" y aria-hidden porque el nombre ya esta en el <h1> de al lado;
+           anunciarlo dos veces solo estorba a un lector de pantalla. -->
+      <img class="brand-mark" src="img/logo-blanco.png" alt="" aria-hidden="true" width="40" height="40">
+      <div>
+        <h1>Caja Doblecara</h1>
+        <p class="brand-sub">Punto de venta para eventos</p>
+      </div>
+    </div>
+
+    <!-- Indicador de estado. Se actualiza desde JS.
+         data-state es un atributo propio que uso para que el CSS lo pinte
+         de distinto color segun el valor (ok / warn / error). -->
+    <div class="status" id="status" data-state="loading">
+      <span class="status-dot"></span>
+      <span class="status-text" id="status-text">Iniciando…</span>
+    </div>
+  </header>
+
+  <!-- Navegacion entre secciones. Por ahora solo una esta activa;
+       las demas se habilitan en las etapas siguientes. -->
+  <nav class="app-nav">
+    <button class="nav-btn is-active" data-view="inicio">Inicio</button>
+    <button class="nav-btn" data-view="caja" disabled>Caja</button>
+    <button class="nav-btn" data-view="productos" disabled>Productos</button>
+    <button class="nav-btn" data-view="turno" disabled>Turno</button>
+    <button class="nav-btn" data-view="datos" disabled>Datos</button>
+  </nav>
+
+  <main class="app-main" id="app-main">
+    <section class="view" data-view="inicio">
+      <div class="card">
+        <h2>Diagnóstico del sistema</h2>
+        <p class="muted">
+          Esta pantalla confirma que la aplicación puede funcionar sin internet.
+          Revisa que todo esté en verde antes de salir a un evento.
+        </p>
+
+        <!-- Lista de chequeos. JS la rellena en tiempo de ejecucion. -->
+        <ul class="checks" id="checks"></ul>
+
+        <div class="actions">
+          <button class="btn btn-primary" id="btn-install" hidden>Instalar aplicación</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- type="module" hace dos cosas importantes:
+       1. Permite usar import/export entre archivos JS.
+       2. El codigo se ejecuta despues de que el HTML termino de parsearse,
+          asi que no hace falta envolverlo en DOMContentLoaded. -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

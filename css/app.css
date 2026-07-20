@@ -1,0 +1,204 @@
+/* ============================================================
+   ESTILOS DE LA APLICACION
+   Consume las variables definidas en tokens.css via var(--nombre).
+   ============================================================ */
+
+/* Reset minimo. border-box hace que padding y border se cuenten
+   DENTRO del ancho declarado, que es como uno intuitivamente
+   espera que funcione. */
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  line-height: 1.5;
+  /* En una PWA instalada no hay barra de direcciones, asi que la app
+     ocupa toda la ventana. min-height evita que el fondo se corte. */
+  min-height: 100vh;
+}
+
+/* ---------- Header ---------- */
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand { display: flex; align-items: center; gap: var(--space-3); }
+
+/* El sello ya es circular y viene en blanco sobre transparente,
+   asi que no necesita fondo ni recorte: se apoya directo en el negro. */
+.brand-mark {
+  width: 40px;
+  height: 40px;
+  display: block;
+}
+
+.app-header h1 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.brand-sub { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
+
+/* ---------- Indicador de estado ---------- */
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: 999px;
+  background: var(--surface-alt);
+  font-size: 0.85rem;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+/* Selector de atributo: aplica solo cuando data-state vale exactamente esto.
+   Asi el color lo decide el dato, no una clase que haya que recordar cambiar. */
+.status[data-state="ok"]    .status-dot { background: var(--ok); }
+.status[data-state="warn"]  .status-dot { background: var(--warn); }
+.status[data-state="error"] .status-dot { background: var(--error); }
+
+/* ---------- Navegacion ---------- */
+
+/* Navegacion con "pills", el mismo gesto que los filtros de la tienda:
+   inactivo = borde gris y texto apagado; activo = relleno blanco,
+   texto negro. Es la unica pieza de la interfaz que se invierte,
+   y por eso lee de inmediato. */
+.app-nav {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;  /* si no caben, se deslizan en vez de romper el layout */
+}
+
+.nav-btn {
+  min-height: 36px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--t), border-color var(--t), background-color var(--t);
+}
+
+.nav-btn:hover:not(:disabled):not(.is-active) {
+  color: var(--text);
+  border-color: var(--text-muted);
+}
+
+.nav-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.nav-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  border-color: var(--border);
+}
+
+/* ---------- Contenido ---------- */
+
+.app-main { padding: var(--space-5); max-width: 1100px; margin: 0 auto; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-5);
+  box-shadow: var(--shadow);
+}
+
+.card h2 { margin: 0 0 var(--space-2); font-size: 1.15rem; }
+.muted { color: var(--text-muted); font-size: 0.9rem; margin: 0 0 var(--space-4); }
+
+/* ---------- Lista de chequeos ---------- */
+
+.checks { list-style: none; margin: 0; padding: 0; }
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.check:last-child { border-bottom: none; }
+
+.check-icon {
+  flex-shrink: 0;   /* que el icono nunca se aplaste si el texto es largo */
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 0.7rem;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.check[data-state="ok"]    .check-icon { background: var(--ok);    color: #041b0f; }
+.check[data-state="warn"]  .check-icon { background: var(--warn);  color: #2b1a00; }
+.check[data-state="error"] .check-icon { background: var(--error); color: #fff; }
+.check[data-state="pending"] .check-icon { background: var(--surface-alt); color: var(--text-muted); }
+
+.check-body { flex: 1; }  /* ocupa todo el espacio sobrante */
+.check-title { font-size: 0.92rem; font-weight: 500; }
+.check-detail { font-size: 0.82rem; color: var(--text-muted); }
+
+/* ---------- Botones ---------- */
+
+.actions { display: flex; gap: var(--space-3); margin-top: var(--space-5); }
+
+.btn {
+  min-height: var(--touch);
+  padding: 0 var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn { transition: background-color var(--t), border-color var(--t), color var(--t); }
+
+.btn:hover:not(:disabled) { border-color: var(--text-muted); }
+
+/* Boton principal invertido: blanco sobre negro. Mismo criterio que
+   la pill activa — lo mas importante de la pantalla es lo unico claro. */
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+/* Respeta a quien configuro su sistema para reducir animaciones
+   (mareos, epilepsia fotosensible). Es una linea y es lo correcto. */
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
