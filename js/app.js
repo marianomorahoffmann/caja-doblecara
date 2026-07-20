@@ -4,6 +4,7 @@
    Etapa 1: registrar el service worker, correr el diagnostico,
    avisar cuando hay una version nueva y manejar el boton de
    instalar.
+   Etapa 2: el diagnostico ahora abre de verdad la base de datos.
 
    Organizacion del archivo:
      0. Referencias al DOM
@@ -14,6 +15,10 @@
      5. Boton de instalar
      6. Arranque
    ============================================================ */
+
+// La capa de datos (Etapa 2). El diagnostico la usa para confirmar
+// que la base abre y su esquema se construye antes de un evento.
+import { abrir } from './db.js';
 
 /* ------------------------------------------------------------
    0. REFERENCIAS AL DOM
@@ -183,11 +188,27 @@ async function verificarOffline() {
     : { estado: 'error', titulo: 'Modo offline no disponible', detalle: sw.motivo };
 }
 
-// IndexedDB es donde van a vivir productos y ventas (Etapa 2).
+// IndexedDB es donde viven bandas, productos y ventas (Etapa 2).
+// No basta con que la API exista: la abrimos de verdad, porque abrir
+// es lo que dispara la construccion del esquema (los 6 almacenes). Si
+// el esquema estuviera roto, es aca donde queremos enterarnos —en la
+// pantalla de diagnostico— y no a mitad de una venta.
 async function verificarBaseDeDatos() {
-  return 'indexedDB' in window
-    ? { estado: 'ok', titulo: 'Base de datos local disponible', detalle: 'IndexedDB operativa.' }
-    : { estado: 'error', titulo: 'Sin base de datos local', detalle: 'IndexedDB no disponible. Suele pasar en modo incógnito o al abrir desde file:// en Chrome.' };
+  if (!('indexedDB' in window)) {
+    return { estado: 'error', titulo: 'Sin base de datos local', detalle: 'IndexedDB no disponible. Suele pasar en modo incógnito o al abrir desde file:// en Chrome.' };
+  }
+
+  try {
+    const db = await abrir();
+    const almacenes = db.objectStoreNames.length;
+    return {
+      estado: 'ok',
+      titulo: 'Base de datos local lista',
+      detalle: `Esquema abierto: ${almacenes} almacenes (${db.name} v${db.version}).`,
+    };
+  } catch (err) {
+    return { estado: 'error', titulo: 'No se pudo abrir la base de datos', detalle: err.message };
+  }
 }
 
 /* Por defecto el navegador puede borrar los datos de un sitio si necesita

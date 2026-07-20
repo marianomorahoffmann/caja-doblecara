@@ -1,0 +1,308 @@
+/* ============================================================
+   DB.JS — Capa de datos (IndexedDB)
+   ------------------------------------------------------------
+   Este modulo es la unica puerta a la base de datos. El resto de
+   la app nunca habla con IndexedDB directamente: le pide cosas a
+   este archivo. Concentrar el acceso en un solo lugar significa
+   que si algo del almacenamiento cambia, se cambia aca y en ningun
+   otro lado.
+
+   ¿Que es IndexedDB? Una base de datos que vive DENTRO del
+   navegador, en el disco del usuario. No es SQL: no hay tablas ni
+   filas, hay "object stores" (almacenes) que guardan objetos
+   JavaScript tal cual, cada uno identificado por una clave. Es
+   asincrona y transaccional, y funciona 100% sin internet — por
+   eso es el corazon de esta caja.
+
+   El modelo replica los nombres de campo de la tienda online
+   (../pagina_merch/prisma/schema.prisma) para las entidades que
+   ambas comparten (Band, Product, ProductVariant), asi las ventas
+   del evento y las de la tienda se cruzan sin traducir nada.
+   Sale, SaleItem y Shift son propios de la caja.
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   0. CONSTANTES
+   ------------------------------------------------------------ */
+
+// Nombre del archivo de base de datos en el disco del navegador.
+const DB_NOMBRE = 'caja-doblecara';
+
+/* Version del ESQUEMA. Ojo: es distinta del CACHE_VERSION del
+   service worker. Aquella versiona los ARCHIVOS de la app; esta
+   versiona la FORMA de la base de datos (que almacenes e indices
+   existen). Subir este numero es lo que dispara una "migracion"
+   (ver la funcion migrar mas abajo). Empezamos en 1. */
+const DB_VERSION = 1;
+
+/* Nombres de los almacenes, centralizados. Se exportan para que el
+   resto del codigo escriba STORES.BANDAS en vez de la cadena
+   'bands' suelta: si un nombre se escribe mal, es un error de
+   propiedad inexistente (ruidoso, facil de ver) y no una cadena
+   silenciosamente equivocada. */
+export const STORES = {
+  BANDAS:    'bands',       // model Band     (compartido con la tienda)
+  PRODUCTOS: 'products',    // model Product  (compartido)
+  VARIANTES: 'variants',    // model ProductVariant (compartido)
+  TURNOS:    'shifts',      // propio de la caja
+  VENTAS:    'sales',       // propio de la caja (~ Order de la tienda)
+  ITEMS:     'saleItems',   // propio de la caja (~ OrderItem de la tienda)
+};
+
+/* ------------------------------------------------------------
+   1. IDENTIFICADORES
+   ------------------------------------------------------------
+   Cada registro necesita una clave unica. En vez de dejar que
+   IndexedDB autoincremente un numero (1, 2, 3...), generamos un
+   UUID nosotros.
+
+   ¿Por que? Porque las ventas se hacen OFFLINE, en varias cajas
+   distintas, y algun dia podrian juntarse con la base de la
+   tienda. Dos cajas que empiezan en "1" chocarian. Un UUID es
+   unico en todo el mundo sin coordinar con nadie: cada caja puede
+   crear ventas por su cuenta sin riesgo de colision.
+
+   crypto.randomUUID viene en el navegador (en contexto seguro:
+   https o localhost), asi que no agregamos ninguna dependencia. */
+export function crearId() {
+  return crypto.randomUUID();
+}
+
+/* ------------------------------------------------------------
+   2. APERTURA Y ESQUEMA
+   ------------------------------------------------------------ */
+
+/* Guardamos la promesa de apertura una sola vez (patron singleton).
+   La primera llamada abre la conexion; las siguientes reutilizan la
+   misma. Abrir IndexedDB muchas veces funciona, pero es tirar
+   trabajo a la basura: una conexion viva alcanza para toda la app. */
+let _promesaDB = null;
+
+export function abrir() {
+  if (_promesaDB) return _promesaDB;
+
+  _promesaDB = new Promise((resolve, reject) => {
+    const solicitud = indexedDB.open(DB_NOMBRE, DB_VERSION);
+
+    /* onupgradeneeded es el UNICO lugar donde se pueden crear o
+       modificar almacenes e indices. Se dispara solo cuando la
+       version pedida es mayor a la que hay en disco (o cuando la
+       base no existe todavia, que cuenta como version 0). */
+    solicitud.onupgradeneeded = (evento) => {
+      migrar(solicitud.result, evento.oldVersion);
+    };
+
+    solicitud.onsuccess = () => {
+      const db = solicitud.result;
+
+      /* Si en el futuro otra pestaña abre una version mas nueva,
+         necesita que esta conexion se cierre para poder migrar. Sin
+         esto, la otra pestaña se quedaria "bloqueada" esperando. En
+         una caja casi siempre hay una sola pestaña, pero cerrar
+         limpio cuesta una linea y evita un cuelgue raro. */
+      db.onversionchange = () => db.close();
+
+      resolve(db);
+    };
+
+    solicitud.onerror = () => reject(solicitud.error);
+
+    /* onblocked: pedimos abrir una version nueva pero hay OTRA
+       pestaña con la vieja todavia abierta, y no se dejo cerrar.
+       No es fatal; avisamos por consola para poder diagnosticarlo. */
+    solicitud.onblocked = () => {
+      console.warn('Apertura bloqueada: hay otra pestaña con una versión anterior abierta.');
+    };
+  });
+
+  return _promesaDB;
+}
+
+/* ------------------------------------------------------------
+   MIGRACIONES
+   ------------------------------------------------------------
+   Esta funcion construye el esquema. El patron es un switch SIN
+   'break': cada 'case' aplica los cambios de esa version y "cae"
+   al siguiente, de modo que un usuario que venia de una version
+   vieja recorre todas las migraciones intermedias en orden.
+
+   Ejemplo del futuro: si un usuario tiene la v1 y publicamos la
+   v3, entra por 'case 0'? No — entra por 'case 1' (su oldVersion),
+   aplica lo de la v2 y sigue a lo de la v3. El que instala de cero
+   entra por 'case 0' y las recorre todas. Un solo camino de codigo
+   cubre las dos situaciones.
+   ------------------------------------------------------------ */
+function migrar(db, versionVieja) {
+  switch (versionVieja) {
+    case 0: {
+      /* --- Bandas ---
+         keyPath: 'id' le dice a IndexedDB que la clave de cada
+         objeto es su propia propiedad .id (no una externa). */
+      const bandas = db.createObjectStore(STORES.BANDAS, { keyPath: 'id' });
+      // slug unico: dos bandas no pueden compartir el mismo. El
+      // indice, ademas de acelerar la busqueda, IMPONE esa unicidad.
+      bandas.createIndex('slug', 'slug', { unique: true });
+
+      /* --- Productos --- */
+      const productos = db.createObjectStore(STORES.PRODUCTOS, { keyPath: 'id' });
+      // Para listar "los productos de esta banda" sin recorrer todo.
+      productos.createIndex('bandId', 'bandId', { unique: false });
+      productos.createIndex('slug', 'slug', { unique: true });
+
+      /* --- Variantes (tallas / colores) ---
+         Un producto de ropa tiene varias variantes (S, M, L...).
+         Lo que no es ropa lleva UNA variante con size = null y se
+         comporta igual. El precio de la variante es priceOverride
+         si esta definido, o el basePrice del producto si no. */
+      const variantes = db.createObjectStore(STORES.VARIANTES, { keyPath: 'id' });
+      variantes.createIndex('productId', 'productId', { unique: false });
+
+      /* --- Turnos ---
+         Un turno agrupa las ventas de una jornada y es lo que se
+         liquida al cierre. openedAt como indice para poder listarlos
+         en orden cronologico. */
+      const turnos = db.createObjectStore(STORES.TURNOS, { keyPath: 'id' });
+      turnos.createIndex('openedAt', 'openedAt', { unique: false });
+
+      /* --- Ventas --- */
+      const ventas = db.createObjectStore(STORES.VENTAS, { keyPath: 'id' });
+      // Para juntar todas las ventas de un turno en la liquidacion.
+      ventas.createIndex('shiftId', 'shiftId', { unique: false });
+      ventas.createIndex('createdAt', 'createdAt', { unique: false });
+
+      /* --- Items de venta ---
+         Cada linea de una venta. Guarda snapshots (productName,
+         bandName, unitPrice, commissionPct) para que la historia no
+         cambie si despues se edita el producto o la comision. */
+      const items = db.createObjectStore(STORES.ITEMS, { keyPath: 'id' });
+      items.createIndex('saleId', 'saleId', { unique: false });   // items de una venta
+      items.createIndex('productId', 'productId', { unique: false }); // reportes por producto
+      items.createIndex('bandId', 'bandId', { unique: false });   // liquidacion por banda
+    }
+    // case 1: { ...cambios de la v2... }   ← iria aca, sin 'break' arriba
+  }
+}
+
+/* ------------------------------------------------------------
+   3. PUENTE PROMESA
+   ------------------------------------------------------------
+   IndexedDB es de la epoca de los callbacks: cada operacion
+   devuelve un objeto con .onsuccess y .onerror en vez de una
+   promesa. Este helper envuelve una de esas solicitudes en una
+   promesa, para poder usar async/await en todo el resto del
+   archivo y que se lea como codigo moderno.
+   ------------------------------------------------------------ */
+function promesa(solicitud) {
+  return new Promise((resolve, reject) => {
+    solicitud.onsuccess = () => resolve(solicitud.result);
+    solicitud.onerror = () => reject(solicitud.error);
+  });
+}
+
+/* ------------------------------------------------------------
+   4. CRUD GENERICO
+   ------------------------------------------------------------
+   Operaciones que sirven para cualquier almacen. Todas reciben el
+   nombre del store como primer argumento.
+
+   Nota sobre transacciones: en IndexedDB toda operacion ocurre
+   dentro de una "transaction". Una transaccion se auto-cierra sola
+   apenas el navegador se queda sin trabajo pendiente que hacerle,
+   asi que hay que emitir las operaciones de inmediato, sin poner un
+   await en el medio que la deje "vacia" y la cierre antes de tiempo.
+   Por eso en las escrituras resolvemos con tx.oncomplete: es el
+   momento en que el navegador confirma que los datos quedaron
+   realmente guardados en disco (commit), no solo aceptados.
+   ------------------------------------------------------------ */
+
+// LECTURA — resolvemos apenas la solicitud responde.
+export async function obtener(store, id) {
+  const db = await abrir();
+  const tx = db.transaction(store, 'readonly');
+  return promesa(tx.objectStore(store).get(id));
+}
+
+export async function obtenerTodos(store) {
+  const db = await abrir();
+  const tx = db.transaction(store, 'readonly');
+  return promesa(tx.objectStore(store).getAll());
+}
+
+// Trae todos los registros cuyo indice coincide con 'valor'.
+// Ej: buscarPorIndice(STORES.PRODUCTOS, 'bandId', idBanda).
+export async function buscarPorIndice(store, indice, valor) {
+  const db = await abrir();
+  const tx = db.transaction(store, 'readonly');
+  return promesa(tx.objectStore(store).index(indice).getAll(valor));
+}
+
+export async function contar(store) {
+  const db = await abrir();
+  const tx = db.transaction(store, 'readonly');
+  return promesa(tx.objectStore(store).count());
+}
+
+// ESCRITURA — resolvemos con tx.oncomplete (commit confirmado).
+// put() inserta si el id no existe y reemplaza si ya existe: sirve
+// de alta y de edicion con la misma llamada.
+export async function guardar(store, objeto) {
+  const db = await abrir();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).put(objeto);
+    tx.oncomplete = () => resolve(objeto);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+export async function eliminar(store, id) {
+  const db = await abrir();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+/* ------------------------------------------------------------
+   5. OPERACIONES DE DOMINIO
+   ------------------------------------------------------------
+   Consultas y escrituras que ya conocen la forma de nuestros datos.
+   Son atajos legibles por encima del CRUD generico.
+   ------------------------------------------------------------ */
+
+// Relaciones "uno a muchos", resueltas via los indices de arriba.
+export const productosDeBanda    = (bandId)   => buscarPorIndice(STORES.PRODUCTOS, 'bandId', bandId);
+export const variantesDeProducto = (productId) => buscarPorIndice(STORES.VARIANTES, 'productId', productId);
+export const ventasDeTurno       = (shiftId)  => buscarPorIndice(STORES.VENTAS, 'shiftId', shiftId);
+export const itemsDeVenta        = (saleId)   => buscarPorIndice(STORES.ITEMS, 'saleId', saleId);
+
+/* Guarda una venta COMPLETA de forma atomica: la venta y todas sus
+   lineas en una sola transaccion sobre dos almacenes.
+
+   Esta es la operacion mas importante de la caja. La atomicidad
+   significa que si algo falla a mitad de camino (la app se cierra,
+   el disco se llena, se corta la luz del notebook), IndexedDB
+   descarta TODO el bloque. Nunca queda una venta sin sus items ni
+   items sueltos sin venta: o se registro la venta entera, o no se
+   registro. En una caja, una venta a medias es peor que ninguna. */
+export async function guardarVenta(venta, items) {
+  const db = await abrir();
+  return new Promise((resolve, reject) => {
+    // La transaccion abarca los dos almacenes a la vez: esa es la
+    // condicion para que ambos se confirmen o se descarten juntos.
+    const tx = db.transaction([STORES.VENTAS, STORES.ITEMS], 'readwrite');
+
+    tx.objectStore(STORES.VENTAS).put(venta);
+
+    const storeItems = tx.objectStore(STORES.ITEMS);
+    for (const item of items) storeItems.put(item);
+
+    tx.oncomplete = () => resolve(venta);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}

@@ -58,6 +58,21 @@ Diferencias respecto de la tienda:
   del cierre de turno.
 - Tallas: producto con variantes (`ProductVariant.size`), no un producto por
   talla. Lo que no es ropa lleva una variante única y se comporta igual.
+- La tienda tiene `Order`/`OrderItem`; la caja tiene `Sale`/`SaleItem`/`Shift`
+  propios. Solo `Band`, `Product` y `ProductVariant` comparten nombres de campo.
+
+**Capa de datos (`js/db.js`).** Única puerta a IndexedDB; el resto de la app
+nunca la toca directo. Decisiones clave:
+- **IDs con `crypto.randomUUID()`**, no autoincremento: las ventas se hacen
+  offline y podrían cruzarse con la tienda; un UUID no colisiona sin coordinar.
+- **Snapshots en cada `SaleItem`** (`productName`, `bandName`, `unitPrice`,
+  `commissionPct`): la liquidación usa la comisión y el precio vigentes *al
+  momento de vender*. Editar un producto o su comisión no reescribe la historia.
+- **`guardarVenta(venta, items)` es atómica**: cabecera e ítems entran en una
+  sola transacción sobre dos almacenes. Nunca queda una venta a medias.
+- La versión del esquema (`DB_VERSION`) es distinta del `CACHE_VERSION` del SW:
+  una versiona la *forma* de la base, la otra los *archivos*. Migraciones en la
+  función `migrar`, patrón `switch(oldVersion)` sin `break`.
 
 ## Identidad visual
 
@@ -92,7 +107,8 @@ manifest.webmanifest    hace la app instalable
 sw.js                   service worker: cachea todo para offline
 css/tokens.css          colores, espaciado, tipografía  ← la marca vive acá
 css/app.css             estilos, consumen los tokens
-js/app.js               lógica
+js/db.js                capa de datos: IndexedDB, esquema y acceso ← Etapa 2
+js/app.js               lógica y diagnóstico; punto de entrada
 img/                    assets usados por la app
 icons/                  íconos PWA generados desde el logo
 marca/                  assets originales de marca (no los usa la app)
