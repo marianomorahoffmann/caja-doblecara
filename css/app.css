@@ -1,6 +1,8 @@
 /* ============================================================
    ESTILOS DE LA APLICACION
    Consume las variables definidas en tokens.css via var(--nombre).
+   Ningun color literal vive en este archivo: si necesitas uno nuevo,
+   se agrega alla como token y se usa aca.
    ============================================================ */
 
 /* Reset minimo. border-box hace que padding y border se cuenten
@@ -50,16 +52,18 @@ body {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--surface-alt);
   font-size: 0.85rem;
+  white-space: nowrap;  /* "Funcional con advertencias" no debe partirse en dos */
 }
 
 .status-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--text-muted);
+  flex-shrink: 0;
+  background: var(--text-muted);   /* gris mientras el diagnostico corre */
 }
 
 /* Selector de atributo: aplica solo cuando data-state vale exactamente esto.
@@ -67,6 +71,25 @@ body {
 .status[data-state="ok"]    .status-dot { background: var(--ok); }
 .status[data-state="warn"]  .status-dot { background: var(--warn); }
 .status[data-state="error"] .status-dot { background: var(--error); }
+
+/* ---------- Banner de actualizacion ---------- */
+
+/* Aparece cuando hay una version nueva esperando. Va en ambar y no en
+   blanco a proposito: segun la regla del proyecto, el color significa
+   "mirame". Esto no es urgente como un error, pero si requiere una
+   decision del usuario, y por eso no puede pasar desapercibido. */
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;               /* en pantallas angostas el boton baja solo */
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--warn);
+}
+
+.banner-text { font-size: 0.9rem; }
 
 /* ---------- Navegacion ---------- */
 
@@ -155,14 +178,21 @@ body {
   margin-top: 2px;
 }
 
-.check[data-state="ok"]    .check-icon { background: var(--ok);    color: #041b0f; }
-.check[data-state="warn"]  .check-icon { background: var(--warn);  color: #2b1a00; }
-.check[data-state="error"] .check-icon { background: var(--error); color: #fff; }
+/* Los pares fondo/texto salen de tokens.css. El de 'pending' se queda
+   en grises: mientras el chequeo corre todavia no hay nada que señalar,
+   y encender un color antes de saber el resultado seria mentir. */
+.check[data-state="ok"]      .check-icon { background: var(--ok);          color: var(--on-ok); }
+.check[data-state="warn"]    .check-icon { background: var(--warn);        color: var(--on-warn); }
+.check[data-state="error"]   .check-icon { background: var(--error);       color: var(--on-error); }
 .check[data-state="pending"] .check-icon { background: var(--surface-alt); color: var(--text-muted); }
 
 .check-body { flex: 1; }  /* ocupa todo el espacio sobrante */
 .check-title { font-size: 0.92rem; font-weight: 500; }
 .check-detail { font-size: 0.82rem; color: var(--text-muted); }
+
+/* Un chequeo en curso se atenua entero, para que a simple vista se
+   distinga lo que ya se sabe de lo que todavia se esta averiguando. */
+.check[data-state="pending"] { opacity: 0.55; }
 
 /* ---------- Botones ---------- */
 
@@ -178,11 +208,20 @@ body {
   font: inherit;
   font-weight: 500;
   cursor: pointer;
+  transition: background-color var(--t), border-color var(--t), color var(--t);
 }
 
-.btn { transition: background-color var(--t), border-color var(--t), color var(--t); }
-
 .btn:hover:not(:disabled) { border-color: var(--text-muted); }
+
+.btn:disabled { opacity: 0.5; cursor: default; }
+
+/* Variante compacta, para botones que viven dentro de una barra y no
+   son el objetivo tactil principal de la pantalla. */
+.btn-sm {
+  min-height: 32px;
+  padding: 0 var(--space-4);
+  font-size: 0.85rem;
+}
 
 /* Boton principal invertido: blanco sobre negro. Mismo criterio que
    la pill activa — lo mas importante de la pantalla es lo unico claro. */

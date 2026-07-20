@@ -1,17 +1,42 @@
 /* ============================================================
    APP.JS — Punto de entrada
    ------------------------------------------------------------
-   Etapa 1: registrar el service worker, correr el diagnostico y
-   manejar el boton de instalar.
+   Etapa 1: registrar el service worker, correr el diagnostico,
+   avisar cuando hay una version nueva y manejar el boton de
+   instalar.
+
+   Organizacion del archivo:
+     0. Referencias al DOM
+     1. Service worker (registro y actualizaciones)
+     2. Los chequeos, uno por funcion
+     3. Orquestacion del diagnostico
+     4. Renderizado
+     5. Boton de instalar
+     6. Arranque
    ============================================================ */
 
 /* ------------------------------------------------------------
-   1. REGISTRO DEL SERVICE WORKER
+   0. REFERENCIAS AL DOM
+   ------------------------------------------------------------
+   Se buscan una sola vez, aca arriba. Repartir getElementById por
+   todo el archivo funciona igual, pero deja escondido de que partes
+   del HTML depende este codigo. Juntas, se leen de un vistazo.
+   ------------------------------------------------------------ */
+
+const elListaChecks = document.getElementById('checks');
+const elStatus      = document.getElementById('status');
+const elStatusTexto = document.getElementById('status-text');
+const elBtnInstalar = document.getElementById('btn-install');
+const elBanner      = document.getElementById('banner-actualizacion');
+const elBtnUpdate   = document.getElementById('btn-actualizar');
+
+/* ------------------------------------------------------------
+   1. SERVICE WORKER
    ------------------------------------------------------------
    El service worker solo se puede registrar desde un "origen seguro":
    https:// o localhost. Desde file:// (doble clic al archivo) el
    navegador lo bloquea, y la app funciona igual pero sin modo offline
-   garantizado. Por eso todo esto va dentro de un if.
+   garantizado.
    ------------------------------------------------------------ */
 
 async function registrarServiceWorker() {
@@ -19,135 +44,262 @@ async function registrarServiceWorker() {
     return { ok: false, motivo: 'Este navegador no soporta service workers.' };
   }
 
-  try {
-    const registro = await navigator.serviceWorker.register('sw.js');
+  const registro = await navigator.serviceWorker.register('sw.js');
 
-    // navigator.serviceWorker.controller es null en la primerisima carga
-    // (el SW se instalo pero todavia no controla esta pagina). En ese caso
-    // esperamos a que tome control, para no reportar "no listo" en falso.
-    if (!navigator.serviceWorker.controller) {
-      await new Promise((resolve) => {
-        navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true });
-        // Red de seguridad: si en 3s no pasa nada, seguimos igual.
-        setTimeout(resolve, 3000);
-      });
-    }
+  // Enganchamos la deteccion de versiones nuevas antes de seguir.
+  vigilarActualizaciones(registro);
 
-    return { ok: true, registro };
-  } catch (err) {
-    return { ok: false, motivo: err.message };
+  /* navigator.serviceWorker.controller es null en la primerisima carga:
+     el service worker se instalo pero todavia no controla ESTA pagina.
+     Si reportaramos el resultado ahora, diriamos "no listo" cuando en
+     realidad falta medio segundo. Asi que esperamos a que tome control.
+
+     El setTimeout es una red de seguridad: si por lo que sea el evento
+     nunca llega, preferimos seguir con el diagnostico antes que dejar
+     la pantalla colgada para siempre. */
+  if (!navigator.serviceWorker.controller) {
+    await new Promise((resolve) => {
+      navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true });
+      setTimeout(resolve, 3000);
+    });
   }
+
+  return { ok: true };
 }
 
 /* ------------------------------------------------------------
-   2. ALMACENAMIENTO PERSISTENTE
-   ------------------------------------------------------------
-   Por defecto el navegador puede borrar los datos de un sitio si
-   necesita espacio ("best effort"). persist() le pide que los trate
-   como permanentes.
+   Deteccion de versiones nuevas.
 
-   Chrome normalmente lo concede sin preguntar si la PWA esta
-   instalada. Desde file:// la API ni siquiera existe.
+   Como sw.js ya no llama a skipWaiting(), una version nueva se queda
+   "esperando" en vez de tomar el control sola (el porque esta explicado
+   en sw.js). Nos toca a nosotros avisarle al usuario y darle el boton.
+
+   Hay dos momentos en que puede haber una version esperando:
+     a) Ya estaba esperando cuando abrimos la app  -> registro.waiting
+     b) Aparece mientras la app esta abierta       -> evento updatefound
+   Cubrimos los dos.
    ------------------------------------------------------------ */
 
-async function pedirPersistencia() {
-  if (!navigator.storage?.persist) {
-    return { ok: false, motivo: 'API no disponible en este contexto.' };
-  }
+function vigilarActualizaciones(registro) {
+  // Caso (a): habia una esperando desde antes.
+  if (registro.waiting) mostrarBannerActualizacion(registro.waiting);
 
-  // Si ya fue concedido antes, no volvemos a pedirlo.
-  const yaEsPersistente = await navigator.storage.persisted();
-  if (yaEsPersistente) return { ok: true, yaEstaba: true };
+  // Caso (b): el navegador encontro un sw.js distinto y lo esta instalando.
+  registro.addEventListener('updatefound', () => {
+    const entrante = registro.installing;
+    if (!entrante) return;
 
-  const concedido = await navigator.storage.persist();
-  return { ok: concedido, motivo: concedido ? null : 'El navegador no lo concedió.' };
+    entrante.addEventListener('statechange', () => {
+      /* La condicion tiene dos partes y las dos hacen falta:
+         - state === 'installed': ya termino de descargar y cachear todo.
+         - controller existe: habia una version anterior controlando la
+           pagina. Si no la hubiera, esto seria la primera instalacion
+           y no hay nada que "actualizar" — mostrar el banner ahi seria
+           confuso. */
+      if (entrante.state === 'installed' && navigator.serviceWorker.controller) {
+        mostrarBannerActualizacion(entrante);
+      }
+    });
+  });
+}
+
+function mostrarBannerActualizacion(swEsperando) {
+  elBanner.hidden = false;
+
+  elBtnUpdate.addEventListener('click', () => {
+    elBtnUpdate.disabled = true;
+    elBtnUpdate.textContent = 'Actualizando…';
+
+    /* Cuando el service worker nuevo tome el control, recargamos: solo
+       asi la pagina queda con el HTML y el JS de la version nueva, sin
+       mezclas.
+
+       El listener se engancha aca adentro, y no al cargar la app, a
+       proposito: en la primera visita 'controllerchange' tambien se
+       dispara (cuando el primer service worker reclama la pagina), y si
+       estuvieramos escuchando desde el arranque recargariamos sin
+       motivo cada vez que alguien abre la app por primera vez. */
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      window.location.reload();
+    }, { once: true });
+
+    // Le pedimos al service worker que espera que saltee la espera.
+    swEsperando.postMessage({ tipo: 'ACTIVAR_ACTUALIZACION' });
+  }, { once: true });
 }
 
 /* ------------------------------------------------------------
-   3. DIAGNOSTICO
+   2. LOS CHEQUEOS
    ------------------------------------------------------------
-   Cada chequeo devuelve { estado, titulo, detalle }.
-   estado: 'ok' | 'warn' | 'error'
+   Cada uno es una funcion async independiente que devuelve
+     { estado, titulo, detalle }   con estado: 'ok' | 'warn' | 'error'
+   o bien null, si el chequeo no aplica en este navegador y no vale
+   la pena ocupar una linea de la pantalla con el.
+
+   Que sean funciones sueltas (en vez de un bloque largo) es lo que
+   permite que un error en una no arrastre a las demas. Ver el punto 3.
    ------------------------------------------------------------ */
 
-async function correrDiagnostico() {
-  const checks = [];
+// Desde file:// varias APIs directamente no existen. Vale la pena
+// distinguirlo porque el mensaje util es distinto: no esta "roto",
+// esta abierto de la forma equivocada.
+const esArchivoLocal = () => location.protocol === 'file:';
 
-  // --- Origen ---
-  const esFile = location.protocol === 'file:';
-  const esSeguro = window.isSecureContext;
-
-  if (esFile) {
-    checks.push({
+async function verificarOrigen() {
+  if (esArchivoLocal()) {
+    return {
       estado: 'warn',
       titulo: 'Modo archivo local (file://)',
       detalle: 'Funciona, pero sin instalación ni garantía offline. Para el modo completo, publica la carpeta en una URL https y ábrela desde ahí.',
-    });
-  } else if (esSeguro) {
-    checks.push({
-      estado: 'ok',
-      titulo: 'Origen seguro',
-      detalle: location.origin,
-    });
-  } else {
-    checks.push({
-      estado: 'error',
-      titulo: 'Origen no seguro',
-      detalle: 'Se necesita https para que funcione el modo offline.',
-    });
+    };
   }
 
-  // --- Service worker / offline ---
-  if (esFile) {
-    checks.push({
+  // isSecureContext es true en https:// y tambien en localhost, que es
+  // la excepcion que hace posible desarrollar sin certificados.
+  if (window.isSecureContext) {
+    return { estado: 'ok', titulo: 'Origen seguro', detalle: location.origin };
+  }
+
+  return {
+    estado: 'error',
+    titulo: 'Origen no seguro',
+    detalle: 'Se necesita https para que funcione el modo offline.',
+  };
+}
+
+async function verificarOffline() {
+  if (esArchivoLocal()) {
+    return {
       estado: 'warn',
       titulo: 'Modo offline no garantizado',
       detalle: 'Los service workers no funcionan desde file://.',
-    });
-  } else {
-    const sw = await registrarServiceWorker();
-    checks.push(sw.ok
-      ? { estado: 'ok', titulo: 'Modo offline activo', detalle: 'Los archivos están copiados localmente. Puedes desconectar internet.' }
-      : { estado: 'error', titulo: 'Modo offline no disponible', detalle: sw.motivo }
-    );
+    };
   }
 
-  // --- IndexedDB ---
-  // Es donde van a vivir productos y ventas (Etapa 2).
-  checks.push('indexedDB' in window
+  const sw = await registrarServiceWorker();
+
+  return sw.ok
+    ? { estado: 'ok', titulo: 'Modo offline activo', detalle: 'Los archivos están copiados localmente. Puedes desconectar internet.' }
+    : { estado: 'error', titulo: 'Modo offline no disponible', detalle: sw.motivo };
+}
+
+// IndexedDB es donde van a vivir productos y ventas (Etapa 2).
+async function verificarBaseDeDatos() {
+  return 'indexedDB' in window
     ? { estado: 'ok', titulo: 'Base de datos local disponible', detalle: 'IndexedDB operativa.' }
-    : { estado: 'error', titulo: 'Sin base de datos local', detalle: 'IndexedDB no disponible. Suele pasar en modo incógnito o al abrir desde file:// en Chrome.' }
-  );
+    : { estado: 'error', titulo: 'Sin base de datos local', detalle: 'IndexedDB no disponible. Suele pasar en modo incógnito o al abrir desde file:// en Chrome.' };
+}
 
-  // --- Persistencia ---
-  const persistencia = await pedirPersistencia();
-  checks.push(persistencia.ok
-    ? { estado: 'ok', titulo: 'Datos protegidos contra borrado automático', detalle: persistencia.yaEstaba ? 'Permiso ya concedido anteriormente.' : 'Permiso concedido.' }
-    : { estado: 'warn', titulo: 'Datos sin protección reforzada', detalle: `${persistencia.motivo} Los datos igual persisten, pero el navegador podría borrarlos si se queda sin espacio.` }
-  );
-
-  // --- Espacio disponible ---
-  if (navigator.storage?.estimate) {
-    const { usage = 0, quota = 0 } = await navigator.storage.estimate();
-    const usadoMB = (usage / 1024 / 1024).toFixed(1);
-    const totalMB = (quota / 1024 / 1024).toFixed(0);
-
-    // Una cuota sospechosamente chica suele delatar modo incógnito.
-    const posibleIncognito = quota > 0 && quota < 150 * 1024 * 1024;
-
-    checks.push(posibleIncognito
-      ? { estado: 'warn', titulo: '¿Ventana de incógnito?', detalle: `Solo hay ${totalMB} MB disponibles. En incógnito los datos se borran al cerrar. Abre la app en una ventana normal.` }
-      : { estado: 'ok', titulo: 'Espacio de almacenamiento', detalle: `${usadoMB} MB usados de ${totalMB} MB disponibles.` }
-    );
+/* Por defecto el navegador puede borrar los datos de un sitio si necesita
+   espacio ("best effort"). persist() le pide que los trate como permanentes.
+   Chrome normalmente lo concede sin preguntar si la PWA esta instalada. */
+async function verificarPersistencia() {
+  if (!navigator.storage?.persist) {
+    return {
+      estado: 'warn',
+      titulo: 'Datos sin protección reforzada',
+      detalle: 'La API de persistencia no está disponible en este contexto. Los datos igual persisten, pero el navegador podría borrarlos si se queda sin espacio.',
+    };
   }
 
-  // --- Escritura de archivos reales ---
-  checks.push('showDirectoryPicker' in window
-    ? { estado: 'ok', titulo: 'Puede escribir archivos en una carpeta', detalle: 'Se podrá mantener un ventas.json actualizado automáticamente (Etapa 6).' }
-    : { estado: 'warn', titulo: 'Sin escritura directa a carpeta', detalle: 'Este navegador no soporta File System Access. Los respaldos irán a la carpeta Descargas.' }
-  );
+  // Si ya fue concedido antes, no volvemos a pedirlo.
+  if (await navigator.storage.persisted()) {
+    return { estado: 'ok', titulo: 'Datos protegidos contra borrado automático', detalle: 'Permiso ya concedido anteriormente.' };
+  }
 
-  return checks;
+  return await navigator.storage.persist()
+    ? { estado: 'ok', titulo: 'Datos protegidos contra borrado automático', detalle: 'Permiso concedido.' }
+    : { estado: 'warn', titulo: 'Datos sin protección reforzada', detalle: 'El navegador no lo concedió. Los datos igual persisten, pero podría borrarlos si se queda sin espacio.' };
+}
+
+async function verificarEspacio() {
+  // Devolver null hace que este chequeo no aparezca en la lista. Es
+  // preferible a mostrar "no se pudo medir": no es un problema que el
+  // usuario pueda accionar, solo ruido en una pantalla de diagnostico.
+  if (!navigator.storage?.estimate) return null;
+
+  const { usage = 0, quota = 0 } = await navigator.storage.estimate();
+  const usadoMB = (usage / 1024 / 1024).toFixed(1);
+  const totalMB = (quota / 1024 / 1024).toFixed(0);
+
+  // Una cuota sospechosamente chica suele delatar modo incognito, y ahi
+  // los datos se pierden al cerrar la ventana. Barato de detectar y caro
+  // de descubrir tarde.
+  const posibleIncognito = quota > 0 && quota < 150 * 1024 * 1024;
+
+  return posibleIncognito
+    ? { estado: 'warn', titulo: '¿Ventana de incógnito?', detalle: `Solo hay ${totalMB} MB disponibles. En incógnito los datos se borran al cerrar. Abre la app en una ventana normal.` }
+    : { estado: 'ok', titulo: 'Espacio de almacenamiento', detalle: `${usadoMB} MB usados de ${totalMB} MB disponibles.` };
+}
+
+async function verificarEscrituraArchivos() {
+  return 'showDirectoryPicker' in window
+    ? { estado: 'ok', titulo: 'Puede escribir archivos en una carpeta', detalle: 'Se podrá mantener un ventas.json actualizado automáticamente (Etapa 6).' }
+    : { estado: 'warn', titulo: 'Sin escritura directa a carpeta', detalle: 'Este navegador no soporta File System Access. Los respaldos irán a la carpeta Descargas.' };
+}
+
+/* ------------------------------------------------------------
+   3. ORQUESTACION DEL DIAGNOSTICO
+   ------------------------------------------------------------
+   La lista de pasos, en el orden en que se muestran. El titulo de acá
+   es el que se ve mientras el chequeo esta corriendo y el que se usa
+   si el chequeo explota; el resultado trae su propio titulo definitivo,
+   que suele ser mas especifico ("¿Ventana de incógnito?").
+   ------------------------------------------------------------ */
+
+const PASOS = [
+  { titulo: 'Origen de la aplicación',     ejecutar: verificarOrigen },
+  { titulo: 'Modo offline',                ejecutar: verificarOffline },
+  { titulo: 'Base de datos local',         ejecutar: verificarBaseDeDatos },
+  { titulo: 'Protección de los datos',     ejecutar: verificarPersistencia },
+  { titulo: 'Espacio de almacenamiento',   ejecutar: verificarEspacio },
+  { titulo: 'Escritura de archivos',       ejecutar: verificarEscrituraArchivos },
+];
+
+async function correrDiagnostico() {
+  /* Arrancamos con todos los pasos en estado 'pending' y los pintamos
+     de inmediato. Sin esto la tarjeta se queda vacia hasta que termina
+     el ultimo chequeo — y el de modo offline puede tardar hasta 3
+     segundos. Tres segundos de pantalla en blanco en la app que revisas
+     antes de salir a un evento se sienten como que algo se colgo. */
+  const resultados = PASOS.map((paso) => ({
+    estado: 'pending',
+    titulo: paso.titulo,
+    detalle: 'Comprobando…',
+  }));
+  pintarChecks(resultados);
+
+  for (const [i, paso] of PASOS.entries()) {
+    /* Cada chequeo va dentro de su propio try/catch, y esa es la parte
+       importante de esta funcion.
+
+       Varias de estas APIs pueden lanzar excepciones por motivos que no
+       controlamos: politicas de empresa, perfiles restringidos,
+       implementaciones distintas entre navegadores. Si una sola de ellas
+       explotara sin red de contencion, la promesa se rechazaria, nunca
+       se llamaria a pintarChecks, y el usuario se quedaria mirando una
+       tarjeta vacia con "Iniciando…".
+
+       Ese es el peor final posible para esta pantalla: la unica cuyo
+       trabajo es avisarte que algo anda mal, callandose justo cuando
+       algo anda mal. Aislando cada paso, un chequeo roto se reporta
+       como un chequeo roto y los otros cinco siguen funcionando. */
+    try {
+      resultados[i] = await paso.ejecutar();
+    } catch (err) {
+      resultados[i] = {
+        estado: 'error',
+        titulo: paso.titulo,
+        detalle: `No se pudo comprobar: ${err.message}`,
+      };
+    }
+
+    // Repintamos despues de cada paso, asi la lista se va completando
+    // a la vista en vez de aparecer toda junta al final.
+    pintarChecks(resultados);
+  }
+
+  return resultados;
 }
 
 /* ------------------------------------------------------------
@@ -156,24 +308,22 @@ async function correrDiagnostico() {
 
 const ICONOS = { ok: '✓', warn: '!', error: '✕', pending: '·' };
 
-function pintarChecks(checks) {
-  const lista = document.getElementById('checks');
-  lista.innerHTML = '';   // limpia el contenido previo
+function pintarChecks(resultados) {
+  elListaChecks.innerHTML = '';   // limpia el contenido previo
 
-  for (const check of checks) {
+  // Los chequeos que devolvieron null no aplican en este navegador.
+  for (const check of resultados.filter(Boolean)) {
     const li = document.createElement('li');
     li.className = 'check';
     li.dataset.state = check.estado;   // el CSS lee esto para elegir el color
 
-    // textContent en vez de innerHTML: evita que un texto con < o >
-    // se interprete como HTML. Buena costumbre aunque aca el contenido
-    // sea nuestro.
+    /* textContent en vez de innerHTML: evita que un texto con < o >
+       se interprete como HTML. Aca el contenido es nuestro, pero varios
+       detalles incluyen mensajes de error del navegador (err.message),
+       que no controlamos. Es la costumbre correcta y no cuesta nada. */
     const icono = document.createElement('span');
     icono.className = 'check-icon';
     icono.textContent = ICONOS[check.estado];
-
-    const body = document.createElement('div');
-    body.className = 'check-body';
 
     const titulo = document.createElement('div');
     titulo.className = 'check-title';
@@ -183,67 +333,84 @@ function pintarChecks(checks) {
     detalle.className = 'check-detail';
     detalle.textContent = check.detalle;
 
+    const body = document.createElement('div');
+    body.className = 'check-body';
     body.append(titulo, detalle);
+
     li.append(icono, body);
-    lista.append(li);
+    elListaChecks.append(li);
   }
 }
 
-function actualizarEstadoGlobal(checks) {
-  const status = document.getElementById('status');
-  const texto = document.getElementById('status-text');
-
+function actualizarEstadoGlobal(resultados) {
+  const checks = resultados.filter(Boolean);
   const hayError = checks.some((c) => c.estado === 'error');
-  const hayWarn = checks.some((c) => c.estado === 'warn');
+  const hayWarn  = checks.some((c) => c.estado === 'warn');
 
   if (hayError) {
-    status.dataset.state = 'error';
-    texto.textContent = 'Revisar diagnóstico';
+    elStatus.dataset.state = 'error';
+    elStatusTexto.textContent = 'Revisar diagnóstico';
   } else if (hayWarn) {
-    status.dataset.state = 'warn';
-    texto.textContent = 'Funcional con advertencias';
+    elStatus.dataset.state = 'warn';
+    elStatusTexto.textContent = 'Funcional con advertencias';
   } else {
-    status.dataset.state = 'ok';
-    texto.textContent = 'Listo para operar';
+    elStatus.dataset.state = 'ok';
+    elStatusTexto.textContent = 'Listo para operar';
   }
 }
 
 /* ------------------------------------------------------------
    5. BOTON DE INSTALAR
    ------------------------------------------------------------
-   Chrome dispara 'beforeinstallprompt' cuando considera que la app
-   es instalable. Guardamos ese evento y lo usamos despues, cuando el
-   usuario apriete nuestro boton. No se puede llamar prompt() sin una
-   interaccion del usuario de por medio.
+   El evento 'beforeinstallprompt' lo captura un script inline en el
+   <head> de index.html, porque Chrome lo dispara una sola vez y este
+   modulo podria no estar cargado todavia. Aca solo recogemos lo que
+   ese script haya guardado.
+
+   No se puede llamar a prompt() por las nuestras: el navegador exige
+   que haya de por medio una interaccion real del usuario, y por eso
+   guardamos el evento y lo usamos recien en el click.
    ------------------------------------------------------------ */
 
-let eventoInstalacion = null;
+function prepararBotonInstalar() {
+  const mostrar = () => { elBtnInstalar.hidden = false; };
 
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();          // evita el banner automatico de Chrome
-  eventoInstalacion = e;
-  document.getElementById('btn-install').hidden = false;
-});
+  // Puede haber llegado antes que este modulo, o puede llegar despues.
+  if (window.__eventoInstalacion) mostrar();
+  window.addEventListener('instalacion-disponible', mostrar);
 
-document.getElementById('btn-install').addEventListener('click', async () => {
-  if (!eventoInstalacion) return;
+  elBtnInstalar.addEventListener('click', async () => {
+    const evento = window.__eventoInstalacion;
+    if (!evento) return;
 
-  eventoInstalacion.prompt();
-  await eventoInstalacion.userChoice;
+    evento.prompt();
+    await evento.userChoice;
 
-  // El evento se puede usar una sola vez.
-  eventoInstalacion = null;
-  document.getElementById('btn-install').hidden = true;
-});
+    // El evento sirve una sola vez: usado o descartado, ya no vale.
+    // Si el usuario dijo que no, Chrome vuelve a dispararlo mas adelante
+    // por su cuenta, y el listener de arriba mostrara el boton de nuevo.
+    window.__eventoInstalacion = null;
+    elBtnInstalar.hidden = true;
+  });
+}
 
 /* ------------------------------------------------------------
    6. ARRANQUE
    ------------------------------------------------------------ */
 
 async function iniciar() {
-  const checks = await correrDiagnostico();
-  pintarChecks(checks);
-  actualizarEstadoGlobal(checks);
+  prepararBotonInstalar();
+
+  const resultados = await correrDiagnostico();
+  actualizarEstadoGlobal(resultados);
 }
 
-iniciar();
+/* Ultima red de seguridad. correrDiagnostico ya aisla cada chequeo, asi
+   que llegar aca significaria un error en nuestro propio codigo de
+   render. Aun asi, mejor dejar constancia en pantalla que quedarse
+   mudo: en un evento nadie va a abrir la consola del navegador. */
+iniciar().catch((err) => {
+  elStatus.dataset.state = 'error';
+  elStatusTexto.textContent = 'Error al iniciar';
+  console.error('Fallo el arranque de la app:', err);
+});

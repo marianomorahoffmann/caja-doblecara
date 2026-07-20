@@ -47,6 +47,19 @@
   --warn:  #fbbf24;
   --error: #f87171;
 
+  /* Color del texto/icono que va ENCIMA de cada color de estado.
+     Los tres de arriba son claros, asi que sobre verde y ambar el
+     contenido va casi negro (tiñendolo levemente del mismo tono,
+     que se ve mas integrado que un negro puro). El rojo es el mas
+     oscuro de los tres, asi que ahi el contenido va blanco.
+
+     Existen como token porque la regla del proyecto es que ningun
+     archivo fuera de este escriba un color literal — si mañana la
+     paleta de estados cambia, se cambia aca y nada mas. */
+  --on-ok:    #041b0f;
+  --on-warn:  #2b1a00;
+  --on-error: #ffffff;
+
   /* ---- Tipografia ----
      La tienda usa Geist. Geist no viene instalada en Windows y una
      PWA offline no puede descargar fuentes, asi que uso una cadena
@@ -59,7 +72,8 @@
 
   /* Monoespaciada para montos: todos los digitos miden lo mismo,
      asi las cifras quedan alineadas en columna y no "bailan"
-     al actualizarse. Critico en una pantalla de caja. */
+     al actualizarse. Critico en una pantalla de caja.
+     Todavia sin usar; entra en escena con la Etapa 4. */
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
 
   /* ---- Escala de espaciado ----

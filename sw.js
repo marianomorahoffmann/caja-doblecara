@@ -9,8 +9,8 @@
    un archivo, el service worker intercepta la peticion y decide si
    la responde desde el cache local o si la deja pasar a la red.
 
-   Ciclo de vida: install -> activate -> fetch (fetch se repite
-   por cada peticion, durante toda la vida de la app).
+   Ciclo de vida: install -> (waiting) -> activate -> fetch
+   El "waiting" del medio es importante y esta explicado abajo.
    ============================================================ */
 
 /* El nombre del cache lleva version. Cambiar este numero es la forma
@@ -18,10 +18,16 @@
    se crea un cache distinto y el viejo se borra en 'activate'.
    REGLA: subir esta version cada vez que se modifique cualquier
    archivo de PRECACHE. Si no, la gente sigue viendo la version vieja. */
-const CACHE_VERSION = 'caja-doblecara-v2';
+const CACHE_VERSION = 'caja-doblecara-v3';
 
 /* Lista de archivos que se guardan en el momento de instalar.
-   Todo lo que la app necesita para arrancar debe estar aca. */
+   Todo lo que la app necesita para arrancar debe estar aca.
+
+   sw.js NO va en esta lista, a proposito: el navegador lo busca
+   siempre por su cuenta, comparandolo byte a byte con el que ya
+   tiene, y esas peticiones ni siquiera pasan por el handler 'fetch'
+   de mas abajo. Cachearlo solo serviria para que una version rota
+   se vuelva imposible de reemplazar. */
 const PRECACHE = [
   '.',                        // la raiz, equivale a index.html
   'index.html',
@@ -44,12 +50,27 @@ self.addEventListener('install', (event) => {
   // hasta que esta promesa se resuelva". Sin esto, el navegador podria
   // matar el service worker a mitad de la descarga.
   event.waitUntil(
-    caches.open(CACHE_VERSION)
-      .then((cache) => cache.addAll(PRECACHE))
-      // skipWaiting activa este service worker de inmediato en vez de
-      // esperar a que se cierren todas las pestañas con la version vieja.
-      .then(() => self.skipWaiting())
+    caches.open(CACHE_VERSION).then((cache) => cache.addAll(PRECACHE))
   );
+
+  /* Aca NO llamamos a skipWaiting(), y esa omision es deliberada.
+
+     Por defecto, cuando ya hay una version vieja controlando pestañas
+     abiertas, el service worker nuevo queda "esperando" (waiting) y no
+     toma el control hasta que esas pestañas se cierren. skipWaiting()
+     saltea esa espera.
+
+     Saltearla es peligroso aca: la pestaña abierta ya tiene en memoria
+     el HTML y el JS viejos, pero a partir de ese momento cualquier
+     archivo que pida lo recibe del cache nuevo. Quedan dos versiones
+     mezcladas en la misma sesion. En la Etapa 2 esta app va a tener un
+     esquema de IndexedDB versionado, y codigo viejo escribiendo sobre
+     un esquema nuevo es exactamente como se corrompe una venta.
+
+     Peor todavia: eso pasaria sin aviso, en medio de un evento.
+
+     En vez de eso esperamos, y le damos al usuario un boton para
+     decidir cuando actualizar (ver el listener de 'message' abajo). */
 });
 
 /* ------------------------------------------------------------
@@ -64,10 +85,33 @@ self.addEventListener('activate', (event) => {
           .filter((nombre) => nombre !== CACHE_VERSION)
           .map((nombre) => caches.delete(nombre))
       ))
-      // clients.claim hace que las pestañas ya abiertas pasen a ser
-      // controladas por este service worker sin necesidad de recargar.
+      /* clients.claim hace que las pestañas ya abiertas pasen a ser
+         controladas por este service worker sin necesidad de recargar.
+
+         Este SI se queda, y no contradice lo de arriba. La diferencia
+         es CUANDO se llega a 'activate':
+         - Primera instalacion: no hay version vieja con la que
+           mezclarse, asi que tomar el control de inmediato es lo que
+           queremos (si no, la primera visita se quedaria sin modo
+           offline hasta la proxima recarga).
+         - Actualizacion: solo se llega aca despues de que el usuario
+           apreto "Actualizar", y la pagina se recarga acto seguido. */
       .then(() => self.clients.claim())
   );
+});
+
+/* ------------------------------------------------------------
+   MESSAGE: canal para que la pagina le hable al service worker.
+   ------------------------------------------------------------
+   La pagina detecta que hay una version esperando, muestra el banner,
+   y si el usuario aprieta "Actualizar" manda este mensaje. Recien ahi
+   salteamos la espera. El control queda del lado de quien esta
+   atendiendo la caja, que es el unico que sabe si es buen momento.
+   ------------------------------------------------------------ */
+self.addEventListener('message', (event) => {
+  if (event.data?.tipo === 'ACTIVAR_ACTUALIZACION') {
+    self.skipWaiting();
+  }
 });
 
 /* ------------------------------------------------------------

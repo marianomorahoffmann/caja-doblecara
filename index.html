@@ -1,5 +1,8 @@
 <!DOCTYPE html>
-<html lang="es">
+<!-- lang="es-CL" y no solo "es": el manifest declara el mismo locale, y
+     mantenerlos iguales evita que el navegador y la PWA instalada tengan
+     ideas distintas sobre corrector ortografico y formato de numeros. -->
+<html lang="es-CL">
 <head>
   <meta charset="UTF-8">
   <!-- viewport: sin esto, un celular renderiza la pagina como si fuera de 980px y todo se ve diminuto -->
@@ -13,6 +16,33 @@
   <!-- El manifest es lo que convierte esta pagina en "instalable".
        Sin el, Chrome nunca ofrece el boton de Instalar. -->
   <link rel="manifest" href="manifest.webmanifest">
+
+  <!-- ============================================================
+       CAPTURA TEMPRANA DEL EVENTO DE INSTALACION
+       ------------------------------------------------------------
+       Chrome dispara 'beforeinstallprompt' cuando decide que la app
+       es instalable, y NO lo repite: si nadie estaba escuchando en
+       ese instante, el evento se pierde y el boton de instalar no
+       aparece nunca.
+
+       El problema es que js/app.js es un <script type="module">, y
+       los modulos son diferidos: se ejecutan recien despues de que
+       el HTML termino de parsearse. Casi siempre alcanza, pero es
+       una carrera que no controlamos.
+
+       Este script inline es la solucion estandar: corre AHORA, antes
+       que nada, y se limita a guardar el evento en una variable.
+       Despues avisa con un evento propio, por si app.js ya estaba
+       cargado y esperando. Toda la logica real vive en app.js.
+       ============================================================ -->
+  <script>
+    window.__eventoInstalacion = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();   // evita el banner automatico de Chrome
+      window.__eventoInstalacion = e;
+      window.dispatchEvent(new Event('instalacion-disponible'));
+    });
+  </script>
 
   <!-- tokens.css define los colores y medidas como variables.
        app.css los consume. Separarlos permite cambiar toda la identidad
@@ -36,17 +66,35 @@
 
     <!-- Indicador de estado. Se actualiza desde JS.
          data-state es un atributo propio que uso para que el CSS lo pinte
-         de distinto color segun el valor (ok / warn / error). -->
-    <div class="status" id="status" data-state="loading">
+         de distinto color segun el valor (ok / warn / error).
+
+         role="status" + aria-live="polite" hacen que un lector de pantalla
+         anuncie el cambio cuando pasa de "Iniciando…" a "Listo para operar".
+         Sin esto el texto cambia en silencio: quien no ve la pantalla nunca
+         se entera de que el diagnostico termino. "polite" significa que
+         espera a que el lector termine lo que estaba diciendo. -->
+    <div class="status" id="status" data-state="loading" role="status" aria-live="polite">
       <span class="status-dot"></span>
       <span class="status-text" id="status-text">Iniciando…</span>
     </div>
   </header>
 
+  <!-- Aviso de version nueva. Aparece solo cuando hay un service worker
+       esperando para tomar el control. El porque de que sea un boton y no
+       algo automatico esta explicado en sw.js. -->
+  <div class="banner" id="banner-actualizacion" role="status" hidden>
+    <span class="banner-text">Hay una versión nueva de la aplicación.</span>
+    <button class="btn btn-sm btn-primary" id="btn-actualizar">Actualizar ahora</button>
+  </div>
+
   <!-- Navegacion entre secciones. Por ahora solo una esta activa;
-       las demas se habilitan en las etapas siguientes. -->
-  <nav class="app-nav">
-    <button class="nav-btn is-active" data-view="inicio">Inicio</button>
+       las demas se habilitan en las etapas siguientes.
+
+       aria-current="page" es la version accesible de la clase .is-active:
+       la clase pinta el boton de blanco, el atributo le dice a un lector de
+       pantalla cual es la seccion actual. Hacen falta las dos. -->
+  <nav class="app-nav" aria-label="Secciones">
+    <button class="nav-btn is-active" data-view="inicio" aria-current="page">Inicio</button>
     <button class="nav-btn" data-view="caja" disabled>Caja</button>
     <button class="nav-btn" data-view="productos" disabled>Productos</button>
     <button class="nav-btn" data-view="turno" disabled>Turno</button>
@@ -62,7 +110,9 @@
           Revisa que todo esté en verde antes de salir a un evento.
         </p>
 
-        <!-- Lista de chequeos. JS la rellena en tiempo de ejecucion. -->
+        <!-- Lista de chequeos. JS la rellena en tiempo de ejecucion:
+             primero con marcadores "comprobando", y despues los va
+             reemplazando por el resultado real de cada uno. -->
         <ul class="checks" id="checks"></ul>
 
         <div class="actions">
