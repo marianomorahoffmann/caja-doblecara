@@ -96,7 +96,7 @@
   <nav class="app-nav" aria-label="Secciones">
     <button class="nav-btn is-active" data-view="inicio" aria-current="page">Inicio</button>
     <button class="nav-btn" data-view="caja" disabled>Caja</button>
-    <button class="nav-btn" data-view="productos" disabled>Productos</button>
+    <button class="nav-btn" data-view="productos">Productos</button>
     <button class="nav-btn" data-view="turno" disabled>Turno</button>
     <button class="nav-btn" data-view="datos" disabled>Datos</button>
   </nav>
@@ -120,6 +120,10 @@
         </div>
       </div>
     </section>
+
+    <!-- Pantalla de catálogo. La llena js/vista-productos.js; empieza
+         oculta y el router la muestra al tocar "Productos". -->
+    <section class="view" data-view="productos" hidden></section>
   </main>
 
   <!-- type="module" hace dos cosas importantes:

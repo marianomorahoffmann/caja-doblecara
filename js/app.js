@@ -20,6 +20,10 @@
 // que la base abre y su esquema se construye antes de un evento.
 import { abrir } from './db.js';
 
+// La pantalla de catalogo (Etapa 3). Se monta al arrancar y el router
+// la muestra cuando se toca "Productos".
+import { montarVistaProductos } from './vista-productos.js';
+
 /* ------------------------------------------------------------
    0. REFERENCIAS AL DOM
    ------------------------------------------------------------
@@ -416,11 +420,60 @@ function prepararBotonInstalar() {
 }
 
 /* ------------------------------------------------------------
-   6. ARRANQUE
+   6. NAVEGACION ENTRE VISTAS (router)
+   ------------------------------------------------------------
+   Un router minimo. Cada boton de la nav tiene data-view, y cada
+   <section class="view"> tiene el data-view que le corresponde.
+   Mostrar una vista es ocultar las demas con el atributo 'hidden'.
+
+   Es "router" en memoria: no toca la URL. Para una caja instalada
+   como app alcanza; si algun dia quisieramos que el boton "atras"
+   navegara entre pantallas, se cambiaria por rutas con hash (#caja),
+   que tambien funcionan offline.
+
+   Recibe 'alEntrar': un objeto { nombreVista: funcion } con acciones
+   a correr cuando se entra a esa vista (típicamente, refrescar sus
+   datos). Asi la pantalla de productos vuelve a leer la base cada vez
+   que se la visita, sin acoplar el router a lo que hace cada vista.
+   ------------------------------------------------------------ */
+
+function configurarNavegacion(alEntrar = {}) {
+  const botones = [...document.querySelectorAll('.nav-btn')];
+  const vistas = [...document.querySelectorAll('.view')];
+
+  function mostrar(nombre) {
+    for (const vista of vistas) {
+      vista.hidden = vista.dataset.view !== nombre;
+    }
+    for (const boton of botones) {
+      const activo = boton.dataset.view === nombre;
+      boton.classList.toggle('is-active', activo);
+      // aria-current le dice al lector de pantalla cual es la vista actual.
+      if (activo) boton.setAttribute('aria-current', 'page');
+      else boton.removeAttribute('aria-current');
+    }
+    alEntrar[nombre]?.();
+  }
+
+  for (const boton of botones) {
+    boton.addEventListener('click', () => {
+      if (!boton.disabled) mostrar(boton.dataset.view);
+    });
+  }
+}
+
+/* ------------------------------------------------------------
+   7. ARRANQUE
    ------------------------------------------------------------ */
 
 async function iniciar() {
   prepararBotonInstalar();
+
+  // Monta la pantalla de catalogo y cablea el router para que refresque
+  // sus datos cada vez que se entra a ella.
+  const contenedorProductos = document.querySelector('.view[data-view="productos"]');
+  const vistaProductos = montarVistaProductos(contenedorProductos);
+  configurarNavegacion({ productos: vistaProductos.refrescar });
 
   const resultados = await correrDiagnostico();
   actualizarEstadoGlobal(resultados);

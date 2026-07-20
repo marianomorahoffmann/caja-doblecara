@@ -236,6 +236,148 @@ body {
   border-color: var(--accent-hover);
 }
 
+/* ---------- Vistas ---------- */
+
+/* Defensa: el atributo 'hidden' debe ganarle a cualquier display que
+   una clase le ponga a un contenedor. Sin esto, una vista "oculta"
+   por el router podria seguir visible si algun estilo la pisa. */
+[hidden] { display: none !important; }
+
+/* ---------- Encabezado de sección ---------- */
+
+.seccion-encabezado { margin-bottom: var(--space-5); }
+.seccion-encabezado h2 { margin: 0 0 var(--space-1); font-size: 1.3rem; }
+
+/* ---------- Tarjeta contenedora ---------- */
+
+/* Reutilizable: mismo fondo y borde que .card, para formularios y bloques. */
+.tarjeta {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-5);
+  box-shadow: var(--shadow);
+}
+
+/* ---------- Formularios ---------- */
+
+.form { margin-bottom: var(--space-5); }
+.form-titulo { margin: 0 0 var(--space-4); font-size: 1rem; font-weight: 600; }
+
+/* Las filas de campos se acomodan solas: en pantalla ancha van lado a
+   lado, y si no caben, bajan (flex-wrap). Sin media queries. */
+.form-fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: flex-end;
+}
+
+.campo { display: flex; flex-direction: column; gap: var(--space-2); }
+/* El campo que "crece" se come el espacio sobrante de la fila (el
+   nombre), mientras la comision se queda angosta. */
+.campo-crece { flex: 1; min-width: 200px; }
+
+.campo label { font-size: 0.85rem; color: var(--text-muted); }
+
+.input {
+  min-height: var(--touch);
+  padding: 0 var(--space-3);
+  background: var(--bg);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: inherit;
+}
+
+.input::placeholder { color: var(--text-faint); }
+
+/* El acento (blanco) marca el foco, coherente con el resto: lo activo
+   es lo claro. outline-offset lo despega del borde para que se vea. */
+.input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+/* Los campos numericos no necesitan ser anchos; un ancho fijo evita
+   que la comision ocupe media pantalla. */
+.input-num { width: 7rem; }
+
+.form-acciones { display: flex; gap: var(--space-3); margin-top: var(--space-4); }
+
+/* Aviso de error de validacion, dentro del formulario. Rojo = "mírame",
+   igual que en el diagnostico. */
+.aviso-error {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--error);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 0.88rem;
+  border-radius: var(--radius-sm);
+}
+
+/* ---------- Botón peligro ---------- */
+
+/* Para el "Sí" de una eliminacion. Rojo por la misma razon de siempre:
+   una accion irreversible es exactamente lo que hay que mirar. */
+.btn-peligro {
+  background: transparent;
+  border-color: var(--error);
+  color: var(--error);
+}
+.btn-peligro:hover:not(:disabled) {
+  background: var(--error);
+  color: var(--on-error);
+}
+
+/* ---------- Lista genérica (filas) ---------- */
+
+.lista { list-style: none; margin: 0; padding: 0; }
+
+.fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: var(--space-3);
+}
+
+.fila-titulo { font-size: 1rem; font-weight: 600; }
+.fila-meta { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-2); }
+.fila-sub { font-size: 0.82rem; color: var(--text-muted); }
+.fila-acciones { display: flex; align-items: center; gap: var(--space-2); }
+
+/* Chip para dato destacado (la comision). Contorno, sin relleno: es
+   informacion, no una accion, asi que no compite con los botones. */
+.chip {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-full);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.confirmar-texto { font-size: 0.85rem; color: var(--text-muted); }
+
+/* ---------- Estado vacío ---------- */
+
+.vacio {
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--text-faint);
+  background: var(--surface);
+  border: 1px dashed var(--border-soft);
+  border-radius: var(--radius);
+}
+
 /* Respeta a quien configuro su sistema para reducir animaciones
    (mareos, epilepsia fotosensible). Es una linea y es lo correcto. */
 @media (prefers-reduced-motion: reduce) {
