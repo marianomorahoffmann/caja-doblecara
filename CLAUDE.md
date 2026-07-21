@@ -58,6 +58,11 @@ Diferencias respecto de la tienda:
   del cierre de turno.
 - Tallas: producto con variantes (`ProductVariant.size`), no un producto por
   talla. Lo que no es ropa lleva una variante única y se comporta igual.
+- `Product.type` (POLERA/CD/OTHER) existe en el modelo por paridad con la
+  tienda, pero **no se pide en la interfaz de la caja**: acá solo importan
+  nombre, precio y tallas. Los productos se crean con `type: 'OTHER'`.
+- Tampoco se usa `ProductVariant.priceOverride` en la interfaz: todas las
+  tallas de un producto comparten el `basePrice`. El campo queda en null.
 - La tienda tiene `Order`/`OrderItem`; la caja tiene `Sale`/`SaleItem`/`Shift`
   propios. Solo `Band`, `Product` y `ProductVariant` comparten nombres de campo.
 
@@ -111,8 +116,8 @@ js/db.js                capa de datos: IndexedDB, esquema y acceso ← Etapa 2
 js/ui.js                helpers de interfaz: el(), formatearCLP(), generarSlug()
 js/bandas.js            dominio de bandas: reglas, validación, guarda de borrado
 js/productos.js         dominio de productos: tipos, slug único, borrado en cascada
-js/variantes.js         dominio de variantes: tallas, stock, precio propio
-js/vista-productos.js   pantalla "Productos": bandas → productos → variantes (3 niveles)
+js/variantes.js         dominio de variantes: tallas, stock, sincronización por grilla
+js/vista-productos.js   pantalla "Inventario": todo en una página, agrupado por banda
 js/app.js               diagnóstico, router y punto de entrada
 img/                    assets usados por la app
 icons/                  íconos PWA generados desde el logo

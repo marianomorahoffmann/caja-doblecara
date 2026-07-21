@@ -372,36 +372,6 @@ body {
 
 .confirmar-texto { font-size: 0.85rem; color: var(--text-muted); }
 
-/* Botón que abre el detalle de una banda: ocupa la zona de datos de la
-   fila y se comporta como un enlace grande, sin parecer un botón. Por
-   eso va transparente, alineado a la izquierda y crece para llenar el
-   espacio, dejando a Editar/Eliminar como acciones secundarias. */
-.fila-abrir {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-width: 200px;
-  padding: 0;
-  background: none;
-  border: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.fila-abrir:hover .fila-titulo { color: var(--accent); }
-
-/* El chevron insinúa "esto se puede abrir". Apagado para no competir. */
-.fila-chevron {
-  color: var(--text-faint);
-  font-size: 1.4rem;
-  line-height: 1;
-  transition: color var(--t), transform var(--t);
-}
-.fila-abrir:hover .fila-chevron { color: var(--text); transform: translateX(2px); }
-
 /* Precio en monoespaciada: los dígitos se alinean en columna y se leen
    parejos, que es lo que importa cuando hay que cobrar rápido. */
 .precio {
@@ -410,50 +380,113 @@ body {
   color: var(--text);
 }
 
-/* ---------- Detalle de banda ---------- */
+/* Texto de ayuda breve dentro de un formulario. */
+.ayuda { margin: 0; font-size: 0.8rem; color: var(--text-faint); }
 
-/* Enlace para volver a la lista de bandas. Botón real (accesible), con
-   pinta de enlace. */
-.enlace-volver {
-  display: inline-block;
-  margin-bottom: var(--space-3);
-  padding: var(--space-1) 0;
-  background: none;
-  border: none;
+/* Botón para revelar el formulario de "agregar producto" dentro de una
+   banda. Discreto (contorno punteado) para que no compita con los datos. */
+.btn-agregar {
+  border-style: dashed;
   color: var(--text-muted);
-  font: inherit;
-  font-size: 0.9rem;
-  cursor: pointer;
+  background: none;
 }
-.enlace-volver:hover { color: var(--text); }
 
-/* Título de la banda + su chip de comisión, en una línea. */
-.detalle-titulo {
+/* En la fila de "agregar banda", el botón se alinea abajo con los inputs. */
+.campo-boton { justify-content: flex-end; }
+
+/* ---------- Inventario: grupos por banda ---------- */
+
+.lista-grupos { display: flex; flex-direction: column; gap: var(--space-4); }
+
+/* Cada banda es un bloque con sus productos adentro. */
+.grupo-banda {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4) var(--space-5);
+}
+
+.grupo-cabecera {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  justify-content: space-between;
   flex-wrap: wrap;
-}
-.detalle-titulo h2 { margin: 0; }
-
-/* El <select> comparte la clase .input pero necesita un par de ajustes
-   propios: alto de la zona táctil y una flechita gris a la derecha
-   dibujada en el fondo (sin imágenes externas, para no romper offline). */
-select.input {
-  min-height: var(--touch);
-  padding-right: var(--space-6);
-  appearance: none;
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
-    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
-  background-position:
-    calc(100% - 16px) center,
-    calc(100% - 11px) center;
-  background-size: 5px 5px, 5px 5px;
-  background-repeat: no-repeat;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
 }
 
-/* ---------- Estado vacío ---------- */
+.grupo-titulo { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.grupo-titulo h3 { margin: 0; font-size: 1.1rem; }
+
+/* ---------- Productos dentro de una banda ---------- */
+
+.lista-productos { list-style: none; margin: 0; padding: 0; }
+.lista-productos > li { border-bottom: 1px solid var(--border); }
+.lista-productos > li:last-child { border-bottom: none; }
+
+.producto-fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+}
+
+.producto-datos { display: flex; flex-direction: column; gap: var(--space-2); }
+.producto-cabeza { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; }
+.producto-nombre { font-weight: 600; }
+
+/* Chips de talla: la talla y su stock juntos (ej. "M 12"). Compactos,
+   para que una fila de tallas se lea de un vistazo. */
+.tallas-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.talla-chip {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+/* Talla sin stock: ámbar = "mírame, hay que reponer". */
+.talla-chip.agotado { border-color: var(--warn); color: var(--warn); }
+
+/* ---------- Grilla de carga de tallas ---------- */
+
+/* Una casilla por talla, en fila; si no caben, bajan. Cada casilla es
+   angosta porque solo lleva una cantidad. */
+.grilla-tallas { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.grilla-talla { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+.grilla-talla-label { font-size: 0.75rem; color: var(--text-muted); }
+
+.qty {
+  width: 3.5rem;
+  min-height: 40px;
+  padding: 0 var(--space-2);
+  text-align: center;
+  background: var(--bg);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: inherit;
+}
+.qty:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+
+/* Un formulario que aparece en línea (editar/agregar) se separa apenas
+   de lo de arriba. */
+.form-inline { margin-top: var(--space-3); }
+.form-producto { margin-top: var(--space-4); }
+
+/* ---------- Estados vacíos ---------- */
+
+.vacio-productos {
+  margin: var(--space-3) 0;
+  padding: var(--space-4);
+  color: var(--text-faint);
+  font-size: 0.9rem;
+}
 
 .vacio {
   padding: var(--space-6);

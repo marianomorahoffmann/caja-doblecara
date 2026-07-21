@@ -1,25 +1,22 @@
 /* ============================================================
-   VISTA-PRODUCTOS.JS — Pantalla "Productos"
+   VISTA-PRODUCTOS.JS — Pantalla "Inventario"
    ------------------------------------------------------------
-   El catalogo, con tres niveles de profundidad ("master-detail"
-   encadenado):
+   TODO el catálogo en una sola pantalla, agrupado por banda. No
+   hay niveles ni sub-pantallas: se ve la banda, sus productos, y el
+   stock por talla de cada producto, todo a la vez.
 
-     1. BANDAS            — todas las bandas; se gestionan aca.
-     2. PRODUCTOS         — al abrir una banda, sus productos.
-     3. VARIANTES         — al abrir un producto, sus tallas.
-
-   Que nivel se muestra lo deciden dos ids en el estado:
-     bandaSeleccionadaId === null                 -> nivel 1 (bandas)
-     bandaSeleccionadaId set, productoSel. null   -> nivel 2 (productos)
-     ambos set                                    -> nivel 3 (variantes)
+   La prioridad es cargar el inventario inicial rápido:
+   - Agregar banda: un formulario compacto arriba.
+   - Agregar producto: se abre en línea, dentro de la banda, y en el
+     mismo formulario se cargan las cantidades por talla en una grilla
+     (Única, XS…XXL). Un solo "Agregar" deja el producto con todas sus
+     tallas. Sin entrar a ningún menú aparte.
+   - Editar: el producto (o la banda) se convierte en su formulario en
+     el mismo lugar, sin sacarte de la pantalla.
 
    No toca IndexedDB directo: le pide todo a bandas.js, productos.js y
-   variantes.js (las reglas), que usan db.js (los datos). Esta pantalla
-   solo sabe pintar y escuchar clicks.
-
-   Estrategia de render: RE-RENDER COMPLETO desde el estado en cada
-   cambio. Con un puñado de registros es lo mas simple, y a esta escala
-   no se nota.
+   variantes.js. Render por RE-RENDER COMPLETO desde el estado, que a
+   esta escala es lo más simple.
    ============================================================ */
 
 import { el, formatearCLP } from './ui.js';
@@ -27,426 +24,274 @@ import * as bandas from './bandas.js';
 import * as productos from './productos.js';
 import * as variantes from './variantes.js';
 
-// Borradores vacios, en funciones para no compartir el mismo objeto
-// entre reinicios (si fuera una constante, editar uno editaria todos).
-const borradorBandaVacio    = () => ({ name: '', commissionPct: '' });
-const borradorProductoVacio = () => ({ name: '', type: 'OTHER', basePrice: '' });
-const borradorVarianteVacio = () => ({ size: '', stock: '', priceOverride: '' });
-
 export function montarVistaProductos(contenedor) {
-  /* Todo el estado mutable de la pantalla. Cada nivel guarda su
-     sub-estado de formulario aparte, para no mezclarlos. */
+  /* Estado de la pantalla.
+       addBanda   — el formulario de arriba para agregar bandas.
+       activo     — la ÚNICA edición/alta abierta a la vez (abrir una
+                    cierra las demás). Su .modo dice de qué se trata.
+       confirmando — el borrado esperando confirmación (banda o producto). */
   const estado = {
-    bandaSeleccionadaId: null,
-    productoSeleccionadoId: null,
-    banda:    { editandoId: null, confirmandoId: null, error: null, borrador: borradorBandaVacio() },
-    producto: { editandoId: null, confirmandoId: null, error: null, borrador: borradorProductoVacio() },
-    variante: { editandoId: null, confirmandoId: null, error: null, borrador: borradorVarianteVacio() },
+    addBanda: { borrador: { name: '', commissionPct: '' }, error: null },
+    activo: null,
+    confirmando: null,
   };
 
-  // Cache de lo ultimo leido de la base, para repintar sin reconsultar.
-  let bandasConConteo = [];
-  let bandaActual = null;
-  let productosConStock = [];
-  let productoActual = null;
-  let variantesActuales = [];
+  // Catálogo completo en memoria: bandas con sus productos y variantes.
+  let catalogo = [];
 
-  /* Lee de la base segun el nivel y repinta. Punto de entrada que usa
-     el router al entrar a la pantalla. Si un registro fue borrado desde
-     otro lado, sube un nivel en vez de romper. */
   async function refrescar() {
-    if (estado.bandaSeleccionadaId === null) {
-      bandasConConteo = await bandas.listarBandasConConteo();
-    } else if (estado.productoSeleccionadoId === null) {
-      bandaActual = await bandas.obtenerBanda(estado.bandaSeleccionadaId);
-      if (!bandaActual) { estado.bandaSeleccionadaId = null; return refrescar(); }
-      productosConStock = await productos.listarProductosDeBandaConStock(estado.bandaSeleccionadaId);
-    } else {
-      productoActual = await productos.obtenerProducto(estado.productoSeleccionadoId);
-      if (!productoActual) { estado.productoSeleccionadoId = null; return refrescar(); }
-      variantesActuales = await variantes.listarVariantesDeProducto(estado.productoSeleccionadoId);
-    }
+    const lista = await bandas.listarBandas();
+    catalogo = await Promise.all(lista.map(async (banda) => ({
+      ...banda,
+      productos: await Promise.all(
+        (await productos.listarProductosDeBanda(banda.id)).map(async (producto) => ({
+          ...producto,
+          variantes: await variantes.listarVariantesDeProducto(producto.id),
+        }))
+      ),
+    })));
     pintar();
   }
 
   function pintar() {
-    let piezas;
-    if (estado.bandaSeleccionadaId === null) piezas = nivelBandas();
-    else if (estado.productoSeleccionadoId === null) piezas = nivelProductos();
-    else piezas = nivelVariantes();
-    contenedor.replaceChildren(...piezas.filter(Boolean));
+    contenedor.replaceChildren(...[
+      encabezado(),
+      formAgregarBanda(),
+      catalogo.length
+        ? el('div', { class: 'lista-grupos' }, catalogo.map(grupoBanda))
+        : el('p', { class: 'vacio', text: 'Todavía no hay bandas. Agrega la primera acá arriba.' }),
+    ].filter(Boolean));
   }
 
-  /* ==========================================================
-     NIVEL 1: BANDAS
-     ========================================================== */
-
-  function nivelBandas() {
-    return [encabezadoBandas(), formularioBanda(), listaDeBandas()];
-  }
-
-  function encabezadoBandas() {
+  function encabezado() {
     return el('div', { class: 'seccion-encabezado' }, [
-      el('h2', { text: 'Bandas' }),
+      el('h2', { text: 'Inventario' }),
       el('p', {
         class: 'muted',
-        text: 'Cada banda tiene su comisión: el porcentaje que el colectivo retiene al liquidar el turno. Abre una banda para ver y cargar sus productos.',
+        text: 'Todo el catálogo en una pantalla, agrupado por banda. Carga el stock inicial rápido: la banda con su comisión, el producto con su precio, y las cantidades por talla.',
       }),
     ]);
   }
 
-  function formularioBanda() {
-    const sub = estado.banda;
-    const enEdicion = sub.editandoId !== null;
+  /* ---------- Agregar banda (arriba) ---------- */
+
+  function formAgregarBanda() {
+    const b = estado.addBanda;
 
     const inputNombre = el('input', {
-      id: 'banda-nombre', type: 'text', class: 'input',
-      value: sub.borrador.name, placeholder: 'Ej: Los Prisioneros',
-      maxlength: 60, autocomplete: 'off',
+      id: 'add-banda-nombre', type: 'text', class: 'input',
+      value: b.borrador.name, placeholder: 'Nombre de la banda', maxlength: 60, autocomplete: 'off',
     });
     const inputPct = el('input', {
-      id: 'banda-pct', type: 'number', class: 'input input-num',
-      value: sub.borrador.commissionPct, min: 0, max: 100, step: 1, placeholder: '0',
+      type: 'number', class: 'input input-num',
+      value: b.borrador.commissionPct, min: 0, max: 100, step: 1, placeholder: '0',
     });
 
     function enviar(evento) {
       evento.preventDefault();
       const datos = { name: inputNombre.value, commissionPct: inputPct.value };
-      sub.borrador = datos;
-
-      const op = enEdicion
-        ? bandas.actualizarBanda(sub.editandoId, datos)
-        : bandas.crearBanda(datos);
-
-      op.then(() => {
-        sub.error = null;
-        sub.editandoId = null;
-        sub.borrador = borradorBandaVacio();
-        return refrescar();
-      }).catch((err) => {
-        sub.error = err.message;
-        pintar();
-        contenedor.querySelector('#banda-nombre')?.focus();
-      });
+      b.borrador = datos;
+      bandas.crearBanda(datos)
+        .then(() => { b.error = null; b.borrador = { name: '', commissionPct: '' }; return refrescar(); })
+        .then(() => contenedor.querySelector('#add-banda-nombre')?.focus())
+        .catch((err) => { b.error = err.message; pintar(); contenedor.querySelector('#add-banda-nombre')?.focus(); });
     }
 
     return el('form', { class: 'tarjeta form', onsubmit: enviar }, [
-      el('h3', { class: 'form-titulo', text: enEdicion ? 'Editar banda' : 'Agregar banda' }),
       el('div', { class: 'form-fila' }, [
         el('div', { class: 'campo campo-crece' }, [
-          el('label', { for: 'banda-nombre', text: 'Nombre' }),
+          el('label', { for: 'add-banda-nombre', text: 'Agregar banda' }),
           inputNombre,
         ]),
         el('div', { class: 'campo' }, [
-          el('label', { for: 'banda-pct', text: 'Comisión (%)' }),
+          el('label', { text: 'Comisión (%)' }),
           inputPct,
         ]),
+        el('div', { class: 'campo campo-boton' }, [
+          el('button', { type: 'submit', class: 'btn btn-primary', text: 'Agregar' }),
+        ]),
       ]),
-      sub.error ? el('p', { class: 'aviso-error', role: 'alert', text: sub.error }) : null,
-      el('div', { class: 'form-acciones' }, [
-        el('button', { type: 'submit', class: 'btn btn-primary', text: enEdicion ? 'Guardar cambios' : 'Agregar' }),
-        enEdicion ? el('button', { type: 'button', class: 'btn', text: 'Cancelar', onclick: cancelarEdicionBanda }) : null,
-      ]),
+      b.error ? el('p', { class: 'aviso-error', role: 'alert', text: b.error }) : null,
     ]);
   }
 
-  function listaDeBandas() {
-    if (bandasConConteo.length === 0) {
-      return el('p', { class: 'vacio', text: 'Todavía no hay bandas. Agrega la primera acá arriba.' });
-    }
-    return el('ul', { class: 'lista' }, bandasConConteo.map(filaBanda));
+  /* ---------- Grupo de una banda ---------- */
+
+  function grupoBanda(banda) {
+    const editandoBanda = estado.activo?.modo === 'editar-banda' && estado.activo.id === banda.id;
+
+    const cabecera = editandoBanda ? formEditarBanda(banda) : cabeceraBanda(banda);
+
+    const cuerpoProductos = banda.productos.length
+      ? el('ul', { class: 'lista-productos' }, banda.productos.map((p) => el('li', {}, nodoProducto(banda, p))))
+      : el('p', { class: 'vacio vacio-productos', text: 'Sin productos todavía.' });
+
+    const pieAgregar = (estado.activo?.modo === 'nuevo-producto' && estado.activo.id === banda.id)
+      ? formProducto({ modo: 'nuevo', banda })
+      : el('button', { class: 'btn btn-sm btn-agregar', onclick: () => abrirNuevoProducto(banda.id), text: '+ Agregar producto' });
+
+    return el('section', { class: 'grupo-banda' }, [cabecera, cuerpoProductos, pieAgregar]);
   }
 
-  function filaBanda(banda) {
-    const sub = estado.banda;
-    const tieneProductos = banda.numProductos > 0;
-    const enConfirmacion = sub.confirmandoId === banda.id;
+  function cabeceraBanda(banda) {
+    const confirmando = estado.confirmando?.tipo === 'banda' && estado.confirmando.id === banda.id;
+    const tieneProductos = banda.productos.length > 0;
 
-    return el('li', { class: 'fila' }, [
-      filaAbrible(
-        () => abrirBanda(banda.id),
-        banda.name,
-        [
-          el('span', { class: 'chip', text: `Comisión ${banda.commissionPct}%` }),
-          el('span', { class: 'fila-sub', text: `${banda.numProductos} producto${banda.numProductos === 1 ? '' : 's'}` }),
-        ],
-      ),
-      el('div', { class: 'fila-acciones' }, enConfirmacion
-        ? confirmacionInline(() => eliminarBanda(banda.id), () => { sub.confirmandoId = null; pintar(); })
+    return el('div', { class: 'grupo-cabecera' }, [
+      el('div', { class: 'grupo-titulo' }, [
+        el('h3', { text: banda.name }),
+        el('span', { class: 'chip', text: `Comisión ${banda.commissionPct}%` }),
+      ]),
+      el('div', { class: 'fila-acciones' }, confirmando
+        ? confirmacionInline(() => eliminarBanda(banda.id))
         : [
-            el('button', { class: 'btn btn-sm', text: 'Editar', onclick: () => iniciarEdicionBanda(banda) }),
+            el('button', { class: 'btn btn-sm', text: 'Editar', onclick: () => abrirEditarBanda(banda) }),
             el('button', {
               class: 'btn btn-sm', text: 'Eliminar',
               disabled: tieneProductos ? true : null,
               title: tieneProductos ? 'Quita los productos de la banda antes de eliminarla' : null,
-              onclick: () => { sub.confirmandoId = banda.id; pintar(); },
+              onclick: () => pedirConfirmar('banda', banda.id),
             }),
           ]),
     ]);
   }
 
-  /* ==========================================================
-     NIVEL 2: PRODUCTOS DE UNA BANDA
-     ========================================================== */
+  function formEditarBanda(banda) {
+    const a = estado.activo;
+    const inputNombre = el('input', { type: 'text', class: 'input', value: a.borrador.name, maxlength: 60, autocomplete: 'off' });
+    const inputPct = el('input', { type: 'number', class: 'input input-num', value: a.borrador.commissionPct, min: 0, max: 100, step: 1 });
 
-  function nivelProductos() {
-    return [encabezadoProductos(), formularioProducto(), listaDeProductos()];
-  }
+    function enviar(evento) {
+      evento.preventDefault();
+      const datos = { name: inputNombre.value, commissionPct: inputPct.value };
+      a.borrador = datos;
+      bandas.actualizarBanda(banda.id, datos)
+        .then(() => { estado.activo = null; return refrescar(); })
+        .catch((err) => { a.error = err.message; pintar(); });
+    }
 
-  function encabezadoProductos() {
-    return el('div', { class: 'seccion-encabezado' }, [
-      el('button', { class: 'enlace-volver', onclick: volverABandas }, '‹ Volver a bandas'),
-      el('div', { class: 'detalle-titulo' }, [
-        el('h2', { text: bandaActual.name }),
-        el('span', { class: 'chip', text: `Comisión ${bandaActual.commissionPct}%` }),
+    return el('form', { class: 'grupo-cabecera form-inline', onsubmit: enviar }, [
+      el('div', { class: 'form-fila' }, [
+        el('div', { class: 'campo campo-crece' }, [el('label', { text: 'Nombre' }), inputNombre]),
+        el('div', { class: 'campo' }, [el('label', { text: 'Comisión (%)' }), inputPct]),
       ]),
-      el('p', { class: 'muted', text: 'Los productos de esta banda. Abre uno para definir sus tallas y stock.' }),
+      a.error ? el('p', { class: 'aviso-error', role: 'alert', text: a.error }) : null,
+      el('div', { class: 'form-acciones' }, [
+        el('button', { type: 'submit', class: 'btn btn-primary btn-sm', text: 'Guardar' }),
+        el('button', { type: 'button', class: 'btn btn-sm', text: 'Cancelar', onclick: cerrarActivo }),
+      ]),
     ]);
   }
 
-  function formularioProducto() {
-    const sub = estado.producto;
-    const enEdicion = sub.editandoId !== null;
+  /* ---------- Producto (fila o formulario) ---------- */
+
+  function nodoProducto(banda, producto) {
+    if (estado.activo?.modo === 'editar-producto' && estado.activo.id === producto.id) {
+      return formProducto({ modo: 'editar', banda, producto });
+    }
+
+    const confirmando = estado.confirmando?.tipo === 'producto' && estado.confirmando.id === producto.id;
+
+    const tallas = producto.variantes.length
+      ? el('div', { class: 'tallas-chips' }, producto.variantes.map((v) =>
+          el('span', {
+            class: v.stock <= 0 ? 'talla-chip agotado' : 'talla-chip',
+            text: `${variantes.etiquetaTalla(v.size)} ${v.stock}`,
+          })))
+      : el('span', { class: 'fila-sub', text: 'sin stock cargado' });
+
+    return el('div', { class: 'producto-fila' }, [
+      el('div', { class: 'producto-datos' }, [
+        el('div', { class: 'producto-cabeza' }, [
+          el('span', { class: 'producto-nombre', text: producto.name }),
+          el('span', { class: 'precio', text: formatearCLP(producto.basePrice) }),
+        ]),
+        tallas,
+      ]),
+      el('div', { class: 'fila-acciones' }, confirmando
+        ? confirmacionInline(() => eliminarProducto(producto.id))
+        : [
+            el('button', { class: 'btn btn-sm', text: 'Editar', onclick: () => abrirEditarProducto(producto) }),
+            el('button', { class: 'btn btn-sm', text: 'Eliminar', onclick: () => pedirConfirmar('producto', producto.id) }),
+          ]),
+    ]);
+  }
+
+  /* Formulario de producto, para alta y edición. Incluye la grilla de
+     tallas: una casilla por talla, y con eso se carga todo el stock de
+     una sola vez. */
+  function formProducto({ modo, banda, producto }) {
+    const editando = modo === 'editar';
+    const a = estado.activo;
 
     const inputNombre = el('input', {
-      id: 'prod-nombre', type: 'text', class: 'input',
-      value: sub.borrador.name, placeholder: 'Ej: Polera gira 2026',
-      maxlength: 80, autocomplete: 'off',
+      id: 'prod-nombre-activo', type: 'text', class: 'input',
+      value: a.borrador.name, placeholder: 'Nombre del producto', maxlength: 80, autocomplete: 'off',
     });
-
-    const selectTipo = el('select', { id: 'prod-tipo', class: 'input' },
-      productos.TIPOS.map((t) => el('option', { value: t.valor }, t.etiqueta)));
-    selectTipo.value = sub.borrador.type;
-
     const inputPrecio = el('input', {
-      id: 'prod-precio', type: 'number', class: 'input input-num',
-      value: sub.borrador.basePrice, min: 0, step: 1, placeholder: '0',
+      type: 'number', class: 'input input-num',
+      value: a.borrador.basePrice, min: 0, step: 1, placeholder: 'Precio',
     });
+    const grilla = grillaTallas(a.borrador.tallas || {});
 
     function enviar(evento) {
       evento.preventDefault();
-      const datos = { name: inputNombre.value, type: selectTipo.value, basePrice: inputPrecio.value };
-      sub.borrador = datos;
-
-      const op = enEdicion
-        ? productos.actualizarProducto(sub.editandoId, datos)
-        : productos.crearProducto({ bandId: estado.bandaSeleccionadaId, ...datos });
-
-      op.then(() => {
-        sub.error = null;
-        sub.editandoId = null;
-        sub.borrador = borradorProductoVacio();
-        return refrescar();
-      }).catch((err) => {
-        sub.error = err.message;
-        pintar();
-        contenedor.querySelector('#prod-nombre')?.focus();
-      });
+      a.borrador = { name: inputNombre.value, basePrice: inputPrecio.value, tallas: grilla.leer() };
+      guardarProducto({ modo, banda, producto, datos: a.borrador })
+        .catch((err) => { a.error = err.message; pintar(); contenedor.querySelector('#prod-nombre-activo')?.focus(); });
     }
 
-    return el('form', { class: 'tarjeta form', onsubmit: enviar }, [
-      el('h3', { class: 'form-titulo', text: enEdicion ? 'Editar producto' : 'Agregar producto' }),
+    return el('form', { class: 'tarjeta form form-inline form-producto', onsubmit: enviar }, [
       el('div', { class: 'form-fila' }, [
         el('div', { class: 'campo campo-crece' }, [
-          el('label', { for: 'prod-nombre', text: 'Nombre' }),
+          el('label', { for: 'prod-nombre-activo', text: 'Producto' }),
           inputNombre,
         ]),
-        el('div', { class: 'campo' }, [
-          el('label', { for: 'prod-tipo', text: 'Tipo' }),
-          selectTipo,
-        ]),
-        el('div', { class: 'campo' }, [
-          el('label', { for: 'prod-precio', text: 'Precio base' }),
-          inputPrecio,
-        ]),
+        el('div', { class: 'campo' }, [el('label', { text: 'Precio' }), inputPrecio]),
       ]),
-      sub.error ? el('p', { class: 'aviso-error', role: 'alert', text: sub.error }) : null,
+      el('div', { class: 'campo' }, [
+        el('label', { text: 'Stock por talla' }),
+        el('p', { class: 'ayuda', text: 'Escribe la cantidad en las tallas que tengas; deja en blanco las que no. Para algo sin talla (CD, sticker), usa “Única”.' }),
+        grilla.nodo,
+      ]),
+      a.error ? el('p', { class: 'aviso-error', role: 'alert', text: a.error }) : null,
       el('div', { class: 'form-acciones' }, [
-        el('button', { type: 'submit', class: 'btn btn-primary', text: enEdicion ? 'Guardar cambios' : 'Agregar' }),
-        enEdicion ? el('button', { type: 'button', class: 'btn', text: 'Cancelar', onclick: cancelarEdicionProducto }) : null,
+        el('button', { type: 'submit', class: 'btn btn-primary btn-sm', text: editando ? 'Guardar' : 'Agregar producto' }),
+        el('button', { type: 'button', class: 'btn btn-sm', text: 'Cancelar', onclick: cerrarActivo }),
       ]),
     ]);
   }
 
-  function listaDeProductos() {
-    if (productosConStock.length === 0) {
-      return el('p', { class: 'vacio', text: 'Esta banda todavía no tiene productos. Agrega el primero acá arriba.' });
-    }
-    return el('ul', { class: 'lista' }, productosConStock.map(filaProducto));
-  }
-
-  function filaProducto(producto) {
-    const sub = estado.producto;
-    const enConfirmacion = sub.confirmandoId === producto.id;
-
-    // Resumen de variantes: cuántas tallas y cuánto stock. Si no tiene
-    // ninguna, lo decimos claro: el producto todavía no es vendible.
-    const resumen = producto.numVariantes === 0
-      ? 'sin variantes'
-      : `${producto.numVariantes} ${producto.numVariantes === 1 ? 'variante' : 'variantes'} · ${producto.stockTotal} en stock`;
-
-    return el('li', { class: 'fila' }, [
-      filaAbrible(
-        () => abrirProducto(producto.id),
-        producto.name,
-        [
-          el('span', { class: 'chip', text: productos.etiquetaTipo(producto.type) }),
-          el('span', { class: 'precio', text: formatearCLP(producto.basePrice) }),
-          el('span', { class: 'fila-sub', text: resumen }),
-        ],
-      ),
-      el('div', { class: 'fila-acciones' }, enConfirmacion
-        ? confirmacionInline(() => eliminarProducto(producto.id), () => { sub.confirmandoId = null; pintar(); })
-        : [
-            el('button', { class: 'btn btn-sm', text: 'Editar', onclick: () => iniciarEdicionProducto(producto) }),
-            el('button', { class: 'btn btn-sm', text: 'Eliminar', onclick: () => { sub.confirmandoId = producto.id; pintar(); } }),
-          ]),
-    ]);
-  }
-
-  /* ==========================================================
-     NIVEL 3: VARIANTES DE UN PRODUCTO
-     ========================================================== */
-
-  function nivelVariantes() {
-    return [encabezadoVariantes(), formularioVariante(), listaDeVariantes()];
-  }
-
-  function encabezadoVariantes() {
-    return el('div', { class: 'seccion-encabezado' }, [
-      el('button', { class: 'enlace-volver', onclick: volverAProductos },
-        `‹ Volver a ${bandaActual?.name ?? 'productos'}`),
-      el('div', { class: 'detalle-titulo' }, [
-        el('h2', { text: productoActual.name }),
-        el('span', { class: 'chip', text: productos.etiquetaTipo(productoActual.type) }),
-        el('span', { class: 'precio', text: `Base ${formatearCLP(productoActual.basePrice)}` }),
-      ]),
-      el('p', { class: 'muted', text: 'Si es ropa, agrega una talla por cada una; si no, una variante única. El stock de cada una se descontará al vender.' }),
-    ]);
-  }
-
-  function formularioVariante() {
-    const sub = estado.variante;
-    const enEdicion = sub.editandoId !== null;
-
-    const selectTalla = el('select', { id: 'var-talla', class: 'input' },
-      variantes.TALLAS.map((t) => el('option', { value: t.valor }, t.etiqueta)));
-    selectTalla.value = sub.borrador.size;
-
-    const inputStock = el('input', {
-      id: 'var-stock', type: 'number', class: 'input input-num',
-      value: sub.borrador.stock, min: 0, step: 1, placeholder: '0',
-    });
-
-    // El placeholder del precio muestra el precio base, para que quede
-    // claro que dejarlo vacío = usar ese precio.
-    const inputPrecio = el('input', {
-      id: 'var-precio', type: 'number', class: 'input input-num',
-      value: sub.borrador.priceOverride, min: 0, step: 1,
-      placeholder: formatearCLP(productoActual.basePrice),
-    });
-
-    function enviar(evento) {
-      evento.preventDefault();
-      const datos = { size: selectTalla.value, stock: inputStock.value, priceOverride: inputPrecio.value };
-      sub.borrador = datos;
-
-      const op = enEdicion
-        ? variantes.actualizarVariante(sub.editandoId, datos)
-        : variantes.crearVariante({ productId: estado.productoSeleccionadoId, ...datos });
-
-      op.then(() => {
-        sub.error = null;
-        sub.editandoId = null;
-        sub.borrador = borradorVarianteVacio();
-        return refrescar();
-      }).catch((err) => {
-        sub.error = err.message;
-        pintar();
-        contenedor.querySelector('#var-talla')?.focus();
+  /* Construye la grilla de tallas y devuelve { nodo, leer }. leer()
+     junta lo tipeado en cada casilla en un mapa { valorTalla: texto }. */
+  function grillaTallas(valores) {
+    const casillas = variantes.TALLAS.map((t) => {
+      const input = el('input', {
+        type: 'number', class: 'qty', min: 0, step: 1,
+        value: valores[t.valor] ?? '',
+        'aria-label': `Stock talla ${t.valor || 'Única'}`,
       });
-    }
+      input.dataset.size = t.valor;
+      return { valor: t.valor, input };
+    });
 
-    return el('form', { class: 'tarjeta form', onsubmit: enviar }, [
-      el('h3', { class: 'form-titulo', text: enEdicion ? 'Editar variante' : 'Agregar variante' }),
-      el('div', { class: 'form-fila' }, [
-        el('div', { class: 'campo' }, [
-          el('label', { for: 'var-talla', text: 'Talla' }),
-          selectTalla,
-        ]),
-        el('div', { class: 'campo' }, [
-          el('label', { for: 'var-stock', text: 'Stock' }),
-          inputStock,
-        ]),
-        el('div', { class: 'campo' }, [
-          el('label', { for: 'var-precio', text: 'Precio propio (opcional)' }),
-          inputPrecio,
-        ]),
-      ]),
-      sub.error ? el('p', { class: 'aviso-error', role: 'alert', text: sub.error }) : null,
-      el('div', { class: 'form-acciones' }, [
-        el('button', { type: 'submit', class: 'btn btn-primary', text: enEdicion ? 'Guardar cambios' : 'Agregar' }),
-        enEdicion ? el('button', { type: 'button', class: 'btn', text: 'Cancelar', onclick: cancelarEdicionVariante }) : null,
-      ]),
-    ]);
+    const nodo = el('div', { class: 'grilla-tallas' }, casillas.map(({ valor, input }) =>
+      el('label', { class: 'grilla-talla' }, [
+        el('span', { class: 'grilla-talla-label', text: valor || 'Única' }),
+        input,
+      ])));
+
+    const leer = () => Object.fromEntries(casillas.map(({ valor, input }) => [valor, input.value]));
+    return { nodo, leer };
   }
 
-  function listaDeVariantes() {
-    if (variantesActuales.length === 0) {
-      return el('p', { class: 'vacio', text: 'Este producto todavía no tiene variantes, así que no se puede vender. Agrega al menos una acá arriba.' });
-    }
-    return el('ul', { class: 'lista' }, variantesActuales.map(filaVariante));
-  }
+  /* ---------- Pieza compartida: confirmación de borrado ---------- */
 
-  function filaVariante(variante) {
-    const sub = estado.variante;
-    const enConfirmacion = sub.confirmandoId === variante.id;
-
-    // Precio efectivo: el propio de la variante, o el base del producto.
-    const precio = variante.priceOverride ?? productoActual.basePrice;
-    const sinStock = variante.stock <= 0;
-
-    return el('li', { class: 'fila' }, [
-      el('div', { class: 'fila-datos' }, [
-        el('div', { class: 'fila-titulo', text: variantes.etiquetaTalla(variante.size) }),
-        el('div', { class: 'fila-meta' }, [
-          // Stock en ámbar cuando es 0: "mírame", hay que reponer.
-          el('span', { class: sinStock ? 'chip chip-alerta' : 'chip', text: `${variante.stock} en stock` }),
-          el('span', { class: 'precio', text: formatearCLP(precio) }),
-          variante.priceOverride != null ? el('span', { class: 'fila-sub', text: 'precio propio' }) : null,
-        ]),
-      ]),
-      el('div', { class: 'fila-acciones' }, enConfirmacion
-        ? confirmacionInline(() => eliminarVariante(variante.id), () => { sub.confirmandoId = null; pintar(); })
-        : [
-            el('button', { class: 'btn btn-sm', text: 'Editar', onclick: () => iniciarEdicionVariante(variante) }),
-            el('button', { class: 'btn btn-sm', text: 'Eliminar', onclick: () => { sub.confirmandoId = variante.id; pintar(); } }),
-          ]),
-    ]);
-  }
-
-  /* ==========================================================
-     PIEZAS COMPARTIDAS
-     ========================================================== */
-
-  // Zona de datos clickeable (abre el detalle) + chevron. La usan las
-  // filas de bandas y de productos por igual.
-  function filaAbrible(alAbrir, titulo, meta) {
-    return el('button', { class: 'fila-abrir', onclick: alAbrir }, [
-      el('div', { class: 'fila-datos' }, [
-        el('div', { class: 'fila-titulo', text: titulo }),
-        el('div', { class: 'fila-meta' }, meta),
-      ]),
-      el('span', { class: 'fila-chevron', 'aria-hidden': 'true', text: '›' }),
-    ]);
-  }
-
-  // Par de botones Sí/No para confirmar un borrado en la misma fila.
-  function confirmacionInline(alConfirmar, alCancelar) {
+  function confirmacionInline(alConfirmar) {
     return [
       el('span', { class: 'confirmar-texto', text: '¿Eliminar?' }),
       el('button', { class: 'btn btn-sm btn-peligro', text: 'Sí', onclick: alConfirmar }),
-      el('button', { class: 'btn btn-sm', text: 'No', onclick: alCancelar }),
+      el('button', { class: 'btn btn-sm', text: 'No', onclick: cerrarConfirmacion }),
     ];
   }
 
@@ -454,115 +299,90 @@ export function montarVistaProductos(contenedor) {
      ACCIONES
      ========================================================== */
 
-  // --- Navegacion entre niveles ---
-  function abrirBanda(id) {
-    estado.bandaSeleccionadaId = id;
-    estado.productoSeleccionadoId = null;
-    estado.producto = { editandoId: null, confirmandoId: null, error: null, borrador: borradorProductoVacio() };
-    refrescar();
+  async function guardarProducto({ modo, banda, producto, datos }) {
+    let productId;
+    let cantidades = datos.tallas;
+
+    if (modo === 'editar') {
+      // Validamos las cantidades antes de tocar nada.
+      variantes.validarCantidades(cantidades);
+      await productos.actualizarProducto(producto.id, { name: datos.name, basePrice: datos.basePrice });
+      productId = producto.id;
+    } else {
+      // Validamos las cantidades ANTES de crear, para no crear el
+      // producto si algún número está mal.
+      variantes.validarCantidades(cantidades);
+      const nuevo = await productos.crearProducto({ bandId: banda.id, name: datos.name, basePrice: datos.basePrice });
+      productId = nuevo.id;
+      // Si no cargó ninguna talla, dejamos una "Única" en 0 para que el
+      // producto nazca vendible-ready (se le ajusta el stock después).
+      if (Object.values(cantidades).every((v) => String(v).trim() === '')) {
+        cantidades = { '': '0' };
+      }
+    }
+
+    await variantes.sincronizarTallas(productId, cantidades);
+    estado.activo = null;
+    await refrescar();
   }
 
-  function abrirProducto(id) {
-    estado.productoSeleccionadoId = id;
-    estado.variante = { editandoId: null, confirmandoId: null, error: null, borrador: borradorVarianteVacio() };
-    refrescar();
-  }
-
-  function volverABandas() {
-    estado.bandaSeleccionadaId = null;
-    estado.productoSeleccionadoId = null;
-    estado.banda.confirmandoId = null;
-    estado.banda.error = null;
-    refrescar();
-  }
-
-  function volverAProductos() {
-    estado.productoSeleccionadoId = null;
-    estado.producto.confirmandoId = null;
-    estado.producto.error = null;
-    refrescar();
-  }
-
-  // --- Bandas ---
-  function iniciarEdicionBanda(banda) {
-    const sub = estado.banda;
-    sub.editandoId = banda.id;
-    sub.borrador = { name: banda.name, commissionPct: banda.commissionPct };
-    sub.error = null;
-    sub.confirmandoId = null;
+  // --- Abrir / cerrar formularios (solo uno activo a la vez) ---
+  function abrirNuevoProducto(bandId) {
+    estado.activo = { modo: 'nuevo-producto', id: bandId, error: null, borrador: { name: '', basePrice: '', tallas: {} } };
+    estado.confirmando = null;
     pintar();
-    contenedor.querySelector('#banda-nombre')?.focus();
+    contenedor.querySelector('#prod-nombre-activo')?.focus();
   }
 
-  function cancelarEdicionBanda() {
-    const sub = estado.banda;
-    sub.editandoId = null;
-    sub.borrador = borradorBandaVacio();
-    sub.error = null;
+  function abrirEditarProducto(producto) {
+    // Prefill de la grilla con el stock actual de cada talla.
+    const tallas = {};
+    for (const v of producto.variantes) tallas[v.size ?? ''] = String(v.stock);
+    estado.activo = {
+      modo: 'editar-producto', id: producto.id, error: null,
+      borrador: { name: producto.name, basePrice: producto.basePrice, tallas },
+    };
+    estado.confirmando = null;
+    pintar();
+    contenedor.querySelector('#prod-nombre-activo')?.focus();
+  }
+
+  function abrirEditarBanda(banda) {
+    estado.activo = { modo: 'editar-banda', id: banda.id, error: null, borrador: { name: banda.name, commissionPct: banda.commissionPct } };
+    estado.confirmando = null;
+    pintar();
+  }
+
+  function cerrarActivo() {
+    estado.activo = null;
+    pintar();
+  }
+
+  // --- Confirmación de borrado ---
+  function pedirConfirmar(tipo, id) {
+    estado.confirmando = { tipo, id };
+    estado.activo = null;
+    pintar();
+  }
+
+  function cerrarConfirmacion() {
+    estado.confirmando = null;
     pintar();
   }
 
   function eliminarBanda(id) {
     bandas.eliminarBanda(id)
-      .then(() => { estado.banda.confirmandoId = null; return refrescar(); })
-      .catch((err) => { estado.banda.error = err.message; estado.banda.confirmandoId = null; pintar(); });
-  }
-
-  // --- Productos ---
-  function iniciarEdicionProducto(producto) {
-    const sub = estado.producto;
-    sub.editandoId = producto.id;
-    sub.borrador = { name: producto.name, type: producto.type, basePrice: producto.basePrice };
-    sub.error = null;
-    sub.confirmandoId = null;
-    pintar();
-    contenedor.querySelector('#prod-nombre')?.focus();
-  }
-
-  function cancelarEdicionProducto() {
-    const sub = estado.producto;
-    sub.editandoId = null;
-    sub.borrador = borradorProductoVacio();
-    sub.error = null;
-    pintar();
+      .then(() => { estado.confirmando = null; return refrescar(); })
+      .catch((err) => { estado.confirmando = null; console.error(err); return refrescar(); });
   }
 
   function eliminarProducto(id) {
     productos.eliminarProducto(id)
-      .then(() => { estado.producto.confirmandoId = null; return refrescar(); })
-      .catch((err) => { estado.producto.error = err.message; estado.producto.confirmandoId = null; pintar(); });
+      .then(() => { estado.confirmando = null; return refrescar(); })
+      .catch((err) => { estado.confirmando = null; console.error(err); return refrescar(); });
   }
 
-  // --- Variantes ---
-  function iniciarEdicionVariante(variante) {
-    const sub = estado.variante;
-    sub.editandoId = variante.id;
-    sub.borrador = {
-      size: variante.size ?? '',
-      stock: variante.stock,
-      priceOverride: variante.priceOverride ?? '',
-    };
-    sub.error = null;
-    sub.confirmandoId = null;
-    pintar();
-    contenedor.querySelector('#var-talla')?.focus();
-  }
-
-  function cancelarEdicionVariante() {
-    const sub = estado.variante;
-    sub.editandoId = null;
-    sub.borrador = borradorVarianteVacio();
-    sub.error = null;
-    pintar();
-  }
-
-  function eliminarVariante(id) {
-    variantes.eliminarVariante(id)
-      .then(() => { estado.variante.confirmandoId = null; return refrescar(); })
-      .catch((err) => { estado.variante.error = err.message; estado.variante.confirmandoId = null; pintar(); });
-  }
-
-  // Deja la vista lista aunque todavia no se haya navegado a ella.
+  // Deja la vista lista aunque todavía no se haya navegado a ella.
   refrescar();
 
   // El router usa esto para refrescar los datos al entrar a la pantalla.

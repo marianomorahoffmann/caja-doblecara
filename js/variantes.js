@@ -152,3 +152,69 @@ export async function actualizarVariante(id, { size, stock, priceOverride }) {
    variantes simplemente deja de ser vendible (descontinuado), lo cual
    es una situación válida. */
 export const eliminarVariante = (id) => db.eliminar(STORE, id);
+
+/* ------------------------------------------------------------
+   CARGA POR GRILLA DE TALLAS
+   ------------------------------------------------------------
+   La pantalla de inventario carga el stock de un producto con una
+   grilla: una casilla por talla (Única, XS…XXL). Estas funciones
+   traducen esa grilla al almacén.
+
+   El "mapa" que reciben es { valorTalla: cantidadEnTexto }, donde el
+   valorTalla '' es Única. Una casilla vacía significa "esta talla no
+   existe en el producto"; con un número (incluido 0) significa "existe
+   con ese stock". Así la misma grilla sirve para agregar una talla,
+   cambiarle el stock, o quitarla (dejándola en blanco).
+   ------------------------------------------------------------ */
+
+// Convierte el mapa de la grilla en un Map(size -> stock) solo con las
+// tallas presentes (casillas con número). Lanza si algún número es
+// inválido, ANTES de tocar la base, para no dejar el producto a medias.
+function parsearCantidades(mapa) {
+  const objetivo = new Map();
+  for (const [valor, texto] of Object.entries(mapa)) {
+    const s = texto == null ? '' : String(texto).trim();
+    if (s === '') continue;                 // casilla vacía: talla ausente
+    const n = Number(s);
+    if (!Number.isInteger(n) || n < 0) {
+      throw new Error(`La cantidad de la talla ${valor || 'Única'} debe ser un número entero mayor o igual a 0.`);
+    }
+    objetivo.set(valor ? valor : null, n);  // '' -> null (Única)
+  }
+  return objetivo;
+}
+
+// Valida el mapa sin escribir nada. Se usa antes de crear un producto,
+// para no crearlo si alguna cantidad está mal.
+export function validarCantidades(mapa) {
+  parsearCantidades(mapa);
+}
+
+/* Deja las variantes del producto EXACTAMENTE como dice el mapa:
+   crea las tallas nuevas, actualiza el stock de las que cambiaron, y
+   borra las que quedaron en blanco. Es idempotente: llamarla dos veces
+   con el mismo mapa deja el mismo resultado. */
+export async function sincronizarTallas(productId, mapa) {
+  const objetivo = parsearCantidades(mapa);
+
+  const existentes = await db.variantesDeProducto(productId);
+  const porTalla = new Map(existentes.map((v) => [v.size ?? null, v]));
+
+  // Crear o actualizar las que están en el objetivo.
+  for (const [size, stock] of objetivo) {
+    const actual = porTalla.get(size);
+    if (actual) {
+      if (actual.stock !== stock) await db.guardar(STORE, { ...actual, stock });
+    } else {
+      await db.guardar(STORE, {
+        id: db.crearId(), productId, size,
+        color: null, colorHex: null, stock, priceOverride: null,
+      });
+    }
+  }
+
+  // Borrar las que existían pero ya no están en el objetivo.
+  for (const [size, variante] of porTalla) {
+    if (!objetivo.has(size)) await db.eliminar(STORE, variante.id);
+  }
+}
