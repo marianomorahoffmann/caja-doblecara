@@ -14,28 +14,13 @@
    ============================================================ */
 
 import * as db from './db.js';
+import { generarSlug } from './ui.js';
 
 const STORE = db.STORES.BANDAS;
 
-/* ------------------------------------------------------------
-   generarSlug — nombre legible -> identificador para URL/cruce
-   ------------------------------------------------------------
-   "Los Bunkers" -> "los-bunkers". El slug es el mismo campo que usa
-   la tienda, y es lo que permitiria cruzar una banda del evento con
-   su ficha online. Lo derivamos del nombre para que el usuario no
-   tenga que escribirlo.
-
-   El normalize('NFD') + replace separa los acentos de las letras y
-   despues los borra ("Naña" -> "nana"), porque un slug con tilde o
-   ñ es fragil en URLs.
-   ------------------------------------------------------------ */
-export function generarSlug(nombre) {
-  return nombre
-    .toLowerCase()
-    .normalize('NFD').replace(/\p{Diacritic}/gu, '') // saca acentos: á->a, ñ->n
-    .replace(/[^a-z0-9]+/g, '-')                       // no-alfanumerico -> guion
-    .replace(/^-+|-+$/g, '');                          // sin guiones al borde
-}
+// Recupera una banda por su id (o undefined si no existe). La pantalla
+// lo usa al entrar al detalle de una banda.
+export const obtenerBanda = (id) => db.obtener(STORE, id);
 
 /* ------------------------------------------------------------
    listarBandas — todas, ordenadas por nombre

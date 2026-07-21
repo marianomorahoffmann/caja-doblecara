@@ -108,9 +108,10 @@ sw.js                   service worker: cachea todo para offline
 css/tokens.css          colores, espaciado, tipografía  ← la marca vive acá
 css/app.css             estilos, consumen los tokens
 js/db.js                capa de datos: IndexedDB, esquema y acceso ← Etapa 2
-js/ui.js                helpers de interfaz: el() (crea DOM) y formatearCLP()
+js/ui.js                helpers de interfaz: el(), formatearCLP(), generarSlug()
 js/bandas.js            dominio de bandas: reglas, validación, guarda de borrado
-js/vista-productos.js   pantalla "Productos" (bandas; luego productos/variantes)
+js/productos.js         dominio de productos: tipos, slug único, borrado en cascada
+js/vista-productos.js   pantalla "Productos": bandas y sus productos (master-detail)
 js/app.js               diagnóstico, router y punto de entrada
 img/                    assets usados por la app
 icons/                  íconos PWA generados desde el logo

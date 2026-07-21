@@ -367,6 +367,87 @@ body {
 
 .confirmar-texto { font-size: 0.85rem; color: var(--text-muted); }
 
+/* Botón que abre el detalle de una banda: ocupa la zona de datos de la
+   fila y se comporta como un enlace grande, sin parecer un botón. Por
+   eso va transparente, alineado a la izquierda y crece para llenar el
+   espacio, dejando a Editar/Eliminar como acciones secundarias. */
+.fila-abrir {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 200px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fila-abrir:hover .fila-titulo { color: var(--accent); }
+
+/* El chevron insinúa "esto se puede abrir". Apagado para no competir. */
+.fila-chevron {
+  color: var(--text-faint);
+  font-size: 1.4rem;
+  line-height: 1;
+  transition: color var(--t), transform var(--t);
+}
+.fila-abrir:hover .fila-chevron { color: var(--text); transform: translateX(2px); }
+
+/* Precio en monoespaciada: los dígitos se alinean en columna y se leen
+   parejos, que es lo que importa cuando hay que cobrar rápido. */
+.precio {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+/* ---------- Detalle de banda ---------- */
+
+/* Enlace para volver a la lista de bandas. Botón real (accesible), con
+   pinta de enlace. */
+.enlace-volver {
+  display: inline-block;
+  margin-bottom: var(--space-3);
+  padding: var(--space-1) 0;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.enlace-volver:hover { color: var(--text); }
+
+/* Título de la banda + su chip de comisión, en una línea. */
+.detalle-titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.detalle-titulo h2 { margin: 0; }
+
+/* El <select> comparte la clase .input pero necesita un par de ajustes
+   propios: alto de la zona táctil y una flechita gris a la derecha
+   dibujada en el fondo (sin imágenes externas, para no romper offline). */
+select.input {
+  min-height: var(--touch);
+  padding-right: var(--space-6);
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 16px) center,
+    calc(100% - 11px) center;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
 /* ---------- Estado vacío ---------- */
 
 .vacio {

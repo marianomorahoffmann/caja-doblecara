@@ -88,3 +88,28 @@ const _clp = new Intl.NumberFormat('es-CL', {
 export function formatearCLP(monto) {
   return _clp.format(monto);
 }
+
+/* ------------------------------------------------------------
+   generarSlug() — nombre legible -> identificador
+   ------------------------------------------------------------
+   "Los Bunkers" -> "los-bunkers". El slug es el mismo campo que usa
+   la tienda, y es lo que permitiria cruzar un registro del evento
+   con su ficha online. Lo derivamos del nombre para que el usuario
+   no tenga que escribirlo.
+
+   Vive aca —y no en bandas.js o productos.js— porque no es una regla
+   de negocio de nada en particular: es una transformacion de texto
+   generica que sirve para bandas, productos y lo que venga.
+
+   normalize('NFD') separa cada letra acentuada en (letra + acento);
+   \p{Diacritic} con flag 'u' matchea esos acentos ya sueltos y los
+   borra ("Café" -> "cafe", "Ñañez" -> "nanez"), porque un slug con
+   tilde o ñ es fragil en URLs.
+   ------------------------------------------------------------ */
+export function generarSlug(nombre) {
+  return nombre
+    .toLowerCase()
+    .normalize('NFD').replace(/\p{Diacritic}/gu, '')  // saca acentos: á->a, ñ->n
+    .replace(/[^a-z0-9]+/g, '-')                       // no-alfanumerico -> guion
+    .replace(/^-+|-+$/g, '');                          // sin guiones al borde
+}
