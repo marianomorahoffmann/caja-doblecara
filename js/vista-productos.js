@@ -31,7 +31,7 @@ export function montarVistaProductos(contenedor) {
                     cierra las demás). Su .modo dice de qué se trata.
        confirmando — el borrado esperando confirmación (banda o producto). */
   const estado = {
-    addBanda: { borrador: { name: '', commissionPct: '' }, error: null },
+    addBanda: { borrador: { name: '' }, error: null },
     activo: null,
     confirmando: null,
   };
@@ -68,7 +68,7 @@ export function montarVistaProductos(contenedor) {
       el('h2', { text: 'Inventario' }),
       el('p', {
         class: 'muted',
-        text: 'Todo el catálogo en una pantalla, agrupado por banda. Carga el stock inicial rápido: la banda con su comisión, el producto con su precio, y las cantidades por talla.',
+        text: 'Todo el catálogo en una pantalla, agrupado por banda. Carga el stock inicial rápido: la banda, el producto con su precio, y las cantidades por talla.',
       }),
     ]);
   }
@@ -82,17 +82,13 @@ export function montarVistaProductos(contenedor) {
       id: 'add-banda-nombre', type: 'text', class: 'input',
       value: b.borrador.name, placeholder: 'Nombre de la banda', maxlength: 60, autocomplete: 'off',
     });
-    const inputPct = el('input', {
-      type: 'number', class: 'input input-num',
-      value: b.borrador.commissionPct, min: 0, max: 100, step: 1, placeholder: '0',
-    });
 
     function enviar(evento) {
       evento.preventDefault();
-      const datos = { name: inputNombre.value, commissionPct: inputPct.value };
+      const datos = { name: inputNombre.value };
       b.borrador = datos;
       bandas.crearBanda(datos)
-        .then(() => { b.error = null; b.borrador = { name: '', commissionPct: '' }; return refrescar(); })
+        .then(() => { b.error = null; b.borrador = { name: '' }; return refrescar(); })
         .then(() => contenedor.querySelector('#add-banda-nombre')?.focus())
         .catch((err) => { b.error = err.message; pintar(); contenedor.querySelector('#add-banda-nombre')?.focus(); });
     }
@@ -102,10 +98,6 @@ export function montarVistaProductos(contenedor) {
         el('div', { class: 'campo campo-crece' }, [
           el('label', { for: 'add-banda-nombre', text: 'Agregar banda' }),
           inputNombre,
-        ]),
-        el('div', { class: 'campo' }, [
-          el('label', { text: 'Comisión (%)' }),
-          inputPct,
         ]),
         el('div', { class: 'campo campo-boton' }, [
           el('button', { type: 'submit', class: 'btn btn-primary', text: 'Agregar' }),
@@ -140,7 +132,6 @@ export function montarVistaProductos(contenedor) {
     return el('div', { class: 'grupo-cabecera' }, [
       el('div', { class: 'grupo-titulo' }, [
         el('h3', { text: banda.name }),
-        el('span', { class: 'chip', text: `Comisión ${banda.commissionPct}%` }),
       ]),
       el('div', { class: 'fila-acciones' }, confirmando
         ? confirmacionInline(() => eliminarBanda(banda.id))
@@ -159,12 +150,12 @@ export function montarVistaProductos(contenedor) {
   function formEditarBanda(banda) {
     const a = estado.activo;
     const inputNombre = el('input', { type: 'text', class: 'input', value: a.borrador.name, maxlength: 60, autocomplete: 'off' });
-    const inputPct = el('input', { type: 'number', class: 'input input-num', value: a.borrador.commissionPct, min: 0, max: 100, step: 1 });
 
     function enviar(evento) {
       evento.preventDefault();
-      const datos = { name: inputNombre.value, commissionPct: inputPct.value };
+      const datos = { name: inputNombre.value };
       a.borrador = datos;
+      // Sin commissionPct: actualizarBanda la preserva tal cual estaba.
       bandas.actualizarBanda(banda.id, datos)
         .then(() => { estado.activo = null; return refrescar(); })
         .catch((err) => { a.error = err.message; pintar(); });
@@ -173,7 +164,6 @@ export function montarVistaProductos(contenedor) {
     return el('form', { class: 'grupo-cabecera form-inline', onsubmit: enviar }, [
       el('div', { class: 'form-fila' }, [
         el('div', { class: 'campo campo-crece' }, [el('label', { text: 'Nombre' }), inputNombre]),
-        el('div', { class: 'campo' }, [el('label', { text: 'Comisión (%)' }), inputPct]),
       ]),
       a.error ? el('p', { class: 'aviso-error', role: 'alert', text: a.error }) : null,
       el('div', { class: 'form-acciones' }, [
@@ -348,7 +338,7 @@ export function montarVistaProductos(contenedor) {
   }
 
   function abrirEditarBanda(banda) {
-    estado.activo = { modo: 'editar-banda', id: banda.id, error: null, borrador: { name: banda.name, commissionPct: banda.commissionPct } };
+    estado.activo = { modo: 'editar-banda', id: banda.id, error: null, borrador: { name: banda.name } };
     estado.confirmando = null;
     pintar();
   }

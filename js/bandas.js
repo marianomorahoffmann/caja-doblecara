@@ -49,20 +49,27 @@ export async function listarBandasConConteo() {
 
 /* ------------------------------------------------------------
    Validacion compartida por crear y actualizar.
-   Devuelve los datos limpios o lanza un error con un mensaje que
-   se puede mostrar tal cual al usuario.
+   Devuelve el nombre limpio o lanza un error con un mensaje que se
+   puede mostrar tal cual al usuario.
    ------------------------------------------------------------ */
-function validar({ name, commissionPct }) {
+function validarNombre(name) {
   const nombre = (name ?? '').trim();
   if (!nombre) throw new Error('El nombre de la banda no puede estar vacío.');
+  return nombre;
+}
 
-  // El operador coma no: Number('') es 0, asi que chequeamos vacio antes.
+/* La comisión NO se pide en la interfaz de la caja: es un tema del
+   colectivo (cuánto retiene por banda para la liquidación), no de quien
+   está atendiendo. Pero sigue en el modelo, porque la Etapa 5 la
+   necesita. Por eso es opcional: si no viene, vale 0 y se ajusta más
+   tarde, desde donde sea que el organizador lleve las cuentas.
+   Esta función valida el valor CUANDO se provee. */
+function validarComision(commissionPct) {
   const pct = Number(commissionPct);
   if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
     throw new Error('La comisión debe ser un número entre 0 y 100.');
   }
-
-  return { nombre, pct };
+  return pct;
 }
 
 // Falla si ya existe OTRA banda con el mismo slug. El indice unico de
@@ -76,8 +83,9 @@ async function slugLibre(slug, exceptoId = null) {
 /* ------------------------------------------------------------
    crearBanda
    ------------------------------------------------------------ */
-export async function crearBanda(datos) {
-  const { nombre, pct } = validar(datos);
+export async function crearBanda({ name, commissionPct = 0 }) {
+  const nombre = validarNombre(name);
+  const pct = validarComision(commissionPct);   // 0 por defecto
   const slug = generarSlug(nombre);
 
   if (!(await slugLibre(slug))) {
@@ -104,16 +112,22 @@ export async function crearBanda(datos) {
    Preserva id y createdAt (no se tocan al editar). Si cambio el
    nombre, se recalcula el slug y se revalida su unicidad.
    ------------------------------------------------------------ */
-export async function actualizarBanda(id, datos) {
+export async function actualizarBanda(id, { name, commissionPct }) {
   const actual = await db.obtener(STORE, id);
   if (!actual) throw new Error('La banda ya no existe.');
 
-  const { nombre, pct } = validar(datos);
+  const nombre = validarNombre(name);
   const slug = generarSlug(nombre);
 
   if (!(await slugLibre(slug, id))) {
     throw new Error(`Ya existe otra banda que genera el identificador «${slug}».`);
   }
+
+  // La comisión solo se toca si vino en los datos; si no, se preserva.
+  // Así la pantalla de inventario puede editar el nombre sin saber nada
+  // de comisiones, y otra pantalla (la liquidación) podrá ajustarla sin
+  // pisar el nombre.
+  const pct = commissionPct === undefined ? actual.commissionPct : validarComision(commissionPct);
 
   const actualizada = { ...actual, name: nombre, slug, commissionPct: pct };
   await db.guardar(STORE, actualizada);

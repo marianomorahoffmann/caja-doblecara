@@ -54,8 +54,11 @@ Entidades: `Band`, `Product`, `ProductVariant`, `Sale`, `SaleItem`, `Shift`.
 
 Diferencias respecto de la tienda:
 - `Band.commissionPct` — porcentaje que retiene el colectivo. **Varía por
-  banda**, se configura en la ficha de cada una, y se usa en la liquidación
-  del cierre de turno.
+  banda** y se usa en la liquidación del cierre de turno. **No se pide ni se
+  muestra en la interfaz de inventario**: es un tema del organizador, no de
+  quien atiende la caja. Las bandas se crean con `commissionPct: 0`; se
+  ajustará desde donde el organizador lleve las cuentas (Etapa 5). El campo
+  sigue en el modelo por paridad con la tienda y para la liquidación.
 - Tallas: producto con variantes (`ProductVariant.size`), no un producto por
   talla. Lo que no es ropa lleva una variante única y se comporta igual.
 - `Product.type` (POLERA/CD/OTHER) existe en el modelo por paridad con la
