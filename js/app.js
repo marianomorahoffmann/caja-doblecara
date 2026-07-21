@@ -33,6 +33,9 @@ import { montarVistaTurno } from './vista-turno.js';
 // La pantalla de datos (Etapa 6): exportación a Excel y respaldos.
 import { montarVistaDatos } from './vista-datos.js';
 
+// Respaldo automático a una carpeta real, cada 15 minutos.
+import * as respaldoAuto from './respaldo-auto.js';
+
 /* ------------------------------------------------------------
    0. REFERENCIAS AL DOM
    ------------------------------------------------------------
@@ -491,6 +494,11 @@ async function iniciar() {
     turno: vistaTurno.refrescar,
     datos: vistaDatos.refrescar,
   });
+
+  /* Arranca el reloj del respaldo automático. No se espera (await): si la
+     carpeta ya no tiene permiso o el navegador no lo soporta, no debe
+     retrasar el arranque de la app ni romper nada. */
+  respaldoAuto.iniciar().catch((err) => console.warn('Respaldo automático:', err));
 
   const resultados = await correrDiagnostico();
   actualizarEstadoGlobal(resultados);

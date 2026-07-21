@@ -32,8 +32,11 @@ const DB_NOMBRE = 'caja-doblecara';
    service worker. Aquella versiona los ARCHIVOS de la app; esta
    versiona la FORMA de la base de datos (que almacenes e indices
    existen). Subir este numero es lo que dispara una "migracion"
-   (ver la funcion migrar mas abajo). Empezamos en 1. */
-const DB_VERSION = 1;
+   (ver la funcion migrar mas abajo).
+     v1 — los seis almacenes de datos.
+     v2 — se suma 'config' (clave/valor) para guardar la carpeta del
+          respaldo automatico. */
+const DB_VERSION = 2;
 
 /* Nombres de los almacenes, centralizados. Se exportan para que el
    resto del codigo escriba STORES.BANDAS en vez de la cadena
@@ -47,7 +50,19 @@ export const STORES = {
   TURNOS:    'shifts',      // propio de la caja
   VENTAS:    'sales',       // propio de la caja (~ Order de la tienda)
   ITEMS:     'saleItems',   // propio de la caja (~ OrderItem de la tienda)
+  CONFIG:    'config',      // ajustes de la app, no datos del evento
 };
+
+/* Los almacenes que contienen DATOS DEL EVENTO. Es a proposito que
+   'config' quede afuera: ahi vive el permiso a la carpeta de respaldo,
+   que es de este navegador y esta maquina. Si entrara al respaldo,
+   restaurar en otro equipo arrastraria una carpeta que no existe, y
+   —peor— restaurar acá borraria la carpeta ya configurada. Ademas un
+   handle de carpeta no se puede convertir a JSON. */
+export const ALMACENES_DATOS = [
+  STORES.BANDAS, STORES.PRODUCTOS, STORES.VARIANTES,
+  STORES.TURNOS, STORES.VENTAS, STORES.ITEMS,
+];
 
 /* ------------------------------------------------------------
    1. IDENTIFICADORES
@@ -177,9 +192,20 @@ function migrar(db, versionVieja) {
       const items = db.createObjectStore(STORES.ITEMS, { keyPath: 'id' });
       items.createIndex('saleId', 'saleId', { unique: false });   // items de una venta
       items.createIndex('productId', 'productId', { unique: false }); // reportes por producto
-      items.createIndex('bandId', 'bandId', { unique: false });   // liquidacion por banda
+      items.createIndex('bandId', 'bandId', { unique: false });   // reportes por banda
     }
-    // case 1: { ...cambios de la v2... }   ← iria aca, sin 'break' arriba
+    // Sin 'break': quien venia de la v1 entra directamente acá, y quien
+    // instala de cero pasa por el case 0 y sigue de largo hasta acá.
+
+    case 1: {
+      /* --- v2: Configuracion ---
+         Almacen clave/valor para ajustes de la app (hoy: la carpeta del
+         respaldo automatico). Guarda objetos { clave, valor }; el valor
+         puede ser cualquier cosa que IndexedDB sepa clonar, incluido un
+         FileSystemDirectoryHandle, que es justamente lo que permite
+         recordar la carpeta elegida entre sesiones. */
+      db.createObjectStore(STORES.CONFIG, { keyPath: 'clave' });
+    }
   }
 }
 
@@ -280,6 +306,23 @@ export const variantesDeProducto = (productId) => buscarPorIndice(STORES.VARIANT
 export const ventasDeTurno       = (shiftId)  => buscarPorIndice(STORES.VENTAS, 'shiftId', shiftId);
 export const itemsDeVenta        = (saleId)   => buscarPorIndice(STORES.ITEMS, 'saleId', saleId);
 
+/* ------------------------------------------------------------
+   CONFIGURACION (clave/valor)
+   ------------------------------------------------------------
+   Ajustes de la app, no datos del evento. Se guardan en su propio
+   almacen para que no se mezclen con las ventas ni entren al respaldo.
+   ------------------------------------------------------------ */
+
+export async function guardarConfig(clave, valor) {
+  await guardar(STORES.CONFIG, { clave, valor });
+  return valor;
+}
+
+export async function leerConfig(clave) {
+  const registro = await obtener(STORES.CONFIG, clave);
+  return registro?.valor;
+}
+
 /* Reemplaza TODO el contenido de la base por el de un respaldo.
    ------------------------------------------------------------
    Vacia cada almacen y vuelve a llenarlo, todo en UNA transaccion que
@@ -291,7 +334,9 @@ export const itemsDeVenta        = (saleId)   => buscarPorIndice(STORES.ITEMS, '
    es peor que cualquiera de los dos estados completos. */
 export async function reemplazarTodo(porStore) {
   const db = await abrir();
-  const nombres = Object.values(STORES);
+  // Solo los almacenes de datos: 'config' no se toca, para no perder la
+  // carpeta del respaldo automático al restaurar.
+  const nombres = ALMACENES_DATOS;
 
   return new Promise((resolve, reject) => {
     const tx = db.transaction(nombres, 'readwrite');

@@ -818,6 +818,20 @@ body {
 .conteo-num { font-family: var(--font-mono); font-size: 1.5rem; font-weight: 700; }
 .conteo-label { font-size: 0.78rem; color: var(--text-muted); }
 
+/* Estado del respaldo automático: un punto de color + el detalle.
+   Mismo criterio de siempre — verde si está andando, ámbar si necesita
+   atención. */
+.auto-estado {
+  display: flex; align-items: flex-start; gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.punto-estado {
+  width: 10px; height: 10px; border-radius: 50%;
+  margin-top: 6px; flex-shrink: 0;
+}
+.punto-ok     { background: var(--ok); }
+.punto-alerta { background: var(--warn); }
+
 /* Respeta a quien configuro su sistema para reducir animaciones
    (mareos, epilepsia fotosensible). Es una linea y es lo correcto. */
 @media (prefers-reduced-motion: reduce) {

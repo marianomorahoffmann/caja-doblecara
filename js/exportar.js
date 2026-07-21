@@ -21,7 +21,7 @@
 
 import * as db from './db.js';
 
-const { STORES } = db;
+const { STORES } = db;   // STORES.VENTAS etc.; para recorrer se usa db.ALMACENES_DATOS
 
 /* ------------------------------------------------------------
    1. EXPORTAR VENTAS
@@ -119,7 +119,7 @@ const FORMATO_RESPALDO = 1;
 // y de cuándo, y poder validarla al restaurar.
 export async function respaldoCompleto() {
   const datos = {};
-  for (const store of Object.values(STORES)) {
+  for (const store of db.ALMACENES_DATOS) {
     datos[store] = await db.obtenerTodos(store);
   }
   return {
@@ -149,7 +149,7 @@ export async function restaurarRespaldo(respaldo) {
   }
 
   // Cada almacén debe traer una lista (o nada).
-  for (const store of Object.values(STORES)) {
+  for (const store of db.ALMACENES_DATOS) {
     const contenido = respaldo.datos[store];
     if (contenido !== undefined && !Array.isArray(contenido)) {
       throw new Error(`El respaldo tiene el almacén "${store}" con un formato raro.`);
@@ -165,7 +165,7 @@ export async function restaurarRespaldo(respaldo) {
 
 export async function resumenDatos() {
   const conteo = {};
-  for (const store of Object.values(STORES)) {
+  for (const store of db.ALMACENES_DATOS) {
     conteo[store] = await db.contar(store);
   }
   return conteo;

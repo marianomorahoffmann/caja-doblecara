@@ -55,9 +55,18 @@ Restaurar **reemplaza todo** y corre en una sola transacción
 (`db.reemplazarTodo`): si falla a mitad, la base queda como estaba, en vez de
 mitad vieja y mitad nueva. Se valida el archivo *antes* de tocar nada.
 
-Pendiente (no bloquea): con File System Access (Chrome/Edge) se podría
-mantener un `ventas.json` actualizado solo, en una carpeta que elija el
-usuario, en vez de descargar el respaldo a mano.
+**Respaldo automático (`js/respaldo-auto.js`).** Con File System Access
+(Chrome/Edge) el usuario elige una carpeta **una vez** y la app escribe ahí
+`respaldo-caja-AAAA-MM-DD.json` **cada 15 minutos**. Un archivo por día: se
+sobrescribe durante la jornada, pero el evento de ayer queda intacto.
+- El `FileSystemDirectoryHandle` se guarda en el almacén `config`, así que
+  la carpeta se recuerda entre sesiones. Por eso `config` **no entra al
+  respaldo ni se toca al restaurar** (ver `db.ALMACENES_DATOS`): un handle no
+  se puede serializar a JSON, y restaurar borraría la carpeta configurada.
+- Tras reiniciar, el navegador puede volver a pedir permiso. Eso exige un
+  gesto del usuario, así que no se puede reactivar solo: la pantalla de Datos
+  muestra un botón "Reactivar" cuando detecta ese estado.
+- Si nada cambió desde la última copia, no reescribe el archivo.
 
 ## Modelo de datos
 
@@ -112,6 +121,10 @@ nunca la toca directo. Decisiones clave:
 - La versión del esquema (`DB_VERSION`) es distinta del `CACHE_VERSION` del SW:
   una versiona la *forma* de la base, la otra los *archivos*. Migraciones en la
   función `migrar`, patrón `switch(oldVersion)` sin `break`.
+  - **v1** — los seis almacenes de datos.
+  - **v2** — se suma `config` (clave/valor) para recordar la carpeta del
+    respaldo automático. Quien venía de v1 entra por `case 1` y conserva sus
+    datos; quien instala de cero pasa por `case 0` y sigue de largo.
 
 ## Identidad visual
 
@@ -156,6 +169,7 @@ js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
 js/vista-productos.js   pantalla "Inventario": todo en una página, agrupado por banda
 js/vista-caja.js        pantalla "Caja": catálogo + carrito, cobro y descuento de stock
 js/exportar.js          salida de datos: CSV de ventas, respaldo y restauración
+js/respaldo-auto.js     copia automática a una carpeta real, cada 15 minutos
 js/vista-turno.js       pantalla "Turno": abrir, anular ventas, cerrar con arqueo
 js/vista-datos.js       pantalla "Datos": exportar a Excel, respaldar, restaurar
 js/app.js               diagnóstico, router y punto de entrada
