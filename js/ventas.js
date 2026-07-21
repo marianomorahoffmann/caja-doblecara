@@ -6,13 +6,16 @@
 
    1. Relee cada variante de la base (no confía en lo que tenía la
       pantalla: el stock pudo cambiar) y valida que alcance.
-   2. Arma cada línea con SNAPSHOTS: guarda el nombre del producto, la
-      banda, el precio y la comisión TAL COMO ESTÁN AL VENDER. Así,
-      aunque después se edite o borre el producto, la venta —y la
-      liquidación— siguen siendo fieles a lo que realmente pasó.
+   2. Arma cada línea con SNAPSHOTS: guarda el nombre del producto, su
+      banda y el precio TAL COMO ESTÁN AL VENDER. Así, aunque después se
+      edite o se borre el producto, la venta sigue siendo fiel a lo que
+      realmente pasó — que es lo que se exporta al Excel.
    3. Descuenta el stock de cada variante.
    4. Guarda cabecera + líneas + stock en una sola transacción atómica
       (db.guardarVenta): o entra todo, o no entra nada.
+
+   También vive acá la anulación de una venta (anularVenta), que devuelve
+   el stock y registra con qué medios se devolvió la plata.
 
    Los nombres de campo de SaleItem calcan los de OrderItem de la
    tienda (productName, variantDescription, bandName, quantity,
@@ -34,6 +37,13 @@ export const PAGOS = [
 export function etiquetaPago(valor) {
   return PAGOS.find((p) => p.valor === valor)?.etiqueta ?? valor;
 }
+
+/* Medios con los que se puede DEVOLVER plata al anular una venta.
+   La tarjeta queda afuera: una devolución a tarjeta no se hace desde la
+   caja (la maneja el banco / el proveedor del posnet). Así que aunque la
+   venta se haya pagado con tarjeta, la plata vuelve en efectivo o por
+   transferencia. Se deriva de PAGOS para que no se desincronicen. */
+export const DEVOLUCIONES = PAGOS.filter((p) => p.valor !== 'TARJETA');
 
 /* Valida y normaliza los pagos de una venta.
    payments: [{ method, amount }]. Puede haber uno (pago simple) o varios
@@ -118,7 +128,6 @@ export async function registrarVenta({ lineas, payments, shiftId }) {
       variantDescription: variante.size ? `Talla ${variante.size}` : null,
       bandName: banda?.name ?? null,
       bandId: banda?.id ?? null,
-      commissionPct: banda?.commissionPct ?? 0,
       // --- cantidades ---
       quantity: cantidad,
       unitPrice,
@@ -131,8 +140,85 @@ export async function registrarVenta({ lineas, payments, shiftId }) {
   // Si no cuadran (uno solo o varios mezclados), no se registra la venta.
   const pagos = normalizarPagos(payments, total);
 
-  const venta = { id: saleId, shiftId, total, payments: pagos, createdAt };
+  const venta = {
+    id: saleId, shiftId, total, payments: pagos, createdAt,
+    // Se llenan si la venta se anula (ver anularVenta). Los dejamos
+    // explícitos en null para que el registro sea legible tal cual.
+    voidedAt: null,
+    refunds: [],
+  };
 
   await db.guardarVenta(venta, saleItems, variantesActualizadas);
   return venta;
+}
+
+/* ------------------------------------------------------------
+   anularVenta
+   ------------------------------------------------------------
+   Anula una venta completa: devuelve el stock al inventario y registra
+   con qué medios se devolvió la plata.
+
+   La venta NO se borra: queda marcada con voidedAt y sus refunds. Así el
+   Excel puede mostrar que existió y que se anuló, en vez de que la venta
+   simplemente desaparezca del historial.
+
+   Las devoluciones pueden mezclarse igual que los pagos (parte en
+   efectivo, parte por transferencia), y no tienen por qué usar el mismo
+   medio con que se pagó: se puede cobrar con tarjeta y devolver por
+   transferencia. Lo único obligatorio es que sumen el total de la venta.
+   ------------------------------------------------------------ */
+export async function anularVenta({ saleId, refunds }) {
+  const venta = await db.obtener(STORES.VENTAS, saleId);
+  if (!venta) throw new Error('La venta ya no existe.');
+  if (venta.voidedAt) throw new Error('Esta venta ya estaba anulada.');
+
+  const devoluciones = normalizarDevoluciones(refunds, venta.total);
+
+  // Devolvemos al stock lo que se había descontado.
+  const items = await db.itemsDeVenta(saleId);
+  const variantesActualizadas = [];
+  for (const item of items) {
+    if (!item.variantId) continue;
+    const variante = await db.obtener(STORES.VARIANTES, item.variantId);
+    // Si la variante ya no existe (se borró el producto), no hay dónde
+    // devolver el stock: la anulación igual procede.
+    if (variante) {
+      variantesActualizadas.push({ ...variante, stock: variante.stock + item.quantity });
+    }
+  }
+
+  const anulada = { ...venta, voidedAt: new Date().toISOString(), refunds: devoluciones };
+
+  // Misma transacción atómica que al vender: la marca de anulada y la
+  // devolución del stock entran juntas o no entran. (No pasamos ítems:
+  // las líneas de la venta quedan intactas.)
+  await db.guardarVenta(anulada, [], variantesActualizadas);
+  return anulada;
+}
+
+/* Valida y normaliza las devoluciones de una anulación. Misma regla que
+   los pagos —tienen que sumar el total— pero restringida a los medios
+   con los que sí se puede devolver. */
+function normalizarDevoluciones(refunds, total) {
+  const devoluciones = (refunds ?? [])
+    .map((r) => ({ method: r.method, amount: Number(r.amount) }))
+    .filter((r) => r.amount > 0);
+
+  if (devoluciones.length === 0) throw new Error('Falta indicar cómo se devuelve la plata.');
+
+  for (const d of devoluciones) {
+    if (!DEVOLUCIONES.some((x) => x.valor === d.method)) {
+      throw new Error(`No se puede devolver con ${etiquetaPago(d.method)}.`);
+    }
+    if (!Number.isFinite(d.amount) || d.amount < 0) {
+      throw new Error('Hay un monto de devolución inválido.');
+    }
+  }
+
+  const suma = devoluciones.reduce((s, d) => s + d.amount, 0);
+  if (Math.round(suma) !== Math.round(total)) {
+    throw new Error('Los montos de la devolución no suman el total de la venta.');
+  }
+
+  return devoluciones;
 }

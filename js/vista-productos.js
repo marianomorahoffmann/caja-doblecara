@@ -155,7 +155,6 @@ export function montarVistaProductos(contenedor) {
       evento.preventDefault();
       const datos = { name: inputNombre.value };
       a.borrador = datos;
-      // Sin commissionPct: actualizarBanda la preserva tal cual estaba.
       bandas.actualizarBanda(banda.id, datos)
         .then(() => { estado.activo = null; return refrescar(); })
         .catch((err) => { a.error = err.message; pintar(); });

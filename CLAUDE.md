@@ -53,12 +53,11 @@ evento y las de la tienda se puedan cruzar sin traducir nada.
 Entidades: `Band`, `Product`, `ProductVariant`, `Sale`, `SaleItem`, `Shift`.
 
 Diferencias respecto de la tienda:
-- `Band.commissionPct` — porcentaje que retiene el colectivo. **Varía por
-  banda** y se usa en la liquidación del cierre de turno. **No se pide ni se
-  muestra en la interfaz de inventario**: es un tema del organizador, no de
-  quien atiende la caja. Las bandas se crean con `commissionPct: 0`; se
-  ajustará desde donde el organizador lleve las cuentas (Etapa 5). El campo
-  sigue en el modelo por paridad con la tienda y para la liquidación.
+- **No hay comisiones en la app.** Los tratos con cada banda son a veces
+  complejos y se resuelven a mano, después del evento, sobre el Excel de
+  ventas. La caja solo registra **qué se vendió y cuándo** (con la banda de
+  cada producto). No existe `Band.commissionPct` ni liquidación por banda:
+  se quitaron a propósito, no es que falten.
 - Tallas: producto con variantes (`ProductVariant.size`), no un producto por
   talla. Lo que no es ropa lleva una variante única y se comporta igual.
 - `Product.type` (POLERA/CD/OTHER) existe en el modelo por paridad con la
@@ -72,16 +71,29 @@ Diferencias respecto de la tienda:
   una venta puede pagarse mezclando medios (parte efectivo, parte tarjeta). La
   regla es que los montos sumen el total. Con un solo medio, el arreglo trae un
   elemento.
+- Anular una venta **no la borra**: se marca con `voidedAt` y se guardan sus
+  `refunds` (mismo formato que `payments`, y también pueden mezclarse). El
+  Excel necesita ver que la venta existió y se anuló. **No se puede devolver
+  con tarjeta** —esa devolución no se hace desde la caja—, así que una venta
+  cobrada con tarjeta se devuelve en efectivo o por transferencia.
+- `Shift` guarda `openingFloat` (efectivo declarado al abrir), y al cerrar
+  `countedCash` y `difference`. El efectivo esperado es
+  `inicial + cobrado en efectivo − devuelto en efectivo`: se suman los cobros
+  de **todas** las ventas (incluidas las anuladas, porque esa plata sí entró) y
+  se descuenta solo lo devuelto en efectivo. Por eso cobrar en efectivo y
+  devolver por transferencia deja la plata en el cajón y el arqueo igual cuadra.
 
 **Capa de datos (`js/db.js`).** Única puerta a IndexedDB; el resto de la app
 nunca la toca directo. Decisiones clave:
 - **IDs con `crypto.randomUUID()`**, no autoincremento: las ventas se hacen
   offline y podrían cruzarse con la tienda; un UUID no colisiona sin coordinar.
-- **Snapshots en cada `SaleItem`** (`productName`, `bandName`, `unitPrice`,
-  `commissionPct`): la liquidación usa la comisión y el precio vigentes *al
-  momento de vender*. Editar un producto o su comisión no reescribe la historia.
-- **`guardarVenta(venta, items)` es atómica**: cabecera e ítems entran en una
-  sola transacción sobre dos almacenes. Nunca queda una venta a medias.
+- **Snapshots en cada `SaleItem`** (`productName`, `bandName`, `unitPrice`):
+  guardan lo vigente *al momento de vender*. Editar o borrar un producto no
+  reescribe la historia, que es justamente lo que se exporta al Excel.
+- **`guardarVenta(venta, items, variantes)` es atómica**: cabecera, ítems y
+  stock entran en una sola transacción sobre tres almacenes. Nunca queda una
+  venta a medias ni stock descontado por una venta que no se registró. La
+  anulación reutiliza la misma función (marca la venta y devuelve el stock).
 - La versión del esquema (`DB_VERSION`) es distinta del `CACHE_VERSION` del SW:
   una versiona la *forma* de la base, la otra los *archivos*. Migraciones en la
   función `migrar`, patrón `switch(oldVersion)` sin `break`.
@@ -124,10 +136,11 @@ js/ui.js                helpers de interfaz: el(), formatearCLP(), generarSlug()
 js/bandas.js            dominio de bandas: reglas, validación, guarda de borrado
 js/productos.js         dominio de productos: tipos, slug único, borrado en cascada
 js/variantes.js         dominio de variantes: tallas, stock, sincronización por grilla
-js/turnos.js            dominio de turnos: turno actual (mínimo; se amplía en Etapa 5)
-js/ventas.js            dominio de ventas: snapshots, descuento de stock, venta atómica
+js/turnos.js            dominio de turnos: apertura, resumen, arqueo y cierre
+js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
 js/vista-productos.js   pantalla "Inventario": todo en una página, agrupado por banda
 js/vista-caja.js        pantalla "Caja": catálogo + carrito, cobro y descuento de stock
+js/vista-turno.js       pantalla "Turno": abrir, anular ventas, cerrar con arqueo
 js/app.js               diagnóstico, router y punto de entrada
 img/                    assets usados por la app
 icons/                  íconos PWA generados desde el logo

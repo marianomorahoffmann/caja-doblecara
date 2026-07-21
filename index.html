@@ -97,7 +97,7 @@
     <button class="nav-btn is-active" data-view="inicio" aria-current="page">Inicio</button>
     <button class="nav-btn" data-view="caja">Caja</button>
     <button class="nav-btn" data-view="productos">Inventario</button>
-    <button class="nav-btn" data-view="turno" disabled>Turno</button>
+    <button class="nav-btn" data-view="turno">Turno</button>
     <button class="nav-btn" data-view="datos" disabled>Datos</button>
   </nav>
 
@@ -127,6 +127,10 @@
     <!-- Pantalla de catálogo. La llena js/vista-productos.js; empieza
          oculta y el router la muestra al tocar "Inventario". -->
     <section class="view" data-view="productos" hidden></section>
+
+    <!-- Pantalla de turno (apertura, anulaciones, cierre de caja).
+         La llena js/vista-turno.js. -->
+    <section class="view" data-view="turno" hidden></section>
   </main>
 
   <!-- type="module" hace dos cosas importantes:

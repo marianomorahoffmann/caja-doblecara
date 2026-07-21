@@ -172,8 +172,8 @@ function migrar(db, versionVieja) {
 
       /* --- Items de venta ---
          Cada linea de una venta. Guarda snapshots (productName,
-         bandName, unitPrice, commissionPct) para que la historia no
-         cambie si despues se edita el producto o la comision. */
+         bandName, unitPrice) para que la historia no cambie si
+         despues se edita o se borra el producto. */
       const items = db.createObjectStore(STORES.ITEMS, { keyPath: 'id' });
       items.createIndex('saleId', 'saleId', { unique: false });   // items de una venta
       items.createIndex('productId', 'productId', { unique: false }); // reportes por producto

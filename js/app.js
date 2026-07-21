@@ -27,6 +27,9 @@ import { montarVistaProductos } from './vista-productos.js';
 // La pantalla de caja (Etapa 4): la venta.
 import { montarVistaCaja } from './vista-caja.js';
 
+// La pantalla de turno (Etapa 5): apertura, anulaciones y cierre de caja.
+import { montarVistaTurno } from './vista-turno.js';
+
 /* ------------------------------------------------------------
    0. REFERENCIAS AL DOM
    ------------------------------------------------------------
@@ -477,9 +480,11 @@ async function iniciar() {
   // puede haber cambiado desde otra pantalla).
   const vistaProductos = montarVistaProductos(document.querySelector('.view[data-view="productos"]'));
   const vistaCaja = montarVistaCaja(document.querySelector('.view[data-view="caja"]'));
+  const vistaTurno = montarVistaTurno(document.querySelector('.view[data-view="turno"]'));
   configurarNavegacion({
     productos: vistaProductos.refrescar,
     caja: vistaCaja.refrescar,
+    turno: vistaTurno.refrescar,
   });
 
   const resultados = await correrDiagnostico();

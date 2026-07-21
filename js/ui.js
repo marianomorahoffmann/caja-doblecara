@@ -86,6 +86,11 @@ const _clp = new Intl.NumberFormat('es-CL', {
 });
 
 export function formatearCLP(monto) {
+  /* Intl escribe los negativos como "$-5.000"; el signo antes del símbolo
+     ("-$5.000") se lee mejor y es lo habitual. Con devoluciones y
+     diferencias de caja los negativos aparecen seguido, así que vale la
+     pena: formateamos el valor absoluto y anteponemos el signo. */
+  if (monto < 0) return '-' + _clp.format(Math.abs(monto));
   return _clp.format(monto);
 }
 
