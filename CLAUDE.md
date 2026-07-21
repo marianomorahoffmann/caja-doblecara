@@ -41,8 +41,23 @@ modifica un archivo de `PRECACHE`**, o los usuarios siguen viendo la versión
 vieja.
 
 **Persistencia de datos.** IndexedDB como almacén vivo, más respaldo a
-`.json` y export a Excel. Con File System Access (Chrome/Edge) se mantiene
-un `ventas.json` real actualizado en una carpeta que elige el usuario.
+`.json` y export de ventas para Excel (pantalla "Datos", `js/exportar.js`).
+
+**Por qué CSV y no `.xlsx`.** Un `.xlsx` es un ZIP con XML adentro; armarlo
+sin librerías (la regla del proyecto) se puede, pero si algo sale mal Excel
+directamente **se niega a abrir el archivo**. Un CSV lo abre con doble clic y
+no falla. Lleva BOM UTF-8 (si no, se rompen los acentos y las ñ) y separador
+`;`, que es el que espera Excel en español. Los montos van crudos (`15000`,
+sin `$` ni puntos) para que Excel los tome como números y se puedan sumar.
+
+**El respaldo es la red de seguridad.** Guarda los seis almacenes completos.
+Restaurar **reemplaza todo** y corre en una sola transacción
+(`db.reemplazarTodo`): si falla a mitad, la base queda como estaba, en vez de
+mitad vieja y mitad nueva. Se valida el archivo *antes* de tocar nada.
+
+Pendiente (no bloquea): con File System Access (Chrome/Edge) se podría
+mantener un `ventas.json` actualizado solo, en una carpeta que elija el
+usuario, en vez de descargar el respaldo a mano.
 
 ## Modelo de datos
 
@@ -140,7 +155,9 @@ js/turnos.js            dominio de turnos: apertura, resumen, arqueo y cierre
 js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
 js/vista-productos.js   pantalla "Inventario": todo en una página, agrupado por banda
 js/vista-caja.js        pantalla "Caja": catálogo + carrito, cobro y descuento de stock
+js/exportar.js          salida de datos: CSV de ventas, respaldo y restauración
 js/vista-turno.js       pantalla "Turno": abrir, anular ventas, cerrar con arqueo
+js/vista-datos.js       pantalla "Datos": exportar a Excel, respaldar, restaurar
 js/app.js               diagnóstico, router y punto de entrada
 img/                    assets usados por la app
 icons/                  íconos PWA generados desde el logo

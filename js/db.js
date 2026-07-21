@@ -280,6 +280,34 @@ export const variantesDeProducto = (productId) => buscarPorIndice(STORES.VARIANT
 export const ventasDeTurno       = (shiftId)  => buscarPorIndice(STORES.VENTAS, 'shiftId', shiftId);
 export const itemsDeVenta        = (saleId)   => buscarPorIndice(STORES.ITEMS, 'saleId', saleId);
 
+/* Reemplaza TODO el contenido de la base por el de un respaldo.
+   ------------------------------------------------------------
+   Vacia cada almacen y vuelve a llenarlo, todo en UNA transaccion que
+   abarca los seis. Es la misma idea de la venta atomica, pero aplicada
+   a la restauracion: si algo falla a mitad, la base queda como estaba.
+
+   Sin esto, un respaldo corrupto o un corte de luz a mitad podrian
+   dejar la base con la mitad de los datos viejos y la mitad nuevos, que
+   es peor que cualquiera de los dos estados completos. */
+export async function reemplazarTodo(porStore) {
+  const db = await abrir();
+  const nombres = Object.values(STORES);
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(nombres, 'readwrite');
+
+    for (const nombre of nombres) {
+      const store = tx.objectStore(nombre);
+      store.clear();
+      for (const registro of porStore[nombre] ?? []) store.put(registro);
+    }
+
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
 /* Guarda una venta COMPLETA de forma atomica: la cabecera, todas sus
    lineas, Y el stock descontado de cada variante, en UNA sola
    transaccion sobre tres almacenes.

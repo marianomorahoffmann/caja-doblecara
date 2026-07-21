@@ -807,6 +807,17 @@ body {
 .anulacion-titulo { margin: 0 0 var(--space-1); font-weight: 600; font-size: 0.95rem; }
 .atajos { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; }
 
+/* ============================================================
+   PANTALLA DE DATOS (Etapa 6)
+   ============================================================ */
+
+/* Contadores de lo guardado: número grande arriba, etiqueta abajo.
+   Se acomodan solos en la fila y bajan si no caben. */
+.conteos { display: flex; flex-wrap: wrap; gap: var(--space-5); }
+.conteo { display: flex; flex-direction: column; }
+.conteo-num { font-family: var(--font-mono); font-size: 1.5rem; font-weight: 700; }
+.conteo-label { font-size: 0.78rem; color: var(--text-muted); }
+
 /* Respeta a quien configuro su sistema para reducir animaciones
    (mareos, epilepsia fotosensible). Es una linea y es lo correcto. */
 @media (prefers-reduced-motion: reduce) {

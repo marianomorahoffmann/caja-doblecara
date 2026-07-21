@@ -98,7 +98,7 @@
     <button class="nav-btn" data-view="caja">Caja</button>
     <button class="nav-btn" data-view="productos">Inventario</button>
     <button class="nav-btn" data-view="turno">Turno</button>
-    <button class="nav-btn" data-view="datos" disabled>Datos</button>
+    <button class="nav-btn" data-view="datos">Datos</button>
   </nav>
 
   <main class="app-main" id="app-main">
@@ -131,6 +131,10 @@
     <!-- Pantalla de turno (apertura, anulaciones, cierre de caja).
          La llena js/vista-turno.js. -->
     <section class="view" data-view="turno" hidden></section>
+
+    <!-- Pantalla de datos (exportar a Excel, respaldo y restauración).
+         La llena js/vista-datos.js. -->
+    <section class="view" data-view="datos" hidden></section>
   </main>
 
   <!-- type="module" hace dos cosas importantes:

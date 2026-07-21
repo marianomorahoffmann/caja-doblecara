@@ -95,6 +95,30 @@ export function formatearCLP(monto) {
 }
 
 /* ------------------------------------------------------------
+   descargarArchivo() — provoca la descarga de un archivo generado
+   ------------------------------------------------------------
+   No hay servidor: el archivo se arma en memoria y se entrega al
+   navegador. El truco es crear una URL temporal que apunta al Blob,
+   colgarla de un <a download> invisible, hacerle click por código, y
+   soltar la URL. Es el modo estándar de "descargar" algo que generó
+   la propia página, y funciona sin conexión.
+   ------------------------------------------------------------ */
+export function descargarArchivo(nombre, contenido, tipo) {
+  const blob = new Blob([contenido], { type: tipo });
+  const url = URL.createObjectURL(blob);
+
+  const enlace = document.createElement('a');
+  enlace.href = url;
+  enlace.download = nombre;
+  document.body.append(enlace);
+  enlace.click();
+  enlace.remove();
+
+  // Liberar la URL: si no, el Blob se queda en memoria hasta recargar.
+  URL.revokeObjectURL(url);
+}
+
+/* ------------------------------------------------------------
    generarSlug() — nombre legible -> identificador
    ------------------------------------------------------------
    "Los Bunkers" -> "los-bunkers". El slug es el mismo campo que usa

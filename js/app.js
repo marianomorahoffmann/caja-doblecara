@@ -30,6 +30,9 @@ import { montarVistaCaja } from './vista-caja.js';
 // La pantalla de turno (Etapa 5): apertura, anulaciones y cierre de caja.
 import { montarVistaTurno } from './vista-turno.js';
 
+// La pantalla de datos (Etapa 6): exportación a Excel y respaldos.
+import { montarVistaDatos } from './vista-datos.js';
+
 /* ------------------------------------------------------------
    0. REFERENCIAS AL DOM
    ------------------------------------------------------------
@@ -481,10 +484,12 @@ async function iniciar() {
   const vistaProductos = montarVistaProductos(document.querySelector('.view[data-view="productos"]'));
   const vistaCaja = montarVistaCaja(document.querySelector('.view[data-view="caja"]'));
   const vistaTurno = montarVistaTurno(document.querySelector('.view[data-view="turno"]'));
+  const vistaDatos = montarVistaDatos(document.querySelector('.view[data-view="datos"]'));
   configurarNavegacion({
     productos: vistaProductos.refrescar,
     caja: vistaCaja.refrescar,
     turno: vistaTurno.refrescar,
+    datos: vistaDatos.refrescar,
   });
 
   const resultados = await correrDiagnostico();
