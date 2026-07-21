@@ -497,6 +497,146 @@ body {
   border-radius: var(--radius);
 }
 
+/* ============================================================
+   PANTALLA DE CAJA (Etapa 4)
+   ============================================================ */
+
+/* Dos columnas: catálogo y carrito. En pantalla angosta se apilan. */
+.caja-layout { display: flex; gap: var(--space-5); align-items: flex-start; }
+.caja-catalogo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
+
+/* El carrito acompaña al hacer scroll del catálogo (en pantallas altas). */
+.caja-carrito {
+  flex: 0 0 340px;
+  position: sticky;
+  top: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+}
+
+@media (max-width: 720px) {
+  .caja-layout { flex-direction: column; }
+  .caja-carrito { position: static; flex-basis: auto; width: 100%; }
+}
+
+/* ---------- Catálogo de venta ---------- */
+
+.producto-venta { padding: var(--space-3) 0; }
+.tallas-venta { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+
+/* Botón-talla: se toca para sumar al carrito. Grande para acertar rápido.
+   La talla arriba, el stock abajo en chico. */
+.chip-venta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 52px;
+  min-height: var(--touch);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color var(--t), background-color var(--t);
+}
+.chip-venta:hover:not(:disabled) { border-color: var(--text-muted); }
+.chip-talla { font-weight: 600; font-size: 0.95rem; }
+.chip-stock { font-size: 0.7rem; color: var(--text-faint); font-family: var(--font-mono); }
+
+/* En el carrito ya: se marca con el acento (blanco), como todo lo activo. */
+.chip-venta.en-carrito { border-color: var(--accent); }
+
+/* Sin stock: apagado y no clickeable. */
+.chip-venta.agotado, .chip-venta:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.chip-venta.agotado .chip-stock { color: var(--warn); }
+
+/* ---------- Carrito ---------- */
+
+.carrito-titulo { margin: 0 0 var(--space-3); font-size: 1rem; }
+.carrito-vacio { color: var(--text-faint); font-size: 0.9rem; padding: var(--space-4) 0; }
+
+.carrito-lineas { list-style: none; margin: 0; padding: 0; }
+.carrito-linea {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+.carrito-linea-datos { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.carrito-linea-nombre { font-size: 0.9rem; }
+.carrito-linea-sub { font-size: 0.78rem; color: var(--text-muted); }
+.carrito-linea-monto { font-family: var(--font-mono); white-space: nowrap; }
+
+/* Botón de quitar la línea entera. */
+.carrito-quitar {
+  background: none; border: none; color: var(--text-faint);
+  font-size: 1.2rem; line-height: 1; cursor: pointer; padding: 0 var(--space-1);
+}
+.carrito-quitar:hover { color: var(--error); }
+
+/* Stepper − n + para la cantidad. */
+.stepper { display: flex; align-items: center; gap: var(--space-2); }
+.stepper .btn { min-width: 32px; min-height: 32px; padding: 0; }
+.stepper-num { min-width: 1.5rem; text-align: center; font-family: var(--font-mono); }
+
+.carrito-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: var(--space-4) 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-soft);
+  font-size: 1.05rem;
+}
+.carrito-total-monto { font-family: var(--font-mono); font-size: 1.4rem; font-weight: 700; }
+
+/* Medios de pago: tres botones tipo toggle; el activo se invierte. */
+.pagos { display: flex; gap: var(--space-2); margin-bottom: var(--space-3); }
+.pago { flex: 1; }
+.pago-activo {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* Vuelto (solo efectivo). */
+.vuelto { margin-bottom: var(--space-3); }
+.vuelto-label { font-size: 0.85rem; color: var(--text-muted); }
+.vuelto-resultado {
+  display: flex; justify-content: space-between; align-items: baseline;
+  margin-top: var(--space-2); font-size: 0.9rem;
+}
+.vuelto-monto { font-family: var(--font-mono); font-size: 1.1rem; }
+.vuelto-negativo { color: var(--warn); }   /* recibió menos que el total */
+
+.btn-cobrar { width: 100%; min-height: 52px; font-size: 1.05rem; font-weight: 600; }
+
+/* Aviso post-venta (confirmación o error). */
+.banner-caja {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-4);
+  background: var(--surface-alt);
+}
+.banner-ok    { border-left: 3px solid var(--ok); }
+.banner-error { border-left: 3px solid var(--error); }
+.banner-cerrar {
+  background: none; border: none; color: var(--text-muted);
+  font-size: 1.3rem; line-height: 1; cursor: pointer;
+}
+
 /* Respeta a quien configuro su sistema para reducir animaciones
    (mareos, epilepsia fotosensible). Es una linea y es lo correcto. */
 @media (prefers-reduced-motion: reduce) {

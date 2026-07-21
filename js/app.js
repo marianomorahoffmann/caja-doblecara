@@ -21,8 +21,11 @@
 import { abrir } from './db.js';
 
 // La pantalla de catalogo (Etapa 3). Se monta al arrancar y el router
-// la muestra cuando se toca "Productos".
+// la muestra cuando se toca "Inventario".
 import { montarVistaProductos } from './vista-productos.js';
+
+// La pantalla de caja (Etapa 4): la venta.
+import { montarVistaCaja } from './vista-caja.js';
 
 /* ------------------------------------------------------------
    0. REFERENCIAS AL DOM
@@ -469,11 +472,15 @@ function configurarNavegacion(alEntrar = {}) {
 async function iniciar() {
   prepararBotonInstalar();
 
-  // Monta la pantalla de catalogo y cablea el router para que refresque
-  // sus datos cada vez que se entra a ella.
-  const contenedorProductos = document.querySelector('.view[data-view="productos"]');
-  const vistaProductos = montarVistaProductos(contenedorProductos);
-  configurarNavegacion({ productos: vistaProductos.refrescar });
+  // Monta las pantallas y cablea el router para que cada una refresque
+  // sus datos al entrar (la caja necesita el stock al día; el inventario
+  // puede haber cambiado desde otra pantalla).
+  const vistaProductos = montarVistaProductos(document.querySelector('.view[data-view="productos"]'));
+  const vistaCaja = montarVistaCaja(document.querySelector('.view[data-view="caja"]'));
+  configurarNavegacion({
+    productos: vistaProductos.refrescar,
+    caja: vistaCaja.refrescar,
+  });
 
   const resultados = await correrDiagnostico();
   actualizarEstadoGlobal(resultados);

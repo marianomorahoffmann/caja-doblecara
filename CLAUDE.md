@@ -120,7 +120,10 @@ js/ui.js                helpers de interfaz: el(), formatearCLP(), generarSlug()
 js/bandas.js            dominio de bandas: reglas, validación, guarda de borrado
 js/productos.js         dominio de productos: tipos, slug único, borrado en cascada
 js/variantes.js         dominio de variantes: tallas, stock, sincronización por grilla
+js/turnos.js            dominio de turnos: turno actual (mínimo; se amplía en Etapa 5)
+js/ventas.js            dominio de ventas: snapshots, descuento de stock, venta atómica
 js/vista-productos.js   pantalla "Inventario": todo en una página, agrupado por banda
+js/vista-caja.js        pantalla "Caja": catálogo + carrito, cobro y descuento de stock
 js/app.js               diagnóstico, router y punto de entrada
 img/                    assets usados por la app
 icons/                  íconos PWA generados desde el logo

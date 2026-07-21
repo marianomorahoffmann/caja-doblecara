@@ -280,26 +280,35 @@ export const variantesDeProducto = (productId) => buscarPorIndice(STORES.VARIANT
 export const ventasDeTurno       = (shiftId)  => buscarPorIndice(STORES.VENTAS, 'shiftId', shiftId);
 export const itemsDeVenta        = (saleId)   => buscarPorIndice(STORES.ITEMS, 'saleId', saleId);
 
-/* Guarda una venta COMPLETA de forma atomica: la venta y todas sus
-   lineas en una sola transaccion sobre dos almacenes.
+/* Guarda una venta COMPLETA de forma atomica: la cabecera, todas sus
+   lineas, Y el stock descontado de cada variante, en UNA sola
+   transaccion sobre tres almacenes.
 
    Esta es la operacion mas importante de la caja. La atomicidad
    significa que si algo falla a mitad de camino (la app se cierra,
    el disco se llena, se corta la luz del notebook), IndexedDB
-   descarta TODO el bloque. Nunca queda una venta sin sus items ni
-   items sueltos sin venta: o se registro la venta entera, o no se
-   registro. En una caja, una venta a medias es peor que ninguna. */
-export async function guardarVenta(venta, items) {
+   descarta TODO el bloque. Nunca queda una venta sin sus items, ni
+   items sueltos, ni —lo mas importante— stock descontado por una
+   venta que no se registro. O entra todo, o no entra nada.
+
+   variantesActualizadas son las variantes ya con su stock nuevo (el
+   descuento se calcula antes, en ventas.js). Van en la MISMA
+   transaccion justamente para que el descuento y la venta sean
+   inseparables. */
+export async function guardarVenta(venta, items, variantesActualizadas = []) {
   const db = await abrir();
   return new Promise((resolve, reject) => {
-    // La transaccion abarca los dos almacenes a la vez: esa es la
-    // condicion para que ambos se confirmen o se descarten juntos.
-    const tx = db.transaction([STORES.VENTAS, STORES.ITEMS], 'readwrite');
+    // La transaccion abarca los tres almacenes a la vez: esa es la
+    // condicion para que todos se confirmen o se descarten juntos.
+    const tx = db.transaction([STORES.VENTAS, STORES.ITEMS, STORES.VARIANTES], 'readwrite');
 
     tx.objectStore(STORES.VENTAS).put(venta);
 
     const storeItems = tx.objectStore(STORES.ITEMS);
     for (const item of items) storeItems.put(item);
+
+    const storeVariantes = tx.objectStore(STORES.VARIANTES);
+    for (const variante of variantesActualizadas) storeVariantes.put(variante);
 
     tx.oncomplete = () => resolve(venta);
     tx.onerror = () => reject(tx.error);

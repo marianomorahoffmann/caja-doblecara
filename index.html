@@ -95,7 +95,7 @@
        pantalla cual es la seccion actual. Hacen falta las dos. -->
   <nav class="app-nav" aria-label="Secciones">
     <button class="nav-btn is-active" data-view="inicio" aria-current="page">Inicio</button>
-    <button class="nav-btn" data-view="caja" disabled>Caja</button>
+    <button class="nav-btn" data-view="caja">Caja</button>
     <button class="nav-btn" data-view="productos">Inventario</button>
     <button class="nav-btn" data-view="turno" disabled>Turno</button>
     <button class="nav-btn" data-view="datos" disabled>Datos</button>
@@ -121,8 +121,11 @@
       </div>
     </section>
 
+    <!-- Pantalla de caja (venta). La llena js/vista-caja.js. -->
+    <section class="view" data-view="caja" hidden></section>
+
     <!-- Pantalla de catálogo. La llena js/vista-productos.js; empieza
-         oculta y el router la muestra al tocar "Productos". -->
+         oculta y el router la muestra al tocar "Inventario". -->
     <section class="view" data-view="productos" hidden></section>
   </main>
 
