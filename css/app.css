@@ -737,13 +737,31 @@ body {
 /* ---------- Lista de ventas del turno ---------- */
 
 .lista-ventas { list-style: none; margin: 0; padding: 0; }
-.venta-fila {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: var(--space-3); flex-wrap: wrap;
+
+/* Cada venta es un ítem que puede desplegar su detalle debajo. */
+.venta-item {
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--border);
 }
-.venta-fila:last-child { border-bottom: none; }
+.venta-item:last-child { border-bottom: none; }
+
+.venta-fila {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--space-3); flex-wrap: wrap;
+}
+
+/* La zona de datos es un botón que abre/cierra el detalle. Transparente,
+   para que se lea como una fila y no como un botón. */
+.venta-toggle {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: 0;
+  background: none; border: none; color: inherit; font: inherit;
+  text-align: left; cursor: pointer;
+}
+.venta-chevron { color: var(--text-faint); font-size: 1.1rem; line-height: 1; }
+.venta-toggle:hover .venta-chevron { color: var(--text); }
+
 .venta-datos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .venta-cabeza { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; }
 .venta-hora { font-family: var(--font-mono); font-size: 0.82rem; color: var(--text-muted); }
@@ -751,9 +769,31 @@ body {
 
 /* Una venta anulada se atenúa: sigue en la lista (el Excel la necesita)
    pero ya no cuenta. */
-.venta-fila.anulada { opacity: 0.55; }
-.venta-fila.anulada .venta-monto { text-decoration: line-through; }
+.venta-item.anulada { opacity: 0.55; }
+.venta-item.anulada .venta-monto { text-decoration: line-through; }
 .chip-anulada { border-color: var(--warn); color: var(--warn); }
+
+/* ---------- Detalle de una venta (qué se vendió) ---------- */
+
+/* Indentado bajo la fila, alineado con el texto (no con el chevron). */
+.venta-detalle {
+  list-style: none;
+  margin: var(--space-3) 0 var(--space-1);
+  padding: var(--space-2) 0 var(--space-2) var(--space-5);
+  border-left: 2px solid var(--border-soft);
+}
+.detalle-linea {
+  display: flex; align-items: baseline; gap: var(--space-3);
+  padding: var(--space-1) 0;
+  font-size: 0.86rem;
+}
+.detalle-cant { font-family: var(--font-mono); color: var(--text-muted); white-space: nowrap; }
+.detalle-nombre { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* La banda va debajo del producto: sirve para los tratos, pero no es lo
+   primero que se busca al revisar una venta. */
+.detalle-banda { font-size: 0.76rem; color: var(--text-faint); }
+.detalle-unit { font-size: 0.76rem; color: var(--text-faint); white-space: nowrap; }
+.detalle-monto { white-space: nowrap; }
 
 /* ---------- Formulario de anulación ---------- */
 

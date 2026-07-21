@@ -117,9 +117,17 @@ export async function cerrarTurno(id, { countedCash }) {
      efectivoEsperado    — cuánta plata debería haber en el cajón
    ------------------------------------------------------------ */
 export async function resumenTurno(turno) {
-  const todas = await db.ventasDeTurno(turno.id);
+  const ventas = await db.ventasDeTurno(turno.id);
   // Más recientes primero: al anular buscás la última, no la primera.
-  todas.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  ventas.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  /* A cada venta le colgamos sus líneas, para poder desplegar el detalle
+     de qué se vendió sin volver a consultar al abrirlo. Se piden en
+     paralelo; son consultas locales por índice, así que es barato. */
+  const todas = await Promise.all(ventas.map(async (venta) => ({
+    ...venta,
+    items: await db.itemsDeVenta(venta.id),
+  })));
 
   const anuladas = todas.filter((v) => v.voidedAt);
   const activas = todas.filter((v) => !v.voidedAt);

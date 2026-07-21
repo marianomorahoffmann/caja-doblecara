@@ -23,6 +23,7 @@ export function montarVistaTurno(contenedor) {
     conteoMonto: '',        // efectivo contado al cerrar
     anulandoId: null,       // venta que se está anulando
     montosDevolucion: {},   // método -> monto (texto), para la devolución mixta
+    expandidas: new Set(),  // ventas con el detalle desplegado
     error: null,
     cierre: null,           // { turno, resumen } del turno recién cerrado
   };
@@ -201,24 +202,62 @@ export function montarVistaTurno(contenedor) {
 
     // Si esta venta es la que se está anulando, la fila se convierte en
     // el formulario de devolución.
-    if (estado.anulandoId === venta.id) return el('li', { class: 'venta-fila' }, formDevolucion(venta));
+    if (estado.anulandoId === venta.id) return el('li', { class: 'venta-item' }, formDevolucion(venta));
 
-    return el('li', { class: `venta-fila${venta.voidedAt ? ' anulada' : ''}` }, [
-      el('div', { class: 'venta-datos' }, [
-        el('div', { class: 'venta-cabeza' }, [
-          el('span', { class: 'venta-hora', text: hora }),
-          el('span', { class: 'precio venta-monto', text: formatearCLP(venta.total) }),
-          venta.voidedAt ? el('span', { class: 'chip chip-anulada', text: 'Anulada' }) : null,
+    const abierta = estado.expandidas.has(venta.id);
+
+    return el('li', { class: `venta-item${venta.voidedAt ? ' anulada' : ''}` }, [
+      el('div', { class: 'venta-fila' }, [
+        // Toda la zona de datos abre y cierra el detalle de la venta.
+        el('button', {
+          class: 'venta-toggle', 'aria-expanded': String(abierta),
+          onclick: () => alternarDetalle(venta.id),
+        }, [
+          el('span', { class: 'venta-chevron', 'aria-hidden': 'true', text: abierta ? '⌄' : '›' }),
+          el('div', { class: 'venta-datos' }, [
+            el('div', { class: 'venta-cabeza' }, [
+              el('span', { class: 'venta-hora', text: hora }),
+              el('span', { class: 'precio venta-monto', text: formatearCLP(venta.total) }),
+              venta.voidedAt ? el('span', { class: 'chip chip-anulada', text: 'Anulada' }) : null,
+            ]),
+            el('span', { class: 'fila-sub', text: medios }),
+            venta.voidedAt
+              ? el('span', { class: 'fila-sub', text: 'Devuelto: ' + (venta.refunds ?? []).map((r) => `${ventas.etiquetaPago(r.method)} ${formatearCLP(r.amount)}`).join(' · ') })
+              : null,
+          ]),
         ]),
-        el('span', { class: 'fila-sub', text: medios }),
         venta.voidedAt
-          ? el('span', { class: 'fila-sub', text: 'Devuelto: ' + (venta.refunds ?? []).map((r) => `${ventas.etiquetaPago(r.method)} ${formatearCLP(r.amount)}`).join(' · ') })
-          : null,
+          ? null
+          : el('button', { class: 'btn btn-sm', text: 'Anular', onclick: () => abrirAnulacion(venta) }),
       ]),
-      venta.voidedAt
-        ? null
-        : el('button', { class: 'btn btn-sm', text: 'Anular', onclick: () => abrirAnulacion(venta) }),
-    ]);
+      abierta ? detalleVenta(venta) : null,
+    ].filter(Boolean));
+  }
+
+  /* Qué se vendió en esa venta: una línea por producto, con su talla, la
+     banda y el subtotal. Es lo que hace falta para revisar una venta sin
+     tener que abrir el Excel. */
+  function detalleVenta(venta) {
+    const items = venta.items ?? [];
+    if (items.length === 0) {
+      return el('p', { class: 'ayuda venta-detalle', text: 'Esta venta no tiene detalle guardado.' });
+    }
+
+    return el('ul', { class: 'venta-detalle' }, items.map((item) => {
+      const nombre = item.variantDescription
+        ? `${item.productName} · ${item.variantDescription}`
+        : item.productName;
+
+      return el('li', { class: 'detalle-linea' }, [
+        el('span', { class: 'detalle-cant', text: `${item.quantity} ×` }),
+        el('span', { class: 'detalle-nombre' }, [
+          el('span', { text: nombre }),
+          item.bandName ? el('span', { class: 'detalle-banda', text: item.bandName }) : null,
+        ].filter(Boolean)),
+        el('span', { class: 'detalle-unit', text: `${formatearCLP(item.unitPrice)} c/u` }),
+        el('span', { class: 'precio detalle-monto', text: formatearCLP(item.unitPrice * item.quantity) }),
+      ]);
+    }));
   }
 
   /* Formulario de devolución. Igual que el pago mixto, pero solo con los
@@ -367,6 +406,12 @@ export function montarVistaTurno(contenedor) {
 
   function sumaDevolucion() {
     return ventas.DEVOLUCIONES.reduce((s, p) => s + (Number(estado.montosDevolucion[p.valor]) || 0), 0);
+  }
+
+  function alternarDetalle(id) {
+    if (estado.expandidas.has(id)) estado.expandidas.delete(id);
+    else estado.expandidas.add(id);
+    pintar();
   }
 
   function abrirAnulacion(venta) {
