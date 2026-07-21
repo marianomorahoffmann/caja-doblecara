@@ -18,7 +18,7 @@
    se crea un cache distinto y el viejo se borra en 'activate'.
    REGLA: subir esta version cada vez que se modifique cualquier
    archivo de PRECACHE. Si no, la gente sigue viendo la version vieja. */
-const CACHE_VERSION = 'caja-doblecara-v7';
+const CACHE_VERSION = 'caja-doblecara-v8';
 
 /* Lista de archivos que se guardan en el momento de instalar.
    Todo lo que la app necesita para arrancar debe estar aca.
@@ -56,7 +56,20 @@ self.addEventListener('install', (event) => {
   // hasta que esta promesa se resuelva". Sin esto, el navegador podria
   // matar el service worker a mitad de la descarga.
   event.waitUntil(
-    caches.open(CACHE_VERSION).then((cache) => cache.addAll(PRECACHE))
+    caches.open(CACHE_VERSION).then((cache) => {
+      /* {cache: 'reload'} obliga a traer cada archivo de la RED, sin
+         pasar por el HTTP cache del navegador.
+
+         Sin esto hay una trampa sutil: el navegador puede tener copias
+         viejas de nuestros .js/.css guardadas en SU propio cache (sobre
+         todo si el servidor no manda cabeceras de expiracion), y el
+         addAll se las lleva a nuestro cache tal cual. Resultado: subiste
+         CACHE_VERSION, el service worker se "actualizo"... y el usuario
+         sigue viendo la version anterior. 'reload' lo evita: cada release
+         entra fresco y completo. */
+      const frescos = PRECACHE.map((url) => new Request(url, { cache: 'reload' }));
+      return cache.addAll(frescos);
+    })
   );
 
   /* Aca NO llamamos a skipWaiting(), y esa omision es deliberada.
