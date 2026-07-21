@@ -524,19 +524,22 @@ body {
 /* ---------- Catálogo de venta ---------- */
 
 .producto-venta { padding: var(--space-3) 0; }
-.tallas-venta { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+/* Más aire entre botones: en una caja apurada, evita tocar el de al lado. */
+.tallas-venta { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-3); }
 
-/* Botón-talla: se toca para sumar al carrito. Grande para acertar rápido.
-   La talla arriba, el stock abajo en chico. */
+/* Botón-talla: se toca para sumar al carrito. Bien grande para acertar
+   rápido y sin precisión. La talla arriba, el stock abajo en chico. */
 .chip-venta {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 52px;
-  min-height: var(--touch);
-  padding: var(--space-1) var(--space-3);
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 76px;
+  min-height: 68px;
+  padding: var(--space-2) var(--space-4);
   border: 1px solid var(--border-soft);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   background: var(--surface-alt);
   color: var(--text);
   font: inherit;
@@ -544,8 +547,8 @@ body {
   transition: border-color var(--t), background-color var(--t);
 }
 .chip-venta:hover:not(:disabled) { border-color: var(--text-muted); }
-.chip-talla { font-weight: 600; font-size: 0.95rem; }
-.chip-stock { font-size: 0.7rem; color: var(--text-faint); font-family: var(--font-mono); }
+.chip-talla { font-weight: 600; font-size: 1.25rem; line-height: 1.1; }
+.chip-stock { font-size: 0.8rem; color: var(--text-faint); font-family: var(--font-mono); }
 
 /* En el carrito ya: se marca con el acento (blanco), como todo lo activo. */
 .chip-venta.en-carrito { border-color: var(--accent); }
