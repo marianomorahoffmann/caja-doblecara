@@ -68,6 +68,10 @@ Diferencias respecto de la tienda:
   tallas de un producto comparten el `basePrice`. El campo queda en null.
 - La tienda tiene `Order`/`OrderItem`; la caja tiene `Sale`/`SaleItem`/`Shift`
   propios. Solo `Band`, `Product` y `ProductVariant` comparten nombres de campo.
+- `Sale.payments` es un arreglo `[{ method, amount }]`, no un solo campo: así
+  una venta puede pagarse mezclando medios (parte efectivo, parte tarjeta). La
+  regla es que los montos sumen el total. Con un solo medio, el arreglo trae un
+  elemento.
 
 **Capa de datos (`js/db.js`).** Única puerta a IndexedDB; el resto de la app
 nunca la toca directo. Decisiones clave:

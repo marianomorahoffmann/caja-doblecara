@@ -31,6 +31,41 @@ export const PAGOS = [
   { valor: 'TRANSFERENCIA', etiqueta: 'Transferencia' },
 ];
 
+export function etiquetaPago(valor) {
+  return PAGOS.find((p) => p.valor === valor)?.etiqueta ?? valor;
+}
+
+/* Valida y normaliza los pagos de una venta.
+   payments: [{ method, amount }]. Puede haber uno (pago simple) o varios
+   (pago mixto: parte en efectivo, parte con tarjeta, etc.). La única
+   regla dura es que la suma de los montos coincida con el total: la caja
+   no se cierra si el dinero no cuadra.
+   Devuelve la lista limpia (solo montos > 0) o lanza con un mensaje. */
+function normalizarPagos(payments, total) {
+  const pagos = (payments ?? [])
+    .map((p) => ({ method: p.method, amount: Number(p.amount) }))
+    .filter((p) => p.amount > 0);
+
+  if (pagos.length === 0) throw new Error('Falta indicar cómo se paga.');
+
+  for (const p of pagos) {
+    if (!PAGOS.some((x) => x.valor === p.method)) {
+      throw new Error('Hay un medio de pago inválido.');
+    }
+    if (!Number.isFinite(p.amount) || p.amount < 0) {
+      throw new Error('Hay un monto de pago inválido.');
+    }
+  }
+
+  // Redondeamos por las dudas; el CLP no tiene decimales de todos modos.
+  const suma = pagos.reduce((s, p) => s + p.amount, 0);
+  if (Math.round(suma) !== Math.round(total)) {
+    throw new Error('Los montos de pago no suman el total de la venta.');
+  }
+
+  return pagos;
+}
+
 // Precio efectivo de una variante: el suyo propio si lo tiene, o el
 // del producto. (En la caja no se usan precios por talla, así que hoy
 // siempre cae en el basePrice, pero respetamos el modelo.)
@@ -44,12 +79,9 @@ export function precioDeVariante(variante, producto) {
    lineas: [{ variantId, cantidad }]  — lo que juntó el carrito.
    Devuelve la venta registrada (con su total).
    ------------------------------------------------------------ */
-export async function registrarVenta({ lineas, paymentMethod, shiftId }) {
+export async function registrarVenta({ lineas, payments, shiftId }) {
   const items = (lineas ?? []).filter((l) => l.cantidad > 0);
   if (items.length === 0) throw new Error('La venta no tiene productos.');
-  if (!PAGOS.some((p) => p.valor === paymentMethod)) {
-    throw new Error('Falta elegir el medio de pago.');
-  }
 
   const saleId = db.crearId();
   const createdAt = new Date().toISOString();
@@ -95,7 +127,11 @@ export async function registrarVenta({ lineas, paymentMethod, shiftId }) {
     variantesActualizadas.push({ ...variante, stock: variante.stock - cantidad });
   }
 
-  const venta = { id: saleId, shiftId, total, paymentMethod, createdAt };
+  // Recién ahora conocemos el total, así que validamos los pagos contra él.
+  // Si no cuadran (uno solo o varios mezclados), no se registra la venta.
+  const pagos = normalizarPagos(payments, total);
+
+  const venta = { id: saleId, shiftId, total, payments: pagos, createdAt };
 
   await db.guardarVenta(venta, saleItems, variantesActualizadas);
   return venta;

@@ -26,8 +26,10 @@ import * as turnos from './turnos.js';
 export function montarVistaCaja(contenedor) {
   const estado = {
     carrito: new Map(),        // variantId -> cantidad
-    paymentMethod: 'EFECTIVO',
-    efectivoRecibido: '',
+    modoPago: 'simple',        // 'simple' | 'mixto'
+    paymentMethod: 'EFECTIVO', // medio elegido en modo simple
+    efectivoRecibido: '',      // para el vuelto en efectivo (modo simple)
+    montosMixtos: {},          // método -> monto (texto), en modo mixto
     mensaje: null,             // { tipo: 'ok'|'error', texto }
   };
 
@@ -145,11 +147,27 @@ export function montarVistaCaja(contenedor) {
   function carritoNodo() {
     const lineas = [...estado.carrito.entries()];
     const total = calcularTotal();
+    const vacio = lineas.length === 0;
+
+    // El botón Cobrar se crea antes que la sección de pago, porque el
+    // modo mixto necesita habilitarlo/deshabilitarlo en vivo mientras se
+    // tipean los montos (sin re-renderizar, para no perder el foco).
+    const btnCobrar = el('button', { class: 'btn btn-primary btn-cobrar', onclick: cobrar });
+    const actualizarCobrar = () => {
+      btnCobrar.disabled = !cobroValido(total);
+      btnCobrar.textContent = vacio ? 'Cobrar' : `Cobrar ${formatearCLP(total)}`;
+    };
+
+    const seccionPago = vacio
+      ? null
+      : (estado.modoPago === 'simple' ? pagoSimple(total) : pagoMixto(total, actualizarCobrar));
+
+    actualizarCobrar();
 
     return el('aside', { class: 'caja-carrito' }, [
       el('h3', { class: 'carrito-titulo', text: 'Venta' }),
 
-      lineas.length === 0
+      vacio
         ? el('p', { class: 'carrito-vacio', text: 'Toca un producto para agregarlo.' })
         : el('ul', { class: 'carrito-lineas' }, lineas.map(([variantId, cantidad]) => lineaCarrito(variantId, cantidad))),
 
@@ -158,22 +176,73 @@ export function montarVistaCaja(contenedor) {
         el('span', { class: 'carrito-total-monto', text: formatearCLP(total) }),
       ]),
 
-      // Medio de pago
-      el('div', { class: 'pagos' }, ventas.PAGOS.map((p) =>
-        el('button', {
-          class: `btn btn-sm pago${estado.paymentMethod === p.valor ? ' pago-activo' : ''}`,
-          text: p.etiqueta,
-          onclick: () => { estado.paymentMethod = p.valor; pintar(); },
-        }))),
+      seccionPago,
+      btnCobrar,
+    ]);
+  }
 
-      // Vuelto (solo efectivo)
-      estado.paymentMethod === 'EFECTIVO' ? bloqueVuelto(total) : null,
-
+  /* Sección de pago SIMPLE: los tres medios como toggle, y un enlace para
+     pasar a dividir el pago. */
+  function pagoSimple(total) {
+    const botones = el('div', { class: 'pagos' }, ventas.PAGOS.map((p) =>
       el('button', {
-        class: 'btn btn-primary btn-cobrar',
-        disabled: lineas.length === 0 ? true : null,
-        text: lineas.length === 0 ? 'Cobrar' : `Cobrar ${formatearCLP(total)}`,
-        onclick: cobrar,
+        class: `btn btn-sm pago${estado.paymentMethod === p.valor ? ' pago-activo' : ''}`,
+        text: p.etiqueta,
+        onclick: () => { estado.paymentMethod = p.valor; pintar(); },
+      })));
+
+    const dividir = el('button', {
+      class: 'enlace-toggle', type: 'button', text: 'Dividir en varios medios',
+      onclick: () => { estado.modoPago = 'mixto'; estado.montosMixtos = {}; pintar(); },
+    });
+
+    // El vuelto solo aplica al efectivo.
+    const vuelto = estado.paymentMethod === 'EFECTIVO' ? bloqueVuelto(total) : null;
+
+    return el('div', {}, [botones, dividir, vuelto].filter(Boolean));
+  }
+
+  /* Sección de pago MIXTO: un monto por medio, y cuánto falta para llegar
+     al total. La "Falta/Sobra/Listo" y el botón Cobrar se actualizan en
+     vivo al tipear, sin re-renderizar (para no perder el foco del input). */
+  function pagoMixto(total, actualizarCobrar) {
+    const faltaSpan = el('span', { class: 'mixto-falta' });
+
+    function refrescarFalta() {
+      const falta = total - sumaMixtos();
+      if (falta === 0) { faltaSpan.textContent = 'Listo'; faltaSpan.className = 'mixto-falta mixto-ok'; }
+      else if (falta > 0) { faltaSpan.textContent = `Falta ${formatearCLP(falta)}`; faltaSpan.className = 'mixto-falta'; }
+      else { faltaSpan.textContent = `Sobra ${formatearCLP(-falta)}`; faltaSpan.className = 'mixto-falta mixto-sobra'; }
+    }
+
+    const filas = ventas.PAGOS.map((p) => {
+      const input = el('input', {
+        type: 'number', class: 'input input-num', min: 0, step: 100,
+        value: estado.montosMixtos[p.valor] ?? '', placeholder: '0',
+        'aria-label': `Monto en ${p.etiqueta}`,
+      });
+      input.addEventListener('input', () => {
+        estado.montosMixtos[p.valor] = input.value;
+        refrescarFalta();
+        actualizarCobrar();
+      });
+      return el('div', { class: 'mixto-fila' }, [
+        el('span', { class: 'mixto-metodo', text: p.etiqueta }),
+        input,
+      ]);
+    });
+
+    refrescarFalta();
+
+    return el('div', { class: 'mixto' }, [
+      ...filas,
+      el('div', { class: 'mixto-estado' }, [
+        el('span', { class: 'muted', text: `Total ${formatearCLP(total)}` }),
+        faltaSpan,
+      ]),
+      el('button', {
+        class: 'enlace-toggle', type: 'button', text: 'Volver a pago simple',
+        onclick: () => { estado.modoPago = 'simple'; pintar(); },
       }),
     ]);
   }
@@ -244,6 +313,19 @@ export function montarVistaCaja(contenedor) {
     return total;
   }
 
+  // Suma de los montos tipeados en modo mixto.
+  function sumaMixtos() {
+    return ventas.PAGOS.reduce((s, p) => s + (Number(estado.montosMixtos[p.valor]) || 0), 0);
+  }
+
+  // ¿Se puede cobrar? En simple, basta con que haya carrito. En mixto,
+  // además los montos deben sumar exactamente el total.
+  function cobroValido(total) {
+    if (total <= 0) return false;
+    if (estado.modoPago === 'simple') return true;
+    return Math.round(sumaMixtos()) === Math.round(total);
+  }
+
   function agregar(variantId) {
     const info = porVariante.get(variantId);
     if (!info) return;
@@ -273,19 +355,31 @@ export function montarVistaCaja(contenedor) {
     const total = calcularTotal();
     const lineas = [...estado.carrito.entries()].map(([variantId, cantidad]) => ({ variantId, cantidad }));
 
+    // Arma los pagos según el modo.
+    const payments = estado.modoPago === 'simple'
+      ? [{ method: estado.paymentMethod, amount: total }]
+      : ventas.PAGOS
+          .map((p) => ({ method: p.valor, amount: Number(estado.montosMixtos[p.valor]) || 0 }))
+          .filter((p) => p.amount > 0);
+
     try {
       const turno = await turnos.turnoActual();
-      await ventas.registrarVenta({ lineas, paymentMethod: estado.paymentMethod, shiftId: turno.id });
+      await ventas.registrarVenta({ lineas, payments, shiftId: turno.id });
 
-      // Mensaje de confirmación, con vuelto si fue efectivo.
+      // Mensaje de confirmación. En simple con efectivo, muestra el vuelto;
+      // en mixto, el desglose de cuánto entró por cada medio.
       let texto = `Venta registrada — ${formatearCLP(total)}`;
-      if (estado.paymentMethod === 'EFECTIVO' && estado.efectivoRecibido !== '') {
+      if (estado.modoPago === 'simple' && estado.paymentMethod === 'EFECTIVO' && estado.efectivoRecibido !== '') {
         const vuelto = Number(estado.efectivoRecibido) - total;
         if (Number.isFinite(vuelto) && vuelto >= 0) texto += ` · Vuelto ${formatearCLP(vuelto)}`;
+      } else if (estado.modoPago === 'mixto') {
+        texto += ' · ' + payments.map((p) => `${ventas.etiquetaPago(p.method)} ${formatearCLP(p.amount)}`).join(' · ');
       }
 
       estado.carrito.clear();
       estado.efectivoRecibido = '';
+      estado.montosMixtos = {};
+      estado.modoPago = 'simple';
       estado.mensaje = { tipo: 'ok', texto };
       await refrescar();   // recarga el stock ya descontado
     } catch (err) {

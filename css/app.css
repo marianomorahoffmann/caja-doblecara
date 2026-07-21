@@ -619,6 +619,47 @@ body {
 
 .btn-cobrar { width: 100%; min-height: 52px; font-size: 1.05rem; font-weight: 600; }
 
+/* Enlace-botón para alternar entre pago simple y dividido. Discreto:
+   es una opción secundaria, no compite con los medios de pago. */
+.enlace-toggle {
+  display: inline-block;
+  margin: var(--space-1) 0 var(--space-3);
+  padding: var(--space-1) 0;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.82rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.enlace-toggle:hover { color: var(--text); }
+
+/* ---------- Pago mixto (dividido) ---------- */
+
+.mixto { margin-bottom: var(--space-3); }
+.mixto-fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+.mixto-metodo { font-size: 0.9rem; }
+.mixto-fila .input-num { width: 8rem; }
+
+/* Estado del reparto: total a la izquierda, cuánto falta a la derecha. */
+.mixto-estado {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: var(--space-2);
+  font-size: 0.9rem;
+}
+.mixto-falta { font-family: var(--font-mono); color: var(--text-muted); }
+.mixto-ok    { color: var(--ok); }      /* cuadra: los montos suman el total */
+.mixto-sobra { color: var(--warn); }    /* se asignó de más */
+
 /* Aviso post-venta (confirmación o error). */
 .banner-caja {
   display: flex;
