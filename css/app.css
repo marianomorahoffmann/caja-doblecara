@@ -365,6 +365,11 @@ body {
   white-space: nowrap;
 }
 
+/* Variante del chip para stock en cero: ámbar = "mírame, hay que
+   reponer". Sigue la regla del proyecto de reservar el color para
+   estados que piden atención. */
+.chip-alerta { border-color: var(--warn); color: var(--warn); }
+
 .confirmar-texto { font-size: 0.85rem; color: var(--text-muted); }
 
 /* Botón que abre el detalle de una banda: ocupa la zona de datos de la

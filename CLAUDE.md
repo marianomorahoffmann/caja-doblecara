@@ -111,7 +111,8 @@ js/db.js                capa de datos: IndexedDB, esquema y acceso ← Etapa 2
 js/ui.js                helpers de interfaz: el(), formatearCLP(), generarSlug()
 js/bandas.js            dominio de bandas: reglas, validación, guarda de borrado
 js/productos.js         dominio de productos: tipos, slug único, borrado en cascada
-js/vista-productos.js   pantalla "Productos": bandas y sus productos (master-detail)
+js/variantes.js         dominio de variantes: tallas, stock, precio propio
+js/vista-productos.js   pantalla "Productos": bandas → productos → variantes (3 niveles)
 js/app.js               diagnóstico, router y punto de entrada
 img/                    assets usados por la app
 icons/                  íconos PWA generados desde el logo

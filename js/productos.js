@@ -39,6 +39,22 @@ export async function listarProductosDeBanda(bandId) {
 
 export const obtenerProducto = (id) => db.obtener(STORE, id);
 
+// Igual que listarProductosDeBanda, pero adjunta cuántas variantes tiene
+// cada producto y su stock total. La pantalla lo usa para mostrar de un
+// vistazo qué productos ya son vendibles y cuánto queda. En paralelo
+// (Promise.all) para no consultar producto por producto en serie.
+export async function listarProductosDeBandaConStock(bandId) {
+  const lista = await listarProductosDeBanda(bandId);
+  return Promise.all(lista.map(async (producto) => {
+    const variantes = await db.variantesDeProducto(producto.id);
+    return {
+      ...producto,
+      numVariantes: variantes.length,
+      stockTotal: variantes.reduce((suma, v) => suma + (v.stock || 0), 0),
+    };
+  }));
+}
+
 /* ------------------------------------------------------------
    Validacion compartida por crear y actualizar.
    ------------------------------------------------------------ */
