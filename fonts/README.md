@@ -5,37 +5,36 @@ proyecto a propósito**: la caja funciona sin internet, así que no puede pedirl
 las fuentes a Google Fonts en tiempo de ejecución — eso rompería justamente lo
 que la hace servir en un evento sin señal.
 
+## Cuál es la fuente de marca
+
+**Special Gothic Expanded**, en Regular y SemiBold — confirmado: son las del
+logotipo. (Durante un tiempo se sospechó que era Poppins; no lo es.)
+
 ## Qué falta poner acá
 
-Dos archivos, en formato `.woff2`:
-
 ```
-fonts/poppins-400.woff2
-fonts/poppins-600.woff2
+fonts/special-gothic-expanded-400.woff2
+fonts/special-gothic-expanded-600.woff2
 ```
 
-`.woff2` y no `.ttf`: pesa la mitad y lo entienden todos los navegadores
-modernos. Un `.ttf` de Poppins pesa ~150 KB; el `.woff2`, ~35 KB.
+`.woff2` y no `.ttf`: pesa cerca de la mitad y lo entienden todos los
+navegadores modernos.
+
+**Para una prueba rápida sirve cualquier formato.** Los navegadores también
+leen `.ttf` y `.otf` vía `@font-face`; pesan más, nada más. Si la fuente se
+queda, ahí conviene convertirlos a `.woff2`.
 
 ## De dónde sacarlos
 
-Poppins es de licencia abierta (SIL Open Font License), así que se puede
-empaquetar sin problema.
+- Si está publicada en Google Fonts, se bajan los `.woff2` con
+  google-webfonts-helper (`gwfh.mranftl.com`), eligiendo charset `latin` y los
+  estilos 400 y 600.
+- Si no, se le piden a quien hizo el logotipo: los archivos de la fuente
+  suelen venir en el kit de marca.
 
-**La forma fácil** — google-webfonts-helper (`gwfh.mranftl.com/fonts/poppins`):
-elegir charset `latin`, marcar los estilos `400` y `600`, descargar el zip y
-sacar los `.woff2`.
-
-**La forma manual** — abrir en el navegador:
-
-```
-https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap
-```
-
-Devuelve un CSS con las URLs de los `.woff2` adentro; se descargan de ahí.
-
-> Ojo: bajar la familia desde `fonts.google.com` da archivos `.ttf`, que habría
-> que convertir. Por eso conviene cualquiera de las dos vías de arriba.
+⚠️ **Antes de empaquetarla, revisar la licencia.** Una fuente comprada o
+cedida para un logo no siempre permite incrustarla en una aplicación web. Si
+es de licencia abierta (SIL OFL) no hay problema.
 
 ## Qué pasa cuando estén
 
@@ -56,10 +55,20 @@ archivos ya están.
 
 ## Dónde NO va la fuente de marca
 
-En los **montos**. Poppins es una geométrica: sus dígitos son muy circulares y
-a tamaño chico se confunden entre sí (el `0` con el `8`, el `3` con el `8`).
-En una caja, con gente esperando y poca luz, eso cuesta plata. Los montos
-siguen con la monoespaciada (`--font-mono`), donde todos los dígitos miden lo
-mismo y las cifras se alinean en columna.
+Special Gothic Expanded es una **gótica de display, y encima expandida**. Eso
+define dónde sirve y dónde estorba.
 
-La fuente de marca es para la identidad: el título y los encabezados.
+**En los montos, nunca.** Sus dígitos están pensados para verse grandes en un
+afiche, no a 14 px en una fila de precios. En una caja, con gente esperando y
+poca luz, un `8` que se lee como `0` cuesta plata. Los montos van siempre con
+la monoespaciada (`--font-mono`), donde todos los dígitos miden lo mismo y las
+cifras se alinean en columna.
+
+**En la interfaz, tampoco.** "Expanded" quiere decir letras anchas: los
+nombres de productos y bandas ocuparían mucho más espacio y empezarían a
+cortarse en dos líneas. La pantalla de caja se vuelve más difícil de leer de
+un vistazo, que es exactamente lo contrario de lo que hace falta.
+
+**Sí va** en el título del header y, si convence, en los encabezados de
+sección. Ahí es donde una fuente de marca hace su trabajo: dar identidad,
+no transportar datos.

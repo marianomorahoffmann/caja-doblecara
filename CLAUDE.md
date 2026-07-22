@@ -143,13 +143,21 @@ escribe un color literal: siempre `var(--nombre)`.
 Assets de marca en `marca/Oficial/`. El que usa la app es
 `img/logo-blanco.png` (arte blanco puro sobre transparente).
 
-**Tipografía: pendiente.** El logotipo parece Poppins (la "C" y la "O" son
-el mismo círculo, terminales horizontales exactas), pero no está confirmado.
-Por ahora se usa una cadena de grotescas del sistema. Cuando se resuelva, la
-intención es un sistema de dos fuentes: la de marca para identidad, una de
-interfaz para datos, y monoespaciada para montos — las geométricas tienen
-dígitos circulares difíciles de distinguir a tamaño chico, y en una caja eso
-cuesta plata.
+**Tipografía.** La fuente del logotipo es **Special Gothic Expanded**
+(Regular y SemiBold) — confirmado. Durante un tiempo se sospechó que era
+Poppins; no lo es.
+
+El sistema es de **tres roles**, y la separación es deliberada:
+- **Marca** — Special Gothic Expanded, solo para el título y (quizás) los
+  encabezados. Da identidad, no transporta datos.
+- **Interfaz** — grotescas del sistema (`--font-ui`), para todo el texto.
+  La de marca **no** va acá: "expanded" son letras anchas, y los nombres de
+  productos y bandas empezarían a cortarse en dos líneas.
+- **Montos** — monoespaciada (`--font-mono`), siempre. Los dígitos de una
+  gótica de display están hechos para verse grandes; a 14 px en una fila de
+  precios, un `8` que se lee `0` cuesta plata.
+
+Los archivos todavía no están empaquetados: ver `fonts/README.md`.
 
 ## Estructura
 
