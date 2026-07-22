@@ -62,7 +62,7 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
           el('label', { for: 'apertura-monto', text: 'Con cuánto arrancas' }),
           input,
         ]),
-        el('p', { class: 'ayuda', text: 'Es la plata para dar vuelto. Se puede corregir mientras el evento esté abierto.' }),
+        el('p', { class: 'ayuda', text: 'Es la plata para dar vuelto. Una vez abierto el evento, ya no se puede cambiar.' }),
       ]),
 
       // La advertencia del stock heredado.

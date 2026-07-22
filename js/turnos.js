@@ -88,26 +88,11 @@ export async function turnoAbierto() {
 /* Igual que turnoAbierto, pero si no hay ninguno abre uno con efectivo
    inicial 0. Lo usa la caja para no bloquear una venta si alguien se
    olvidó de abrir el turno: en pleno evento, con gente esperando, negarse
-   a vender sería peor. El efectivo inicial se puede corregir después
-   desde la pantalla de Turno, mientras siga abierto. */
+   a vender sería peor. Ese 0 queda así hasta el cierre: el efectivo
+   inicial no se puede corregir una vez que el evento arrancó, para que
+   el arqueo compare siempre contra lo que realmente entró a la caja. */
 export async function turnoActual() {
   return (await turnoAbierto()) ?? abrirTurno({ openingFloat: 0 });
-}
-
-// Corrige el efectivo inicial de un turno todavía abierto.
-export async function ajustarEfectivoInicial(id, openingFloat) {
-  const turno = await db.obtener(STORE, id);
-  if (!turno) throw new Error('El turno ya no existe.');
-  if (turno.closedAt) throw new Error('El turno ya está cerrado.');
-
-  const monto = Number(openingFloat);
-  if (!Number.isFinite(monto) || monto < 0) {
-    throw new Error('El efectivo inicial debe ser un número mayor o igual a 0.');
-  }
-
-  const actualizado = { ...turno, openingFloat: monto };
-  await db.guardar(STORE, actualizado);
-  return actualizado;
 }
 
 /* Cierra el evento: guarda el efectivo contado y el conteo del inventario,

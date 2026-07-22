@@ -122,32 +122,21 @@ export function bloqueResumen(turno, resumen, { titulo } = {}) {
    ------------------------------------------------------------
    Se muestra el desglose completo para que no sea un número mágico:
    inicial + lo cobrado en efectivo − lo devuelto en efectivo.
-   ------------------------------------------------------------ */
-export function bloqueEfectivo(turno, resumen, { editable = false, alGuardarInicial } = {}) {
-  const cerrado = !!turno.closedAt;
 
-  const filaInicial = editable
-    ? (() => {
-        const input = el('input', {
-          type: 'number', class: 'input input-num', min: 0, step: 1000,
-          value: turno.openingFloat, 'aria-label': 'Efectivo inicial',
-        });
-        return el('div', { class: 'linea-calculo' }, [
-          el('span', { text: 'Inicial' }),
-          el('span', { class: 'linea-calculo-input' }, [
-            input,
-            el('button', { class: 'btn btn-sm', text: 'Guardar', onclick: () => alGuardarInicial(input.value) }),
-          ]),
-        ]);
-      })()
-    : el('div', { class: 'linea-calculo' }, [
-        el('span', { text: 'Inicial' }),
-        el('span', { class: 'precio', text: formatearCLP(turno.openingFloat) }),
-      ]);
+   El inicial es siempre de solo lectura, incluso con el evento abierto:
+   se declara una vez al abrir y de ahí en más es un hecho consumado,
+   igual que el resto de la apertura. Si se pudiera tocar durante la
+   venta, el arqueo del cierre dejaría de comparar contra lo que
+   realmente entró a la caja. */
+export function bloqueEfectivo(turno, resumen) {
+  const cerrado = !!turno.closedAt;
 
   return el('div', { class: 'tarjeta bloque' }, [
     el('h3', { class: 'form-titulo', text: 'Efectivo en la caja' }),
-    filaInicial,
+    el('div', { class: 'linea-calculo' }, [
+      el('span', { text: 'Inicial' }),
+      el('span', { class: 'precio', text: formatearCLP(turno.openingFloat) }),
+    ]),
     el('div', { class: 'linea-calculo' }, [
       el('span', { text: 'Cobrado en efectivo' }),
       el('span', { class: 'precio', text: formatearCLP(resumen.efectivoCobrado) }),

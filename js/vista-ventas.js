@@ -47,16 +47,10 @@ export function montarVistaVentas(contenedor) {
       ]),
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
       bloqueResumen(turno, resumen),
-      bloqueEfectivo(turno, resumen, { editable: true, alGuardarInicial: guardarInicial }),
+      bloqueEfectivo(turno, resumen),
       listaVentas.nodo(resumen),
       bloqueMovimientos(movs),
     ].filter(Boolean));
-  }
-
-  function guardarInicial(monto) {
-    turnos.ajustarEfectivoInicial(turno.id, monto)
-      .then(() => { estado.error = null; return refrescar(); })
-      .catch((err) => { estado.error = err.message; pintar(); });
   }
 
   function anular(saleId, refunds) {
