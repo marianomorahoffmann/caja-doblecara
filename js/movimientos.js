@@ -27,11 +27,12 @@ const STORE = db.STORES.MOVIMIENTOS;
 
 /* Los tipos de movimiento. El valor es lo que se guarda; la etiqueta,
    lo que se muestra. Corta, porque va en una columna angosta. */
-export const TIPOS = {
+const TIPOS = {
   ALTA:   { etiqueta: 'Alta',   descripcion: 'Producto nuevo' },
   BAJA:   { etiqueta: 'Baja',   descripcion: 'Producto eliminado' },
   STOCK:  { etiqueta: 'Stock',  descripcion: 'Cambio de unidades' },
   PRECIO: { etiqueta: 'Precio', descripcion: 'Cambio de precio' },
+  NOMBRE: { etiqueta: 'Nombre', descripcion: 'Cambio de nombre' },
 };
 
 export const etiquetaTipo = (tipo) => TIPOS[tipo]?.etiqueta ?? tipo;
@@ -106,6 +107,18 @@ export async function registrarBaja({ shiftId, producto, bandName, variantes, mo
     shiftId, tipo: 'BAJA', productName: producto.name, bandName,
     desde: unidades, hasta: 0, motivo,
   });
+
+  /* Una línea por talla, igual que en el alta. Antes la baja escribía solo
+     el total y el alta escribía talla por talla: con esa asimetría, de un
+     producto que se creó y se borró en el mismo evento se podía reconstruir
+     qué entró pero no qué salió. Las tallas que ya estaban en cero no se
+     anotan: no se llevaron nada. */
+  await registrarVarias(variantes
+    .filter((v) => v.stock > 0)
+    .map((v) => ({
+      shiftId, tipo: 'STOCK', productName: producto.name, bandName,
+      talla: v.talla, desde: v.stock, hasta: 0, motivo,
+    })));
 }
 
 /* ------------------------------------------------------------
@@ -121,6 +134,17 @@ export async function registrarBaja({ shiftId, producto, bandName, variantes, mo
 export async function registrarEdicion({ shiftId, antes, despues, bandName, motivo }) {
   const lineas = [];
   const nombre = despues.name;
+
+  /* El cambio de nombre también se anota. Antes no, y era un hueco real:
+     renombrar un producto a mitad de evento no dejaba rastro, así que al
+     revisar la bitácora aparecían movimientos de "Polera Blanca" sin que
+     ese producto hubiera existido nunca con ese nombre. */
+  if (antes.name !== despues.name) {
+    lineas.push({
+      shiftId, tipo: 'NOMBRE', productName: nombre, bandName,
+      desde: antes.name, hasta: despues.name, motivo,
+    });
+  }
 
   if (antes.basePrice !== despues.basePrice) {
     lineas.push({

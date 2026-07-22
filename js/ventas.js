@@ -52,13 +52,14 @@ export const DEVOLUCIONES = PAGOS.filter((p) => p.valor !== 'TARJETA');
    no se cierra si el dinero no cuadra.
    Devuelve la lista limpia (solo montos > 0) o lanza con un mensaje. */
 function normalizarPagos(payments, total) {
-  const pagos = (payments ?? [])
-    .map((p) => ({ method: p.method, amount: Number(p.amount) }))
-    .filter((p) => p.amount > 0);
+  const montos = (payments ?? []).map((p) => ({ method: p.method, amount: Number(p.amount) }));
 
-  if (pagos.length === 0) throw new Error('Falta indicar cómo se paga.');
-
-  for (const p of pagos) {
+  /* El orden importa: primero se VALIDA y después se descartan los ceros.
+     Al revés (que era como estaba) el filtro se comía los NaN y los
+     negativos —NaN > 0 es false— y el chequeo de acá abajo no se podía
+     ejecutar nunca. Un monto ilegible terminaba reportado como "no suman
+     el total", que manda a revisar el número equivocado. */
+  for (const p of montos) {
     if (!PAGOS.some((x) => x.valor === p.method)) {
       throw new Error('Hay un medio de pago inválido.');
     }
@@ -66,6 +67,10 @@ function normalizarPagos(payments, total) {
       throw new Error('Hay un monto de pago inválido.');
     }
   }
+
+  // Los montos en cero no se guardan: un pago de $0 no es un pago.
+  const pagos = montos.filter((p) => p.amount > 0);
+  if (pagos.length === 0) throw new Error('Falta indicar cómo se paga.');
 
   // Redondeamos por las dudas; el CLP no tiene decimales de todos modos.
   const suma = pagos.reduce((s, p) => s + p.amount, 0);
@@ -97,22 +102,28 @@ export async function registrarVenta({ lineas, payments, shiftId }) {
   const createdAt = new Date().toISOString();
 
   const saleItems = [];
-  const variantesActualizadas = [];
+  const movimientos = [];
   let total = 0;
 
   for (const { variantId, cantidad } of items) {
-    // Releemos de la base: el stock manda el que está guardado, no el
-    // que la pantalla creía tener.
+    /* Releemos de la base para armar la linea: precio y nombres salen de
+       lo que hay guardado, no de lo que la pantalla creia tener.
+
+       Ojo: el chequeo de stock de acá abajo es solo para poder dar un
+       mensaje claro ANTES de cobrar. La garantia de verdad la da
+       db.guardarVenta, que vuelve a leer el stock dentro de su propia
+       transaccion; entre esta lectura y aquella escritura todavia cabe
+       otra venta. */
     const variante = await db.obtener(STORES.VARIANTES, variantId);
     if (!variante) throw new Error('Un producto de la venta ya no existe.');
 
     const producto = await db.obtener(STORES.PRODUCTOS, variante.productId);
     const banda = producto ? await db.obtener(STORES.BANDAS, producto.bandId) : null;
     const etiquetaTalla = variante.size ? `Talla ${variante.size}` : 'Única';
+    const nombre = `${producto?.name ?? 'producto'} (${etiquetaTalla})`;
 
     if (variante.stock < cantidad) {
-      const nombre = producto?.name ?? 'producto';
-      throw new Error(`Stock insuficiente de ${nombre} (${etiquetaTalla}): quedan ${variante.stock}.`);
+      throw new Error(`Stock insuficiente de ${nombre}: quedan ${variante.stock}.`);
     }
 
     const unitPrice = precioDeVariante(variante, producto ?? {});
@@ -133,7 +144,8 @@ export async function registrarVenta({ lineas, payments, shiftId }) {
       unitPrice,
     });
 
-    variantesActualizadas.push({ ...variante, stock: variante.stock - cantidad });
+    // Vender resta: el delta va en negativo.
+    movimientos.push({ variantId: variante.id, delta: -cantidad, nombre });
   }
 
   // Recién ahora conocemos el total, así que validamos los pagos contra él.
@@ -148,7 +160,7 @@ export async function registrarVenta({ lineas, payments, shiftId }) {
     refunds: [],
   };
 
-  await db.guardarVenta(venta, saleItems, variantesActualizadas);
+  await db.guardarVenta(venta, saleItems, movimientos);
   return venta;
 }
 
@@ -174,25 +186,26 @@ export async function anularVenta({ saleId, refunds }) {
 
   const devoluciones = normalizarDevoluciones(refunds, venta.total);
 
-  // Devolvemos al stock lo que se había descontado.
+  /* Devolvemos al stock lo que se había descontado. Mismos deltas que al
+     vender pero con el signo al revés — y, como allá, la lectura del stock
+     ocurre dentro de la transacción, no acá. Si la variante ya no existe
+     (se borró el producto) no hay dónde devolver, y la anulación igual
+     procede: eso lo resuelve db.guardarVenta. */
   const items = await db.itemsDeVenta(saleId);
-  const variantesActualizadas = [];
-  for (const item of items) {
-    if (!item.variantId) continue;
-    const variante = await db.obtener(STORES.VARIANTES, item.variantId);
-    // Si la variante ya no existe (se borró el producto), no hay dónde
-    // devolver el stock: la anulación igual procede.
-    if (variante) {
-      variantesActualizadas.push({ ...variante, stock: variante.stock + item.quantity });
-    }
-  }
+  const movimientos = items
+    .filter((item) => item.variantId)
+    .map((item) => ({
+      variantId: item.variantId,
+      delta: +item.quantity,
+      nombre: item.productName,
+    }));
 
   const anulada = { ...venta, voidedAt: new Date().toISOString(), refunds: devoluciones };
 
   // Misma transacción atómica que al vender: la marca de anulada y la
   // devolución del stock entran juntas o no entran. (No pasamos ítems:
   // las líneas de la venta quedan intactas.)
-  await db.guardarVenta(anulada, [], variantesActualizadas);
+  await db.guardarVenta(anulada, [], movimientos);
   return anulada;
 }
 
@@ -200,13 +213,10 @@ export async function anularVenta({ saleId, refunds }) {
    los pagos —tienen que sumar el total— pero restringida a los medios
    con los que sí se puede devolver. */
 function normalizarDevoluciones(refunds, total) {
-  const devoluciones = (refunds ?? [])
-    .map((r) => ({ method: r.method, amount: Number(r.amount) }))
-    .filter((r) => r.amount > 0);
+  const montos = (refunds ?? []).map((r) => ({ method: r.method, amount: Number(r.amount) }));
 
-  if (devoluciones.length === 0) throw new Error('Falta indicar cómo se devuelve la plata.');
-
-  for (const d of devoluciones) {
+  // Validar antes de filtrar, por el mismo motivo que en normalizarPagos.
+  for (const d of montos) {
     if (!DEVOLUCIONES.some((x) => x.valor === d.method)) {
       throw new Error(`No se puede devolver con ${etiquetaPago(d.method)}.`);
     }
@@ -214,6 +224,9 @@ function normalizarDevoluciones(refunds, total) {
       throw new Error('Hay un monto de devolución inválido.');
     }
   }
+
+  const devoluciones = montos.filter((d) => d.amount > 0);
+  if (devoluciones.length === 0) throw new Error('Falta indicar cómo se devuelve la plata.');
 
   const suma = devoluciones.reduce((s, d) => s + d.amount, 0);
   if (Math.round(suma) !== Math.round(total)) {

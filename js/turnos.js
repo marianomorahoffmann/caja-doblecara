@@ -82,8 +82,10 @@ export async function listarTurnos() {
 export const obtenerTurno = (id) => db.obtener(STORE, id);
 
 /* Devuelve el turno abierto, o null si no hay ninguno.
-   A diferencia de la Etapa 4, esto ya NO abre un turno solo: la apertura
-   es un acto deliberado, porque es donde se declara el efectivo inicial. */
+   Ojo: esto NO abre un turno solo. La apertura es un acto deliberado,
+   porque es donde se declara el efectivo inicial y se fotografía el
+   stock. Para el caso en que alguien se olvidó de abrirlo, ver
+   turnoActual() acá abajo. */
 export async function turnoAbierto() {
   const turnos = await db.obtenerTodos(STORE);
   return turnos.find((t) => t.closedAt == null) ?? null;

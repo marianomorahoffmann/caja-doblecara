@@ -17,8 +17,7 @@
    ============================================================ */
 
 import { el, formatearCLP } from './ui.js';
-import * as bandas from './bandas.js';
-import * as productos from './productos.js';
+import * as catalogo from './catalogo.js';
 import * as variantes from './variantes.js';
 import * as ventas from './ventas.js';
 import * as turnos from './turnos.js';
@@ -31,32 +30,19 @@ export function montarVistaCaja(contenedor) {
     efectivoRecibido: '',      // para el vuelto en efectivo (modo simple)
     montosMixtos: {},          // método -> monto (texto), en modo mixto
     mensaje: null,             // { tipo: 'ok'|'error', texto }
+    /* Hay un cobro en curso. Existe para que un segundo click no arranque
+       una SEGUNDA venta mientras la primera todavía está guardando: ver
+       la explicación completa en cobrar(). */
+    cobrando: false,
   };
 
-  let catalogo = [];           // bandas -> productos -> variantes
+  let arbol = [];              // bandas -> productos -> variantes
   let porVariante = new Map(); // variantId -> { variante, producto, banda }
 
   async function refrescar() {
-    const lista = await bandas.listarBandas();
-    catalogo = await Promise.all(lista.map(async (banda) => ({
-      ...banda,
-      productos: await Promise.all(
-        (await productos.listarProductosDeBanda(banda.id)).map(async (producto) => ({
-          ...producto,
-          variantes: await variantes.listarVariantesDeProducto(producto.id),
-        }))
-      ),
-    })));
-
+    arbol = await catalogo.arbol();
     // Índice plano para buscar los datos de una variante al vuelo (carrito).
-    porVariante = new Map();
-    for (const banda of catalogo) {
-      for (const producto of banda.productos) {
-        for (const variante of producto.variantes) {
-          porVariante.set(variante.id, { variante, producto, banda });
-        }
-      }
-    }
+    porVariante = catalogo.indexarPorVariante(arbol);
 
     // Si algo del carrito ya no existe o quedó sin stock, lo depuramos.
     for (const variantId of [...estado.carrito.keys()]) {
@@ -98,7 +84,7 @@ export function montarVistaCaja(contenedor) {
 
   function catalogoNodo() {
     // Solo mostramos bandas que tengan algún producto con variantes.
-    const conProductos = catalogo.filter((b) => b.productos.some((p) => p.variantes.length > 0));
+    const conProductos = arbol.filter((b) => b.productos.some((p) => p.variantes.length > 0));
     if (conProductos.length === 0) {
       return el('div', { class: 'caja-catalogo' }, [
         el('p', { class: 'vacio', text: 'No hay productos cargados. Ve a Inventario y carga el stock primero.' }),
@@ -129,16 +115,26 @@ export function montarVistaCaja(contenedor) {
     const enCarrito = estado.carrito.get(variante.id) ?? 0;
     const disponible = variante.stock - enCarrito;   // lo que aún se puede agregar
     const agotado = variante.stock <= 0;
-    const sinDisponible = disponible <= 0;
+    // Hay stock, pero está todo en el carrito: no queda nada que agregar.
+    const todoEnCarrito = !agotado && disponible <= 0;
+
+    /* Los dos casos apagan el botón, pero por motivos distintos, así que
+       lo dicen distinto. Antes los dos se veían igual y el tooltip seguía
+       diciendo "Quedan 3" sobre un botón que no respondía. */
+    const titulo = agotado
+      ? 'Sin stock'
+      : todoEnCarrito
+        ? `Las ${variante.stock} están en la venta`
+        : `Quedan ${variante.stock}`;
 
     return el('button', {
       class: `chip-venta${agotado ? ' agotado' : ''}${enCarrito > 0 ? ' en-carrito' : ''}`,
-      disabled: sinDisponible ? true : null,
-      title: agotado ? 'Sin stock' : `Quedan ${variante.stock}`,
+      disabled: agotado || todoEnCarrito ? true : null,
+      title: titulo,
       onclick: () => agregar(variante.id),
     }, [
       el('span', { class: 'chip-talla', text: variantes.etiquetaTalla(variante.size) }),
-      el('span', { class: 'chip-stock', text: agotado ? 'agotado' : `${variante.stock}` }),
+      el('span', { class: 'chip-stock', text: agotado ? 'agotado' : `${enCarrito > 0 ? disponible + '/' : ''}${variante.stock}` }),
     ]);
   }
 
@@ -351,7 +347,30 @@ export function montarVistaCaja(contenedor) {
     pintar();
   }
 
-  async function cobrar() {
+  /* Cobrar es asincrónico: entre el click y el "Venta registrada" pasan
+     unos milisegundos en los que el botón seguía vivo y clickeable. Un
+     doble click —o un touchpad con el click sensible— alcanzaba para
+     registrar DOS ventas por una compra, y quien atiende no se enteraba:
+     el segundo banner de confirmación tapaba al primero.
+
+     El descuadre aparecía recién al cerrar, sin nada que lo explicara.
+     Por eso la guarda: el primer click cierra la puerta, y el 'finally'
+     la vuelve a abrir pase lo que pase. */
+  async function cobrar(evento) {
+    if (estado.cobrando) return;
+    estado.cobrando = true;
+    // Además del flag, apagamos el botón: el flag evita la venta doble,
+    // esto evita que el botón parezca disponible mientras no lo está.
+    if (evento?.currentTarget) evento.currentTarget.disabled = true;
+
+    try {
+      await procesarCobro();
+    } finally {
+      estado.cobrando = false;
+    }
+  }
+
+  async function procesarCobro() {
     const total = calcularTotal();
     const lineas = [...estado.carrito.entries()].map(([variantId, cantidad]) => ({ variantId, cantidad }));
 

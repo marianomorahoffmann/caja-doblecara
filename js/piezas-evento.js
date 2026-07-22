@@ -213,8 +213,12 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
           onclick: () => { abierta ? estado.expandidas.delete(venta.id) : estado.expandidas.add(venta.id); alCambiar(); },
         }, [
           el('span', { class: 'venta-chevron', 'aria-hidden': 'true', text: abierta ? '⌄' : '›' }),
-          el('div', { class: 'venta-datos' }, [
-            el('div', { class: 'venta-cabeza' }, [
+          /* span y no div: un <button> solo puede contener contenido de
+             tipo texto. El div funcionaba igual en la práctica, pero es
+             HTML inválido — el CSS ya los pone en flex, así que no cambia
+             nada visualmente. */
+          el('span', { class: 'venta-datos' }, [
+            el('span', { class: 'venta-cabeza' }, [
               el('span', { class: 'venta-hora', text: hora }),
               el('span', { class: 'precio venta-monto', text: formatearCLP(venta.total) }),
               venta.voidedAt ? el('span', { class: 'chip chip-anulada', text: 'Anulada' }) : null,

@@ -1,10 +1,9 @@
 /* ============================================================
    APP.JS — Punto de entrada
    ------------------------------------------------------------
-   Etapa 1: registrar el service worker, correr el diagnostico,
-   avisar cuando hay una version nueva y manejar el boton de
-   instalar.
-   Etapa 2: el diagnostico ahora abre de verdad la base de datos.
+   Arranca todo: registra el service worker, monta las pantallas,
+   decide en cuál empezar, y corre el diagnostico que confirma que
+   la app puede funcionar sin internet.
 
    Organizacion del archivo:
      0. Referencias al DOM
@@ -13,11 +12,13 @@
      3. Orquestacion del diagnostico
      4. Renderizado
      5. Boton de instalar
-     6. Arranque
+     6. Paneles del encabezado
+     7. Router de fases
+     8. Arranque
    ============================================================ */
 
-// La capa de datos (Etapa 2). El diagnostico la usa para confirmar
-// que la base abre y su esquema se construye antes de un evento.
+// La capa de datos. El diagnostico la usa para confirmar que la base
+// abre y su esquema se construye antes de un evento.
 import { abrir } from './db.js';
 
 import { el } from './ui.js';
@@ -212,7 +213,7 @@ async function verificarOffline() {
     : { estado: 'error', titulo: 'Modo offline no disponible', detalle: sw.motivo };
 }
 
-// IndexedDB es donde viven bandas, productos y ventas (Etapa 2).
+// IndexedDB es donde viven bandas, productos y ventas.
 // No basta con que la API exista: la abrimos de verdad, porque abrir
 // es lo que dispara la construccion del esquema (los 6 almacenes). Si
 // el esquema estuviera roto, es aca donde queremos enterarnos —en la
@@ -279,7 +280,7 @@ async function verificarEspacio() {
 
 async function verificarEscrituraArchivos() {
   return 'showDirectoryPicker' in window
-    ? { estado: 'ok', titulo: 'Puede escribir archivos en una carpeta', detalle: 'Se podrá mantener un ventas.json actualizado automáticamente (Etapa 6).' }
+    ? { estado: 'ok', titulo: 'Puede escribir archivos en una carpeta', detalle: 'Elige una carpeta en Configuración y la app guardará ahí un respaldo cada 15 minutos.' }
     : { estado: 'warn', titulo: 'Sin escritura directa a carpeta', detalle: 'Este navegador no soporta File System Access. Los respaldos irán a la carpeta Descargas.' };
 }
 

@@ -24,8 +24,6 @@ export async function listarProductosDeBanda(bandId) {
   return lista.sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
 
-export const obtenerProducto = (id) => db.obtener(STORE, id);
-
 /* ------------------------------------------------------------
    Validacion compartida por crear y actualizar.
    ------------------------------------------------------------ */
@@ -51,12 +49,28 @@ function validar({ name, basePrice }) {
 /* Busca un slug libre. A diferencia de las bandas —donde dos con el
    mismo nombre es ambiguo y lo rechazamos— dos bandas distintas pueden
    vender un producto que se llama igual ("Polera Negra"). Así que en
-   vez de rechazar, buscamos el primer slug libre agregando -2, -3... */
-async function slugLibre(base) {
-  let slug = base || 'producto';
+   vez de rechazar, buscamos el primer slug libre agregando -2, -3...
+
+   'exceptoId' es el producto que se está editando: sin él, un producto
+   chocaba CONSIGO MISMO. Editar "Polera  Negra" a "Polera Negra" (un
+   espacio de menos) cambia el nombre pero no el slug, así que la búsqueda
+   encontraba su propio registro y le asignaba "polera-negra-2" sin que
+   hubiera ningún otro producto con ese nombre. Es el mismo parámetro que
+   ya usa bandas.js por el mismo motivo. */
+async function slugLibre(base, exceptoId = null) {
+  // El fallback va en la raíz y no solo en el primer intento: un nombre
+  // que no deja letras ("!!!") daba slugs "-2", "-3" en el reintento.
+  const raiz = base || 'producto';
+  let slug = raiz;
   let n = 2;
-  while ((await db.buscarPorIndice(STORE, 'slug', slug)).length > 0) {
-    slug = `${base}-${n}`;
+
+  const ocupado = async (s) => {
+    const choques = await db.buscarPorIndice(STORE, 'slug', s);
+    return choques.some((p) => p.id !== exceptoId);
+  };
+
+  while (await ocupado(slug)) {
+    slug = `${raiz}-${n}`;
     n += 1;
   }
   return slug;
@@ -100,7 +114,7 @@ export async function actualizarProducto(id, { name, basePrice }) {
 
   const slug = nombre === actual.name
     ? actual.slug
-    : await slugLibre(generarSlug(nombre));
+    : await slugLibre(generarSlug(nombre), id);
 
   const actualizado = {
     ...actual,
@@ -121,11 +135,15 @@ export async function actualizarProducto(id, { name, basePrice }) {
    arrastran con él (borrado "en cascada", a mano: IndexedDB no lo hace
    solo). Las ventas históricas NO se tocan: cada línea guarda su propio
    snapshot, así que sigue siendo legible aunque el producto ya no exista.
+
+   Todo va en una sola transacción: borrar de a uno podía dejar el producto
+   sin algunas de sus variantes, o —peor— variantes huérfanas apuntando a
+   un producto que ya no existe y que nadie vuelve a mirar nunca.
    ------------------------------------------------------------ */
 export async function eliminarProducto(id) {
   const variantes = await db.variantesDeProducto(id);
-  for (const variante of variantes) {
-    await db.eliminar(db.STORES.VARIANTES, variante.id);
-  }
-  await db.eliminar(STORE, id);
+  await db.escribirLote([
+    { store: db.STORES.VARIANTES, eliminar: variantes.map((v) => v.id) },
+    { store: STORE, eliminar: [id] },
+  ]);
 }

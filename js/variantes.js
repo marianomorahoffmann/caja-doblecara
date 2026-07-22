@@ -14,6 +14,16 @@
      basePrice del producto si no. Guardar el override en null (en vez
      de copiar el precio base) hace que subir el precio del producto se
      propague solo a las variantes que no tienen precio propio.
+
+   Las variantes NO se crean ni se editan de a una: siempre se pasa por
+   sincronizarTallas, que recibe la grilla entera del formulario y deja
+   las variantes exactamente como dice. Hubo un CRUD por variante
+   (crearVariante/actualizarVariante/eliminarVariante) que ninguna
+   pantalla llegó a usar, y se quitó.
+
+   Un efecto lindo de esa decisión: la regla de "una talla, una variante"
+   ya no hace falta comprobarla. El objetivo se arma en un Map con la
+   talla de clave, así que una talla repetida es imposible de construir.
    ============================================================ */
 
 import * as db from './db.js';
@@ -55,105 +65,6 @@ export async function listarVariantesDeProducto(productId) {
 }
 
 /* ------------------------------------------------------------
-   Validacion compartida por crear y actualizar.
-   Normaliza y devuelve { talla, stock, priceOverride } o lanza.
-   ------------------------------------------------------------ */
-function validar({ size, stock, priceOverride }) {
-  // '' (Única) -> null; cualquier otra cosa, la talla tal cual.
-  const talla = size ? size : null;
-
-  // Stock: entero >= 0. Number('') es 0, asi que un campo vacio
-  // significa "cero en stock", que es un default razonable.
-  const unidades = Number(stock);
-  if (!Number.isInteger(unidades) || unidades < 0) {
-    throw new Error('El stock debe ser un número entero mayor o igual a 0.');
-  }
-
-  /* Precio propio: opcional. Vacio/nulo -> null (usa el precio base
-     del producto). Si viene, debe ser un numero >= 0. */
-  let override = null;
-  if (priceOverride !== '' && priceOverride !== null && priceOverride !== undefined) {
-    override = Number(priceOverride);
-    if (!Number.isFinite(override) || override < 0) {
-      throw new Error('El precio de la variante debe ser un número mayor o igual a 0.');
-    }
-  }
-
-  return { talla, stock: unidades, priceOverride: override };
-}
-
-/* Comprueba que no exista ya otra variante con esa misma talla en el
-   producto. IndexedDB podria imponerlo con un indice compuesto único
-   [productId, size], pero nuestro esquema no lo tiene (y agregarlo
-   seria una migracion), asi que lo chequeamos a mano en el dominio. */
-async function tallaLibre(productId, talla, exceptoId = null) {
-  const existentes = await db.variantesDeProducto(productId);
-  return existentes.every((v) => (v.size ?? null) !== talla || v.id === exceptoId);
-}
-
-function errorTallaRepetida(talla) {
-  return new Error(talla
-    ? `Ya existe la talla ${talla} en este producto.`
-    : 'Este producto ya tiene una variante única.');
-}
-
-/* ------------------------------------------------------------
-   crearVariante
-   ------------------------------------------------------------ */
-export async function crearVariante({ productId, size, stock, priceOverride }) {
-  if (!productId) throw new Error('La variante debe pertenecer a un producto.');
-  const datos = validar({ size, stock, priceOverride });
-
-  if (!(await tallaLibre(productId, datos.talla))) {
-    throw errorTallaRepetida(datos.talla);
-  }
-
-  const variante = {
-    id: db.crearId(),
-    productId,
-    size: datos.talla,
-    // color/colorHex existen en el modelo (paridad con la tienda) pero
-    // la caja todavia no los usa: van en null.
-    color: null,
-    colorHex: null,
-    stock: datos.stock,
-    priceOverride: datos.priceOverride,
-  };
-
-  await db.guardar(STORE, variante);
-  return variante;
-}
-
-/* ------------------------------------------------------------
-   actualizarVariante
-   ------------------------------------------------------------ */
-export async function actualizarVariante(id, { size, stock, priceOverride }) {
-  const actual = await db.obtener(STORE, id);
-  if (!actual) throw new Error('La variante ya no existe.');
-
-  const datos = validar({ size, stock, priceOverride });
-
-  if (!(await tallaLibre(actual.productId, datos.talla, id))) {
-    throw errorTallaRepetida(datos.talla);
-  }
-
-  const actualizada = {
-    ...actual,
-    size: datos.talla,
-    stock: datos.stock,
-    priceOverride: datos.priceOverride,
-  };
-
-  await db.guardar(STORE, actualizada);
-  return actualizada;
-}
-
-/* Borra una variante. Se permite borrar la última: un producto sin
-   variantes simplemente deja de ser vendible (descontinuado), lo cual
-   es una situación válida. */
-export const eliminarVariante = (id) => db.eliminar(STORE, id);
-
-/* ------------------------------------------------------------
    CARGA POR GRILLA DE TALLAS
    ------------------------------------------------------------
    La pantalla de inventario carga el stock de un producto con una
@@ -193,20 +104,31 @@ export function validarCantidades(mapa) {
 /* Deja las variantes del producto EXACTAMENTE como dice el mapa:
    crea las tallas nuevas, actualiza el stock de las que cambiaron, y
    borra las que quedaron en blanco. Es idempotente: llamarla dos veces
-   con el mismo mapa deja el mismo resultado. */
+   con el mismo mapa deja el mismo resultado.
+
+   Los cambios se JUNTAN primero y se escriben todos al final, en una sola
+   transacción. Antes se escribían de a uno dentro del bucle, y cada uno
+   iba en su propia transacción: si fallaba a mitad, quedaban unas tallas
+   con el stock nuevo y otras con el viejo. Y como la bitácora se escribe
+   recién después de que esto termina, un fallo así no dejaba ninguna
+   línea: un cambio de stock invisible, justo lo que la bitácora existe
+   para impedir. O entran todas las tallas, o no entra ninguna. */
 export async function sincronizarTallas(productId, mapa) {
   const objetivo = parsearCantidades(mapa);
 
   const existentes = await db.variantesDeProducto(productId);
   const porTalla = new Map(existentes.map((v) => [v.size ?? null, v]));
 
-  // Crear o actualizar las que están en el objetivo.
+  const guardar = [];
+  const eliminar = [];
+
+  // Crear las tallas nuevas y actualizar las que cambiaron de stock.
   for (const [size, stock] of objetivo) {
     const actual = porTalla.get(size);
     if (actual) {
-      if (actual.stock !== stock) await db.guardar(STORE, { ...actual, stock });
+      if (actual.stock !== stock) guardar.push({ ...actual, stock });
     } else {
-      await db.guardar(STORE, {
+      guardar.push({
         id: db.crearId(), productId, size,
         color: null, colorHex: null, stock, priceOverride: null,
       });
@@ -215,6 +137,8 @@ export async function sincronizarTallas(productId, mapa) {
 
   // Borrar las que existían pero ya no están en el objetivo.
   for (const [size, variante] of porTalla) {
-    if (!objetivo.has(size)) await db.eliminar(STORE, variante.id);
+    if (!objetivo.has(size)) eliminar.push(variante.id);
   }
+
+  await db.escribirLote([{ store: STORE, guardar, eliminar }]);
 }

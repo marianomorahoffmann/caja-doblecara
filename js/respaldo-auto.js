@@ -73,8 +73,8 @@ function avisar() {
    Configuración
    ------------------------------------------------------------ */
 
-// Recupera la carpeta guardada. Se llama al arrancar la app.
-export async function cargar() {
+// Recupera la carpeta guardada. Solo la usa iniciar(), acá abajo.
+async function cargar() {
   if (!soportado()) return;
   try {
     carpeta = (await db.leerConfig(CLAVE_CARPETA)) ?? null;
@@ -119,13 +119,6 @@ export async function reactivar() {
   return permiso === 'granted';
 }
 
-// Olvida la carpeta (deja de respaldar solo).
-export async function olvidarCarpeta() {
-  carpeta = null;
-  await db.guardarConfig(CLAVE_CARPETA, null);
-  avisar();
-}
-
 /* ------------------------------------------------------------
    Escritura
    ------------------------------------------------------------ */
@@ -145,7 +138,16 @@ export async function respaldarAhora() {
   const huella = contenido.replace(/"exportadoEl": "[^"]*"/, '');
   if (huella === ultimoContenido) return { ok: true, sinCambios: true };
 
-  const archivo = await carpeta.getFileHandle(nombreDeHoy(), { create: true });
+  /* El mismo nombre que usa el respaldo manual (exportar.nombreConFecha),
+     y no una copia local de la convención: si mañana cambia el formato del
+     nombre, los dos respaldos tienen que seguir cayendo en el mismo archivo.
+
+     Va en hora LOCAL. Con la fecha en UTC el archivo del día cambiaba a las
+     20:00 de Chile, o sea a mitad del evento: una tocata de 19:00 a 01:00
+     terminaba partida en dos archivos. */
+  const nombre = exportar.nombreConFecha('respaldo-caja', 'json');
+
+  const archivo = await carpeta.getFileHandle(nombre, { create: true });
   const escritor = await archivo.createWritable();
   await escritor.write(contenido);
   await escritor.close();
@@ -155,11 +157,7 @@ export async function respaldarAhora() {
   await db.guardarConfig(CLAVE_ULTIMO, ultimo);
   avisar();
 
-  return { ok: true, archivo: nombreDeHoy() };
-}
-
-function nombreDeHoy() {
-  return `respaldo-caja-${new Date().toISOString().slice(0, 10)}.json`;
+  return { ok: true, archivo: nombre };
 }
 
 /* ------------------------------------------------------------

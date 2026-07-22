@@ -9,8 +9,8 @@
    se ven durante el evento, pero sin poder tocar nada. Un evento
    cerrado es un hecho consumado.
 
-   El conteo de inventario al abrir llega en el paso siguiente; por
-   ahora la apertura pide el efectivo inicial.
+   Abrir un evento no se resuelve acá: lleva a vista-apertura.js, que
+   es donde se declara el efectivo y se revisa el stock.
    ============================================================ */
 
 import { el } from './ui.js';
@@ -141,8 +141,9 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
         class: 'evento-abrir',
         onclick: () => { estado.viendoId = turno.id; refrescar(); },
       }, [
-        el('div', { class: 'evento-datos' }, [
-          el('div', { class: 'evento-cabeza' }, [
+        // span y no div: dentro de un <button> solo va contenido de texto.
+        el('span', { class: 'evento-datos' }, [
+          el('span', { class: 'evento-cabeza' }, [
             el('span', { class: 'evento-fecha', text: encabezado }),
             abierto ? el('span', { class: 'chip chip-abierto', text: 'Abierto' }) : null,
           ].filter(Boolean)),

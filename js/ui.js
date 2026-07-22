@@ -114,8 +114,37 @@ export function descargarArchivo(nombre, contenido, tipo) {
   enlace.click();
   enlace.remove();
 
-  // Liberar la URL: si no, el Blob se queda en memoria hasta recargar.
-  URL.revokeObjectURL(url);
+  /* Liberar la URL: si no, el Blob se queda en memoria hasta recargar.
+
+     Pero NO en la misma vuelta del event loop. click() solo AGENDA la
+     descarga; el navegador va a buscar el blob un instante después. Si
+     revocamos la URL antes de que la lea, la descarga se cancela sola —
+     en Chrome suele llegar a tiempo, en Firefox no. Con setTimeout la
+     liberamos recién cuando el navegador ya la tomó. */
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ------------------------------------------------------------
+   fechaLocal() — AAAA-MM-DD en la hora del equipo
+   ------------------------------------------------------------
+   Parece lo mismo que toISOString().slice(0, 10), y no lo es:
+   toISOString devuelve la fecha en UTC. En Chile (UTC−4) eso
+   significa que el "día" cambia a las 20:00 locales — o sea, en
+   plena tocata.
+
+   El daño concreto: el respaldo automático guarda un archivo por
+   día. Un evento que arranca a las 21:00 del sábado se guardaba
+   como si fuera del domingo, y uno que va de 19:00 a 01:00 se
+   partía en dos archivos a mitad de camino. Justo el horario en
+   que esta app se usa, que es el único que importa.
+
+   'en-CA' se ve raro pero es deliberado: es el locale que formatea
+   como AAAA-MM-DD, que es lo que queremos para un nombre de archivo
+   (ordena solo alfabéticamente). Lo que aporta frente a toISOString
+   es que respeta la zona horaria del equipo.
+   ------------------------------------------------------------ */
+export function fechaLocal(fecha = new Date()) {
+  return fecha.toLocaleDateString('en-CA');
 }
 
 /* ------------------------------------------------------------

@@ -26,6 +26,7 @@
    ============================================================ */
 
 import { el, formatearCLP } from './ui.js';
+import * as catalogo from './catalogo.js';
 import * as bandas from './bandas.js';
 import * as productos from './productos.js';
 import * as variantes from './variantes.js';
@@ -43,10 +44,15 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
     addBanda: { borrador: { name: '' }, error: null },
     activo: null,
     confirmando: null,
+    /* Error de una acción que no tiene un formulario donde mostrarse: hoy,
+       los borrados. Antes iba a console.error y en pantalla no pasaba nada:
+       apretabas "Sí", el producto seguía ahí y no había ninguna explicación
+       de por qué. Un fallo mudo es peor que un fallo feo. */
+    error: null,
   };
 
   // Catálogo completo en memoria: bandas con sus productos y variantes.
-  let catalogo = [];
+  let arbol = [];
 
   /* El evento abierto, si lo hay. Mientras exista, todo cambio pide
      motivo y deja rastro. Es null cuando la vista se usa en la apertura. */
@@ -54,26 +60,17 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
 
   async function refrescar() {
     evento = conRegistro ? await movimientos.eventoEnCurso() : null;
-
-    const lista = await bandas.listarBandas();
-    catalogo = await Promise.all(lista.map(async (banda) => ({
-      ...banda,
-      productos: await Promise.all(
-        (await productos.listarProductosDeBanda(banda.id)).map(async (producto) => ({
-          ...producto,
-          variantes: await variantes.listarVariantesDeProducto(producto.id),
-        }))
-      ),
-    })));
+    arbol = await catalogo.arbol();
     pintar();
   }
 
   function pintar() {
     contenedor.replaceChildren(...[
       encabezado(),
+      estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
       formAgregarBanda(),
-      catalogo.length
-        ? el('div', { class: 'lista-grupos' }, catalogo.map(grupoBanda))
+      arbol.length
+        ? el('div', { class: 'lista-grupos' }, arbol.map(grupoBanda))
         : el('p', { class: 'vacio', text: 'Todavía no hay bandas. Agrega la primera acá arriba.' }),
     ].filter(Boolean));
   }
@@ -476,8 +473,8 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
 
   function eliminarBanda(id) {
     bandas.eliminarBanda(id)
-      .then(() => { estado.confirmando = null; return refrescar(); })
-      .catch((err) => { estado.confirmando = null; console.error(err); return refrescar(); });
+      .then(() => { estado.confirmando = null; estado.error = null; return refrescar(); })
+      .catch((err) => { estado.confirmando = null; estado.error = err.message; return refrescar(); });
   }
 
   /* Se anota la baja ANTES de borrar, al revés que en el guardado. Acá no
@@ -485,17 +482,26 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
      stock se llevó. Si el borrado fallara quedaría una línea de más, que
      es el error menos grave de los dos. */
   function eliminarProducto(banda, producto, motivo) {
+    /* Las variantes se traducen a { talla, stock } —la misma forma que
+       recibe registrarAlta— para que la bitácora no tenga que saber cómo
+       se escribe una talla. Antes acá iban los registros crudos, con
+       .size en vez de .talla, y las dos funciones hermanas recibían
+       formas distintas de lo mismo. */
     const anotar = evento
       ? movimientos.registrarBaja({
           shiftId: evento.id, producto, bandName: banda.name,
-          variantes: producto.variantes, motivo,
+          variantes: producto.variantes.map((v) => ({
+            talla: variantes.etiquetaTalla(v.size),
+            stock: v.stock,
+          })),
+          motivo,
         })
       : Promise.resolve();
 
     anotar
       .then(() => productos.eliminarProducto(producto.id))
-      .then(() => { estado.confirmando = null; return refrescar(); })
-      .catch((err) => { estado.confirmando = null; console.error(err); return refrescar(); });
+      .then(() => { estado.confirmando = null; estado.error = null; return refrescar(); })
+      .catch((err) => { estado.confirmando = null; estado.error = err.message; return refrescar(); });
   }
 
   // Deja la vista lista aunque todavía no se haya navegado a ella.

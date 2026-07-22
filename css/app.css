@@ -344,15 +344,6 @@ body {
 
 .app-main { padding: var(--space-5); max-width: 1100px; margin: 0 auto; }
 
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--space-5);
-  box-shadow: var(--shadow);
-}
-
-.card h2 { margin: 0 0 var(--space-2); font-size: 1.15rem; }
 .muted { color: var(--text-muted); font-size: 0.9rem; margin: 0 0 var(--space-4); }
 
 /* ---------- Lista de chequeos ---------- */
@@ -439,6 +430,21 @@ body {
   border-color: var(--accent-hover);
 }
 
+/* ---------- Foco visible ---------- */
+
+/* Un solo anillo de foco para TODO lo interactivo. Antes solo lo tenian
+   los inputs, y los botones se quedaban con el del navegador: dos focos
+   distintos en la misma pantalla.
+
+   :focus-visible y no :focus — el navegador lo enciende cuando se navega
+   con teclado y lo apaga al hacer click, que es justo lo que se quiere:
+   la caja se usa con el mouse y el anillo ahi solo estorbaria. */
+:where(button, [href], input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
 /* ---------- Vistas ---------- */
 
 /* Defensa: el atributo 'hidden' debe ganarle a cualquier display que
@@ -506,8 +512,8 @@ body {
 }
 
 .campo { display: flex; flex-direction: column; gap: var(--space-2); }
-/* El campo que "crece" se come el espacio sobrante de la fila (el
-   nombre), mientras la comision se queda angosta. */
+/* El campo que "crece" se come el espacio sobrante de la fila (el nombre
+   del producto), mientras los numericos se quedan angostos. */
 .campo-crece { flex: 1; min-width: 200px; }
 
 .campo label { font-size: 0.85rem; color: var(--text-muted); }
@@ -524,16 +530,13 @@ body {
 
 .input::placeholder { color: var(--text-faint); }
 
-/* El acento (blanco) marca el foco, coherente con el resto: lo activo
-   es lo claro. outline-offset lo despega del borde para que se vea. */
-.input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-  border-color: var(--accent);
-}
+/* El anillo lo pone la regla compartida de foco; acá el campo además
+   enciende su propio borde, que es lo que lo distingue de los que
+   quedaron atrás. */
+.input:focus-visible { border-color: var(--accent); }
 
-/* Los campos numericos no necesitan ser anchos; un ancho fijo evita
-   que la comision ocupe media pantalla. */
+/* Un precio o una cantidad no necesitan ancho; fijarlo evita que un
+   campo de cuatro digitos ocupe media pantalla. */
 .input-num { width: 7rem; }
 
 .form-acciones { display: flex; gap: var(--space-3); margin-top: var(--space-4); }
@@ -564,30 +567,14 @@ body {
   color: var(--on-error);
 }
 
-/* ---------- Lista genérica (filas) ---------- */
+/* ---------- Piezas sueltas de una fila ---------- */
 
-.lista { list-style: none; margin: 0; padding: 0; }
-
-.fila {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  margin-bottom: var(--space-3);
-}
-
-.fila-titulo { font-size: 1rem; font-weight: 600; }
-.fila-meta { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-2); }
 .fila-sub { font-size: 0.82rem; color: var(--text-muted); }
 .fila-acciones { display: flex; align-items: center; gap: var(--space-2); }
 
-/* Chip para dato destacado (la comision). Contorno, sin relleno: es
-   informacion, no una accion, asi que no compite con los botones. */
+/* Chip para un dato al margen: el conteo de ventas, la etiqueta "Abierto",
+   el tipo de un movimiento. Contorno y sin relleno: es informacion, no una
+   accion, asi que no compite con los botones. */
 .chip {
   padding: var(--space-1) var(--space-3);
   border: 1px solid var(--border-soft);
@@ -596,11 +583,6 @@ body {
   color: var(--text-muted);
   white-space: nowrap;
 }
-
-/* Variante del chip para stock en cero: ámbar = "mírame, hay que
-   reponer". Sigue la regla del proyecto de reservar el color para
-   estados que piden atención. */
-.chip-alerta { border-color: var(--warn); color: var(--warn); }
 
 .confirmar-texto { font-size: 0.85rem; color: var(--text-muted); }
 
@@ -704,7 +686,7 @@ body {
   color: var(--text);
   font: inherit;
 }
-.qty:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.qty:focus-visible { border-color: var(--accent); }
 
 /* Un formulario que aparece en línea (editar/agregar) se separa apenas
    de lo de arriba. */
@@ -730,7 +712,7 @@ body {
 }
 
 /* ============================================================
-   PANTALLA DE CAJA (Etapa 4)
+   PANTALLA DE CAJA — catálogo + carrito (js/vista-caja.js)
    ============================================================ */
 
 /* Dos columnas: catálogo y carrito. En pantalla angosta se apilan. */
@@ -785,12 +767,18 @@ body {
 /* En el carrito ya: se marca con el acento (blanco), como todo lo activo. */
 .chip-venta.en-carrito { border-color: var(--accent); }
 
-/* Sin stock: apagado y no clickeable. */
-.chip-venta.agotado, .chip-venta:disabled {
+/* Sin stock: apagado del todo, porque no hay nada que hacer con él. */
+.chip-venta.agotado {
   opacity: 0.4;
   cursor: not-allowed;
 }
 .chip-venta.agotado .chip-stock { color: var(--warn); }
+
+/* Con stock pero todo en la venta: NO se apaga como el agotado. Sigue
+   marcado con el acento (está en el carrito) y solo deja de responder.
+   Son dos situaciones distintas —"no hay" y "ya lo tomaste todo"— y
+   verlas iguales confunde justo cuando hay apuro. */
+.chip-venta:disabled:not(.agotado) { cursor: default; }
 
 /* ---------- Carrito ---------- */
 
@@ -914,7 +902,9 @@ body {
 }
 
 /* ============================================================
-   PANTALLA DE TURNO (Etapa 5)
+   BLOQUES DE UN EVENTO (js/piezas-evento.js)
+   Los comparten la pantalla de Ventas, la de Cierre y el detalle
+   de un evento pasado.
    ============================================================ */
 
 .bloque { margin-bottom: var(--space-4); }
@@ -1039,7 +1029,7 @@ body {
 .atajos { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; }
 
 /* ============================================================
-   PANTALLA DE DATOS (Etapa 6)
+   PANEL DE CONFIGURACIÓN — respaldos (js/vista-datos.js)
    ============================================================ */
 
 /* Contadores de lo guardado: número grande arriba, etiqueta abajo.

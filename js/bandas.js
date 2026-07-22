@@ -18,10 +18,6 @@ import { generarSlug } from './ui.js';
 
 const STORE = db.STORES.BANDAS;
 
-// Recupera una banda por su id (o undefined si no existe). La pantalla
-// lo usa al entrar al detalle de una banda.
-export const obtenerBanda = (id) => db.obtener(STORE, id);
-
 /* ------------------------------------------------------------
    listarBandas — todas, ordenadas por nombre
    ------------------------------------------------------------
@@ -33,18 +29,6 @@ export const obtenerBanda = (id) => db.obtener(STORE, id);
 export async function listarBandas() {
   const bandas = await db.obtenerTodos(STORE);
   return bandas.sort((a, b) => a.name.localeCompare(b.name, 'es'));
-}
-
-// Igual que listarBandas, pero adjunta cuantos productos tiene cada
-// una. La pantalla lo necesita para mostrar el conteo y para saber
-// si la banda se puede borrar. Se resuelve en paralelo (Promise.all)
-// para no consultar una banda despues de otra en serie.
-export async function listarBandasConConteo() {
-  const bandas = await listarBandas();
-  return Promise.all(bandas.map(async (banda) => ({
-    ...banda,
-    numProductos: (await db.productosDeBanda(banda.id)).length,
-  })));
 }
 
 /* ------------------------------------------------------------

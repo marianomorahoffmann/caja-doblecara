@@ -20,7 +20,7 @@
    ============================================================ */
 
 import * as db from './db.js';
-import { descargarArchivo } from './ui.js';
+import { descargarArchivo, fechaLocal } from './ui.js';
 
 const { STORES } = db;   // STORES.VENTAS etc.; para recorrer se usa db.ALMACENES_DATOS
 
@@ -46,7 +46,7 @@ const SEP = ';';
 /* Arma las filas: una por cada línea vendida. Trabajar a nivel de línea
    (y no de venta) es lo que permite después, en Excel, sumar por banda
    o por producto con una tabla dinámica. */
-export async function filasDeVentas({ shiftId = null } = {}) {
+async function filasDeVentas({ shiftId = null } = {}) {
   // Con shiftId se exporta un evento puntual (que es lo normal: los tratos
   // se hacen evento por evento). Sin él, todo lo que haya.
   const ventas = shiftId
@@ -107,7 +107,7 @@ function escapar(valor) {
   return /[;"\n\r]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
 }
 
-export async function csvDeVentas(opciones = {}) {
+async function csvDeVentas(opciones = {}) {
   const filas = await filasDeVentas(opciones);
   const lineas = [COLUMNAS, ...filas].map((fila) => fila.map(escapar).join(SEP));
   // \r\n (y no solo \n) es el fin de línea que espera Excel.
@@ -119,7 +119,9 @@ export async function csvDeVentas(opciones = {}) {
    detalle— y no tiene sentido repetir la plomería tres veces. */
 export async function descargarVentasDeEvento(turno) {
   const csv = await csvDeVentas({ shiftId: turno.id });
-  const fecha = new Date(turno.openedAt).toISOString().slice(0, 10);
+  // fechaLocal y no toISOString: un evento de las 21:00 en Chile es de HOY,
+  // no de mañana. Ver la explicación en ui.js.
+  const fecha = fechaLocal(new Date(turno.openedAt));
   descargarArchivo(`ventas-${fecha}.csv`, csv, 'text/csv;charset=utf-8');
 }
 
@@ -155,7 +157,14 @@ export async function restaurarRespaldo(respaldo) {
   if (respaldo.app !== 'caja-doblecara') {
     throw new Error('Ese archivo no es un respaldo de esta aplicación.');
   }
-  if (respaldo.formato > FORMATO_RESPALDO) {
+  /* Se compara contra un número, no contra 'respaldo.formato' directo: si
+     el campo faltara, 'undefined > 1' es false y el archivo pasaba el
+     control sin tener formato declarado. */
+  const formato = Number(respaldo.formato);
+  if (!Number.isInteger(formato) || formato < 1) {
+    throw new Error('El respaldo no dice de qué formato es. Puede estar incompleto o corrupto.');
+  }
+  if (formato > FORMATO_RESPALDO) {
     throw new Error('El respaldo es de una versión más nueva de la app. Actualiza la app para poder abrirlo.');
   }
   if (!respaldo.datos || typeof respaldo.datos !== 'object') {
@@ -187,6 +196,5 @@ export async function resumenDatos() {
 
 // Nombre de archivo con la fecha de hoy: respaldo-caja-2026-07-21.json
 export function nombreConFecha(base, extension) {
-  const hoy = new Date().toISOString().slice(0, 10);
-  return `${base}-${hoy}.${extension}`;
+  return `${base}-${fechaLocal()}.${extension}`;
 }

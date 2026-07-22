@@ -18,7 +18,7 @@
    se crea un cache distinto y el viejo se borra en 'activate'.
    REGLA: subir esta version cada vez que se modifique cualquier
    archivo de PRECACHE. Si no, la gente sigue viendo la version vieja. */
-const CACHE_VERSION = 'caja-doblecara-v27';
+const CACHE_VERSION = 'caja-doblecara-v28';
 
 /* Lista de archivos que se guardan en el momento de instalar.
    Todo lo que la app necesita para arrancar debe estar aca.
@@ -97,9 +97,9 @@ self.addEventListener('install', (event) => {
      Saltearla es peligroso aca: la pestaña abierta ya tiene en memoria
      el HTML y el JS viejos, pero a partir de ese momento cualquier
      archivo que pida lo recibe del cache nuevo. Quedan dos versiones
-     mezcladas en la misma sesion. En la Etapa 2 esta app va a tener un
-     esquema de IndexedDB versionado, y codigo viejo escribiendo sobre
-     un esquema nuevo es exactamente como se corrompe una venta.
+     mezcladas en la misma sesion. Esta app tiene un esquema de IndexedDB
+     versionado (ver DB_VERSION en js/db.js), y codigo viejo escribiendo
+     sobre un esquema nuevo es exactamente como se corrompe una venta.
 
      Peor todavia: eso pasaria sin aviso, en medio de un evento.
 

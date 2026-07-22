@@ -311,6 +311,43 @@ export async function eliminar(store, id) {
   });
 }
 
+/* Aplica un LOTE de altas, ediciones y bajas en UNA sola transaccion.
+   ------------------------------------------------------------
+   operaciones: [{ store, guardar: [objeto...], eliminar: [id...] }]
+
+   Existe porque guardar() y eliminar() abren una transaccion CADA UNA. Un
+   bucle que las llama N veces son N transacciones independientes: si la
+   tercera falla, las dos primeras ya se confirmaron y quedan aplicadas.
+
+   Donde eso duele de verdad es al sincronizar las tallas de un producto.
+   La bitacora de movimientos se escribe DESPUES de guardar, asi que un
+   guardado a medias dejaba unas tallas cambiadas, otras no, y ninguna
+   linea en la bitacora — que es exactamente el cambio de stock invisible
+   que movimientos.js existe para impedir.
+
+   Acepta varios almacenes porque borrar un producto toca dos (el producto
+   y sus variantes) y tampoco puede quedar por la mitad. */
+export async function escribirLote(operaciones) {
+  const nombres = [...new Set(operaciones.map((o) => o.store))];
+  // Sin almacenes no hay nada que hacer, y db.transaction([]) es un error.
+  if (nombres.length === 0) return;
+
+  const db = await abrir();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(nombres, 'readwrite');
+
+    for (const { store, guardar = [], eliminar = [] } of operaciones) {
+      const almacen = tx.objectStore(store);
+      for (const objeto of guardar) almacen.put(objeto);
+      for (const id of eliminar) almacen.delete(id);
+    }
+
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
 /* ------------------------------------------------------------
    5. OPERACIONES DE DOMINIO
    ------------------------------------------------------------
@@ -395,7 +432,7 @@ export async function reemplazarTodo(porStore) {
 }
 
 /* Guarda una venta COMPLETA de forma atomica: la cabecera, todas sus
-   lineas, Y el stock descontado de cada variante, en UNA sola
+   lineas, Y el movimiento de stock de cada variante, en UNA sola
    transaccion sobre tres almacenes.
 
    Esta es la operacion mas importante de la caja. La atomicidad
@@ -405,27 +442,69 @@ export async function reemplazarTodo(porStore) {
    items sueltos, ni —lo mas importante— stock descontado por una
    venta que no se registro. O entra todo, o no entra nada.
 
-   variantesActualizadas son las variantes ya con su stock nuevo (el
-   descuento se calcula antes, en ventas.js). Van en la MISMA
-   transaccion justamente para que el descuento y la venta sean
-   inseparables. */
-export async function guardarVenta(venta, items, variantesActualizadas = []) {
+   ------------------------------------------------------------
+   Por que 'movimientos' son DELTAS y no variantes ya calculadas:
+
+   Antes ventas.js leia el stock, le restaba, y pasaba la variante
+   entera para guardar. El problema es que la lectura ocurria en OTRA
+   transaccion, asi que entre leer y escribir cabia otra venta. Dos
+   cobros casi simultaneos leian los mismos 5, los dos escribian 4, y
+   se perdia un descuento: la app registraba dos ventas y el stock
+   bajaba una sola unidad. Al cerrar, la plata faltaba y el inventario
+   cuadraba — un descuadre sin ninguna pista que lo explicara.
+
+   Pasando el delta (−2, +1) la lectura y la escritura ocurren las dos
+   ACA ADENTRO, en la misma transaccion. IndexedDB serializa las
+   transacciones readwrite sobre un mismo almacen, asi que la segunda
+   lee lo que dejo la primera. El stock no se puede perder.
+
+   movimientos: [{ variantId, delta, nombre }]. El signo hace el
+   trabajo: negativo al vender, positivo al anular. 'nombre' es solo
+   para poder redactar el error si no alcanza el stock.
+   ------------------------------------------------------------ */
+export async function guardarVenta(venta, items, movimientos = []) {
   const db = await abrir();
   return new Promise((resolve, reject) => {
     // La transaccion abarca los tres almacenes a la vez: esa es la
     // condicion para que todos se confirmen o se descarten juntos.
     const tx = db.transaction([STORES.VENTAS, STORES.ITEMS, STORES.VARIANTES], 'readwrite');
 
+    /* Si el stock no alcanza abortamos la transaccion entera, y con ella
+       la venta. Guardamos el motivo en una variable porque tx.error queda
+       en null cuando el abort lo pedimos nosotros: sin esto, el error que
+       le llega a la pantalla seria un null sin explicacion. */
+    let motivoAborto = null;
+
     tx.objectStore(STORES.VENTAS).put(venta);
 
     const storeItems = tx.objectStore(STORES.ITEMS);
     for (const item of items) storeItems.put(item);
 
+    /* Leer y escribir encadenados dentro de la transaccion. Encadenar una
+       escritura desde el onsuccess de una lectura es justamente lo que
+       mantiene viva la transaccion: solo se cierra cuando no le queda
+       trabajo pendiente. */
     const storeVariantes = tx.objectStore(STORES.VARIANTES);
-    for (const variante of variantesActualizadas) storeVariantes.put(variante);
+    for (const { variantId, delta, nombre } of movimientos) {
+      const lectura = storeVariantes.get(variantId);
+      lectura.onsuccess = () => {
+        const variante = lectura.result;
+        // La variante se borro (se elimino el producto): no hay stock que
+        // mover, pero la venta o la anulacion igual valen.
+        if (!variante) return;
+
+        const stock = variante.stock + delta;
+        if (stock < 0) {
+          motivoAborto = `Stock insuficiente de ${nombre ?? 'un producto'}: quedan ${variante.stock}.`;
+          tx.abort();
+          return;
+        }
+        storeVariantes.put({ ...variante, stock });
+      };
+    }
 
     tx.oncomplete = () => resolve(venta);
     tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
+    tx.onabort = () => reject(motivoAborto ? new Error(motivoAborto) : tx.error);
   });
 }

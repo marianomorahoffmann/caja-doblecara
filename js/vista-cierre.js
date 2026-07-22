@@ -201,7 +201,9 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
       stock.length ? el('div', { class: 'tarjeta bloque' }, [
         el('h3', { class: 'form-titulo', text: 'Inventario' }),
         descuadres.length === 0
-          ? el('p', { class: 'ayuda ayuda-ok', text: `Los ${stock.length} productos contados cuadran con lo esperado.` })
+          // "tallas" y no "productos": lo que se cuenta es una fila por
+          // talla, que es también lo que dice la otra rama de acá abajo.
+          ? el('p', { class: 'ayuda ayuda-ok', text: `Las ${stock.length} tallas contadas cuadran con lo esperado.` })
           : el('div', {}, [
               el('p', { class: 'ayuda', text: `${cuadran} de ${stock.length} tallas cuadran. Estas no:` }),
               el('ul', { class: 'lista-descuadres' }, descuadres.map(filaDescuadre)),

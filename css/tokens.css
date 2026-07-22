@@ -72,8 +72,8 @@
 
   /* Monoespaciada para montos: todos los digitos miden lo mismo,
      asi las cifras quedan alineadas en columna y no "bailan"
-     al actualizarse. Critico en una pantalla de caja.
-     Todavia sin usar; entra en escena con la Etapa 4. */
+     al actualizarse. Critico en una pantalla de caja. La usan los
+     precios, los totales, las horas y los conteos de stock. */
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
 
   /* ---- Escala de espaciado ----

@@ -22,6 +22,24 @@ escucha en toda la red local y Windows pide permiso de firewall.
 
 Python es **solo andamiaje de desarrollo**. El producto final no lo necesita.
 
+⚠️ **Editaste un archivo y el navegador sigue mostrando lo de antes.** Pasa
+seguido y confunde mucho, porque parece que el cambio no funcionó. Son dos
+cachés distintos, y hay que saltar los dos:
+
+1. **El service worker**, que es cache-first. Se salta subiendo
+   `CACHE_VERSION` en `sw.js` (que hay que subir igual, por la regla de
+   más arriba).
+2. **El caché HTTP del navegador.** `http.server` de Python no manda
+   ninguna cabecera de `Cache-Control`, así que el navegador se guarda los
+   `.js` por su cuenta y los reusa aunque cambien en el disco. Es la misma
+   trampa que `_headers` resuelve en producción con `no-cache`, pero en
+   desarrollo no la resuelve nadie.
+
+Lo que destraba las dos: en DevTools, **Application → Unregister** el
+service worker y **Ctrl+Shift+R** (recarga forzada). Si el cambio sigue sin
+aparecer, todavía estás viendo el archivo viejo — no es que el código esté
+mal.
+
 ## Decisiones de arquitectura
 
 **Por qué PWA y no un HTML suelto.** Desde `file://` el navegador bloquea
@@ -59,6 +77,10 @@ mitad vieja y mitad nueva. Se valida el archivo *antes* de tocar nada.
 (Chrome/Edge) el usuario elige una carpeta **una vez** y la app escribe ahí
 `respaldo-caja-AAAA-MM-DD.json` **cada 15 minutos**. Un archivo por día: se
 sobrescribe durante la jornada, pero el evento de ayer queda intacto.
+- La fecha del nombre sale de `ui.fechaLocal()`, en hora **local**, no de
+  `toISOString()`, que es UTC. Con UTC el "día" cambiaba a las 20:00 de
+  Chile, o sea a mitad de la tocata: un evento de 19:00 a 01:00 terminaba
+  partido en dos archivos. Vale igual para el nombre del CSV de ventas.
 - El `FileSystemDirectoryHandle` se guarda en el almacén `config`, así que
   la carpeta se recuerda entre sesiones. Por eso `config` **no entra al
   respaldo ni se toca al restaurar** (ver `db.ALMACENES_DATOS`): un handle no
@@ -128,7 +150,15 @@ y un **motivo obligatorio**.
   nada.
 - La bitácora se escribe **después** de guardar (un movimiento que nunca
   ocurrió es peor que ninguno), salvo en el borrado, donde se escribe
-  antes porque después ya no se puede saber qué stock se llevó.
+  antes porque después ya no se puede saber qué stock se llevó. Eso exige
+  que el guardado sea atómico: si se aplicara a medias, no habría línea
+  que lo contara. De ahí `db.escribirLote`.
+- Los tipos son ALTA, BAJA, STOCK, PRECIO y **NOMBRE**. El nombre cuenta
+  porque renombrar un producto a mitad de evento hacía aparecer, en la
+  misma bitácora, movimientos de un producto que nunca se llamó así.
+- El alta y la baja escriben **una línea por talla** las dos. Cuando la
+  baja escribía solo el total, de un producto creado y borrado en el mismo
+  evento se podía reconstruir qué entró pero no qué salió.
 - Se muestra en la fase de venta (pantalla "Ventas") y en el detalle de
   cada evento pasado. Nunca se edita ni se borra.
 
@@ -139,10 +169,24 @@ nunca la toca directo. Decisiones clave:
 - **Snapshots en cada `SaleItem`** (`productName`, `bandName`, `unitPrice`):
   guardan lo vigente *al momento de vender*. Editar o borrar un producto no
   reescribe la historia, que es justamente lo que se exporta al Excel.
-- **`guardarVenta(venta, items, variantes)` es atómica**: cabecera, ítems y
+- **`guardarVenta(venta, items, movimientos)` es atómica**: cabecera, ítems y
   stock entran en una sola transacción sobre tres almacenes. Nunca queda una
   venta a medias ni stock descontado por una venta que no se registró. La
   anulación reutiliza la misma función (marca la venta y devuelve el stock).
+  - El tercer argumento son **deltas** (`{ variantId, delta, nombre }`), no
+    variantes ya calculadas: negativo al vender, positivo al anular. El
+    stock se **lee y se escribe dentro de la transacción**. Cuando la
+    lectura vivía afuera, dos cobros casi simultáneos leían los mismos 5 y
+    los dos escribían 4: se registraban dos ventas y el stock bajaba una
+    sola unidad. Al cerrar faltaba la plata y el inventario cuadraba —un
+    descuadre sin ninguna pista—, que es justo lo que la bitácora existe
+    para evitar. Si el stock no alcanza, la transacción se aborta entera y
+    la venta no queda.
+  - **`escribirLote(operaciones)`** hace lo mismo para altas/bajas sin
+    lectura previa: sincronizar las tallas de un producto y borrar un
+    producto con sus variantes van cada uno en una sola transacción. Antes
+    eran N transacciones sueltas y un fallo a mitad dejaba el catálogo
+    partido, sin nada anotado en la bitácora.
 - La versión del esquema (`DB_VERSION`) es distinta del `CACHE_VERSION` del SW:
   una versiona la *forma* de la base, la otra los *archivos*. Migraciones en la
   función `migrar`, patrón `switch(oldVersion)` sin `break`.
@@ -167,8 +211,10 @@ Monocroma, replicando la tienda (`../pagina_merch/app/globals.css`):
 Todos los colores y medidas viven en `css/tokens.css`. Ningún otro archivo
 escribe un color literal: siempre `var(--nombre)`.
 
-Assets de marca en `marca/Oficial/`. El que usa la app es
-`img/logo-blanco.png` (arte blanco puro sobre transparente).
+Assets de marca en `marca/Oficial/`. Los que usa la app son
+`img/logo-apaisado.png` (el lockup del encabezado) y
+`img/logo-recuadro.png` (la firma atenuada del pie), los dos arte blanco
+puro sobre transparente.
 
 **Tipografía.** La fuente del logotipo es **Special Gothic Expanded**
 (Regular y SemiBold) — confirmado. Durante un tiempo se sospechó que era
@@ -194,21 +240,28 @@ manifest.webmanifest    hace la app instalable
 sw.js                   service worker: cachea todo para offline
 css/tokens.css          colores, espaciado, tipografía  ← la marca vive acá
 css/app.css             estilos, consumen los tokens
-js/db.js                capa de datos: IndexedDB, esquema y acceso ← Etapa 2
-js/ui.js                helpers de interfaz: el(), formatearCLP(), generarSlug()
+js/db.js                capa de datos: IndexedDB, esquema y acceso
+js/ui.js                helpers: el(), formatearCLP(), fechaLocal(), generarSlug()
 js/bandas.js            dominio de bandas: reglas, validación, guarda de borrado
-js/productos.js         dominio de productos: tipos, slug único, borrado en cascada
-js/variantes.js         dominio de variantes: tallas, stock, sincronización por grilla
+js/productos.js         dominio de productos: slug único, borrado en cascada
+js/variantes.js         dominio de variantes: tallas y sincronización por grilla
+js/catalogo.js          arma el árbol bandas → productos → variantes (lo comparten
+                        la caja, el inventario, la apertura y el cierre)
 js/turnos.js            dominio de turnos: apertura, resumen, arqueo y cierre
 js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
 js/movimientos.js       bitácora: qué se tocó del catálogo durante un evento
-js/vista-productos.js   pantalla "Inventario": todo en una página, agrupado por banda
-js/vista-caja.js        pantalla "Caja": catálogo + carrito, cobro y descuento de stock
+js/instalar.js          la oferta de instalar la PWA, compartida por dos pantallas
 js/exportar.js          salida de datos: CSV de ventas, respaldo y restauración
 js/respaldo-auto.js     copia automática a una carpeta real, cada 15 minutos
-js/vista-turno.js       pantalla "Turno": abrir, anular ventas, cerrar con arqueo
-js/vista-datos.js       pantalla "Datos": exportar a Excel, respaldar, restaurar
-js/app.js               diagnóstico, router y punto de entrada
+js/piezas-evento.js     bloques compartidos: resumen, efectivo, ventas, movimientos
+js/vista-eventos.js     FASE 1 — lista de eventos y detalle de uno pasado
+js/vista-apertura.js    FASE 1b — efectivo inicial y revisión del stock
+js/vista-caja.js        FASE 2 — catálogo + carrito, cobro y descuento de stock
+js/vista-ventas.js      FASE 2 — historial del evento en curso y anulaciones
+js/vista-productos.js   FASE 2 — "Inventario": todo el catálogo en una página
+js/vista-cierre.js      FASE 3 — conteo a ciegas, arqueo y cierre
+js/vista-datos.js       panel de configuración: respaldar y restaurar
+js/app.js               diagnóstico, router de fases y punto de entrada
 img/                    assets usados por la app
 icons/                  íconos PWA generados desde el logo
 marca/                  assets originales de marca (no los usa la app)
