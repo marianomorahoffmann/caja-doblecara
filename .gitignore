@@ -14,3 +14,6 @@ respaldo-*.json
 
 # Recortes de análisis de tipografía (regenerables)
 marca/analisis/
+
+# Paquete generado por publicar.py
+publicar/

@@ -1,0 +1,23 @@
+# Cabeceras HTTP para Netlify (y compatibles: Cloudflare Pages las lee igual).
+#
+# no-cache NO significa "no guardes": significa "guarda, pero pregunta antes
+# de usar". Es exactamente lo que necesita esta app.
+#
+# ¿Por qué en TODO y no solo en el HTML? Porque los archivos no llevan hash en
+# el nombre (siempre son css/app.css, js/db.js...). Si el CDN se guarda una
+# copia por un año, al publicar una versión nueva el service worker pediría
+# los archivos y el CDN le devolvería los viejos — que es justo el bug que ya
+# nos mordió en desarrollo: subir la versión y seguir viendo lo de antes.
+#
+# El costo es cero en la práctica: la app pesa ~400 KB, se descarga una sola
+# vez, y de ahí en adelante la sirve el service worker desde su propio caché
+# (incluso sin conexión). La revalidación solo ocurre al buscar novedades.
+
+/*
+  Cache-Control: no-cache
+
+# El service worker es la puerta por la que entran TODAS las actualizaciones.
+# Si se cachea, la app queda congelada en la versión vieja para siempre.
+/sw.js
+  Cache-Control: no-cache
+  Service-Worker-Allowed: /
