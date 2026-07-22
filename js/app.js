@@ -41,6 +41,9 @@ import { montarVistaDatos } from './vista-datos.js';
 // Respaldo automático a una carpeta real, cada 15 minutos.
 import * as respaldoAuto from './respaldo-auto.js';
 
+// La oferta de instalar la app, compartida con la vista de Eventos.
+import * as instalar from './instalar.js';
+
 /* ------------------------------------------------------------
    0. REFERENCIAS AL DOM
    ------------------------------------------------------------
@@ -404,36 +407,21 @@ function actualizarEstadoGlobal(resultados) {
 /* ------------------------------------------------------------
    5. BOTON DE INSTALAR
    ------------------------------------------------------------
-   El evento 'beforeinstallprompt' lo captura un script inline en el
-   <head> de index.html, porque Chrome lo dispara una sola vez y este
-   modulo podria no estar cargado todavia. Aca solo recogemos lo que
-   ese script haya guardado.
+   Este es el boton del panel de estado. La oferta principal esta en la
+   vista de Eventos, que es lo primero que se ve; este queda como
+   segundo lugar donde buscarla, junto al resto del diagnostico.
 
-   No se puede llamar a prompt() por las nuestras: el navegador exige
-   que haya de por medio una interaccion real del usuario, y por eso
-   guardamos el evento y lo usamos recien en el click.
+   Toda la mecanica (el evento guardado, el prompt) vive en
+   js/instalar.js, porque la comparten las dos pantallas.
    ------------------------------------------------------------ */
 
 function prepararBotonInstalar() {
-  const mostrar = () => { elBtnInstalar.hidden = false; };
+  const sincronizar = () => { elBtnInstalar.hidden = !instalar.disponible(); };
 
-  // Puede haber llegado antes que este modulo, o puede llegar despues.
-  if (window.__eventoInstalacion) mostrar();
-  window.addEventListener('instalacion-disponible', mostrar);
+  sincronizar();
+  instalar.alCambiar(sincronizar);
 
-  elBtnInstalar.addEventListener('click', async () => {
-    const evento = window.__eventoInstalacion;
-    if (!evento) return;
-
-    evento.prompt();
-    await evento.userChoice;
-
-    // El evento sirve una sola vez: usado o descartado, ya no vale.
-    // Si el usuario dijo que no, Chrome vuelve a dispararlo mas adelante
-    // por su cuenta, y el listener de arriba mostrara el boton de nuevo.
-    window.__eventoInstalacion = null;
-    elBtnInstalar.hidden = true;
-  });
+  elBtnInstalar.addEventListener('click', () => instalar.pedir());
 }
 
 /* ------------------------------------------------------------

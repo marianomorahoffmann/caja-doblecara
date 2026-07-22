@@ -17,6 +17,7 @@ import { el } from './ui.js';
 import * as turnos from './turnos.js';
 import * as exportar from './exportar.js';
 import * as movimientos from './movimientos.js';
+import * as instalar from './instalar.js';
 import { bloqueResumen, bloqueEfectivo, bloqueMovimientos, crearListaVentas } from './piezas-evento.js';
 
 export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
@@ -30,6 +31,11 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
 
   // La lista de ventas del detalle va en solo lectura: sin 'alAnular'.
   const listaVentas = crearListaVentas({ alCambiar: () => pintar() });
+
+  /* El aviso de "se puede instalar" puede llegar despues de que esta
+     pantalla ya se dibujó, y también desaparece al instalar. En los dos
+     casos hay que repintar para que la tarjeta aparezca o se vaya. */
+  instalar.alCambiar(() => pintar());
 
   async function refrescar() {
     lista = await turnos.listarTurnos();
@@ -63,9 +69,33 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
         el('h2', { text: 'Eventos' }),
         el('p', { class: 'muted', text: 'Abre un evento para empezar a vender. Abajo están los anteriores, para consultarlos.' }),
       ]),
+      llamadaInstalar(),
       llamadaApertura(),
       lista.length ? listaEventos() : el('p', { class: 'vacio', text: 'Todavía no hay eventos. Abre el primero acá arriba.' }),
     ];
+  }
+
+  /* La invitación a instalar va en la vista inicial, arriba de todo:
+     es lo que hay que hacer UNA vez, con internet, antes del evento.
+     Enterarse recién en el lugar, sin señal, es tarde.
+
+     Solo aparece si el navegador dice que se puede instalar. Cuando la
+     app ya está instalada (o corriendo como PWA) no hay evento, así
+     que la tarjeta no se dibuja y no queda ocupando lugar. */
+  function llamadaInstalar() {
+    if (!instalar.disponible()) return null;
+
+    return el('div', { class: 'tarjeta bloque' }, [
+      el('h3', { class: 'form-titulo', text: 'Instalar la aplicación' }),
+      el('p', { class: 'ayuda', text: 'Instálala en este equipo para que funcione sin internet y se abra como una aplicación, sin barra del navegador. Hazlo ahora, con señal: en el evento puede no haber.' }),
+      el('div', { class: 'form-acciones' }, [
+        el('button', {
+          class: 'btn btn-primary',
+          text: 'Instalar la aplicación',
+          onclick: () => instalar.pedir(),
+        }),
+      ]),
+    ]);
   }
 
   /* Abrir un evento no es apretar un botón y listo: hay que declarar el
