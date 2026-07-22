@@ -25,6 +25,7 @@ const ETIQUETAS = {
   shifts: 'Turnos',
   sales: 'Ventas',
   saleItems: 'Líneas vendidas',
+  movements: 'Movimientos',
 };
 
 export function montarVistaDatos(contenedor) {

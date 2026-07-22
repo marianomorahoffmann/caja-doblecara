@@ -1,0 +1,158 @@
+/* ============================================================
+   MOVIMIENTOS.JS — Dominio: la bitácora del catálogo
+   ------------------------------------------------------------
+   Durante un evento el catálogo se puede tocar: llega una caja de
+   poleras y hay que reponer, aparece una talla mal contada, se hace
+   una promo y baja un precio.
+
+   El problema es que esos cambios PISAN el dato anterior. Sin registro,
+   un faltante se "arregla" bajando el stock y no queda rastro: al
+   cerrar, todo cuadra y nadie se entera de que faltaban tres poleras.
+   Por eso cada cambio deja acá una línea con el antes, el después y —lo
+   importante— el MOTIVO escrito por quien lo hizo.
+
+   No es un mecanismo de sospecha: perder cosas en un evento es normal.
+   Es para que la diferencia se vea, no para que se pueda tapar.
+
+   Los movimientos se registran SOLO con un evento abierto. Antes de
+   abrir (en la pantalla de apertura) se está montando el inventario:
+   ahí todavía no hay nada que auditar, y pedir un motivo por cada talla
+   que se carga sería insufrible.
+   ============================================================ */
+
+import * as db from './db.js';
+import * as turnos from './turnos.js';
+
+const STORE = db.STORES.MOVIMIENTOS;
+
+/* Los tipos de movimiento. El valor es lo que se guarda; la etiqueta,
+   lo que se muestra. Corta, porque va en una columna angosta. */
+export const TIPOS = {
+  ALTA:   { etiqueta: 'Alta',   descripcion: 'Producto nuevo' },
+  BAJA:   { etiqueta: 'Baja',   descripcion: 'Producto eliminado' },
+  STOCK:  { etiqueta: 'Stock',  descripcion: 'Cambio de unidades' },
+  PRECIO: { etiqueta: 'Precio', descripcion: 'Cambio de precio' },
+};
+
+export const etiquetaTipo = (tipo) => TIPOS[tipo]?.etiqueta ?? tipo;
+
+/* ------------------------------------------------------------
+   Escritura
+   ------------------------------------------------------------ */
+
+/* Guarda una línea. Igual que los SaleItem, lleva SNAPSHOTS de los
+   nombres (productName, bandName) y no solo los ids: si mañana se borra
+   el producto, la bitácora tiene que seguir siendo legible. Justamente
+   el caso que más interesa auditar —"se creó y se borró"— es el que
+   dejaría ids apuntando a la nada. */
+async function registrar({ shiftId, tipo, productName, bandName, talla = null, desde = null, hasta = null, motivo }) {
+  const movimiento = {
+    id: db.crearId(),
+    shiftId,
+    tipo,
+    productName: productName ?? '',
+    bandName: bandName ?? '',
+    talla,
+    desde,
+    hasta,
+    motivo: (motivo ?? '').trim(),
+    createdAt: new Date().toISOString(),
+  };
+  await db.guardar(STORE, movimiento);
+  return movimiento;
+}
+
+/* Escribe varias líneas de una vez. Editar un producto puede generar
+   más de un movimiento (bajó el precio Y se repusieron dos tallas), y
+   todos comparten el mismo motivo: fue un solo acto del usuario. */
+async function registrarVarias(lineas) {
+  for (const linea of lineas) await registrar(linea);
+}
+
+/* ------------------------------------------------------------
+   ¿Hay que registrar?
+   ------------------------------------------------------------
+   La respuesta es "sí" exactamente cuando hay un evento abierto. Se
+   consulta acá, en un solo lugar, para que las pantallas no tengan que
+   razonar sobre fases.
+   ------------------------------------------------------------ */
+export async function eventoEnCurso() {
+  return await turnos.turnoAbierto();
+}
+
+/* ------------------------------------------------------------
+   Alta de un producto durante el evento
+   ------------------------------------------------------------ */
+export async function registrarAlta({ shiftId, producto, bandName, variantes, motivo }) {
+  await registrar({
+    shiftId, tipo: 'ALTA', productName: producto.name, bandName,
+    hasta: producto.basePrice, motivo,
+  });
+
+  // Una línea por talla, con el stock con el que entró. Así la bitácora
+  // suma igual que el inventario: todo lo que existe entró por algún lado.
+  await registrarVarias(variantes.map((v) => ({
+    shiftId, tipo: 'STOCK', productName: producto.name, bandName,
+    talla: v.talla, desde: 0, hasta: v.stock, motivo,
+  })));
+}
+
+/* ------------------------------------------------------------
+   Baja de un producto durante el evento
+   ------------------------------------------------------------ */
+export async function registrarBaja({ shiftId, producto, bandName, variantes, motivo }) {
+  const unidades = variantes.reduce((s, v) => s + v.stock, 0);
+  await registrar({
+    shiftId, tipo: 'BAJA', productName: producto.name, bandName,
+    desde: unidades, hasta: 0, motivo,
+  });
+}
+
+/* ------------------------------------------------------------
+   Edición: se registra solo lo que efectivamente cambió
+   ------------------------------------------------------------
+   'antes' y 'despues' son fotos del producto:
+     { name, basePrice, tallas: Map(talla -> stock) }
+
+   Guardar solo las diferencias es a propósito. Si cada "Guardar"
+   escribiera las siete tallas, la bitácora se llenaría de líneas que
+   dicen "de 5 a 5" y la que importa se perdería entre ellas.
+   ------------------------------------------------------------ */
+export async function registrarEdicion({ shiftId, antes, despues, bandName, motivo }) {
+  const lineas = [];
+  const nombre = despues.name;
+
+  if (antes.basePrice !== despues.basePrice) {
+    lineas.push({
+      shiftId, tipo: 'PRECIO', productName: nombre, bandName,
+      desde: antes.basePrice, hasta: despues.basePrice, motivo,
+    });
+  }
+
+  // La unión de tallas: cubre las que se agregaron y las que se quitaron,
+  // no solo las que estaban en las dos fotos.
+  const tallas = new Set([...antes.tallas.keys(), ...despues.tallas.keys()]);
+  for (const talla of tallas) {
+    // Una talla ausente vale 0: agregarla es ir de 0 a N, y quitarla es
+    // ir de N a 0. Tratarlo así evita tener un tipo de movimiento aparte
+    // para "talla nueva" que diría lo mismo.
+    const desde = antes.tallas.get(talla) ?? 0;
+    const hasta = despues.tallas.get(talla) ?? 0;
+    if (desde === hasta) continue;
+    lineas.push({ shiftId, tipo: 'STOCK', productName: nombre, bandName, talla, desde, hasta, motivo });
+  }
+
+  await registrarVarias(lineas);
+  return lineas.length;
+}
+
+/* ------------------------------------------------------------
+   Lectura
+   ------------------------------------------------------------ */
+
+// Movimientos de un evento, del más reciente al más viejo: lo último
+// que se tocó es lo que uno viene a mirar.
+export async function listarDeTurno(shiftId) {
+  const lista = await db.movimientosDeTurno(shiftId);
+  return lista.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}

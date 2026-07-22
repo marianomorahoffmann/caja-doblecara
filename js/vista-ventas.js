@@ -12,13 +12,15 @@
 import { el } from './ui.js';
 import * as turnos from './turnos.js';
 import * as ventas from './ventas.js';
-import { bloqueResumen, bloqueEfectivo, crearListaVentas } from './piezas-evento.js';
+import * as movimientos from './movimientos.js';
+import { bloqueResumen, bloqueEfectivo, bloqueMovimientos, crearListaVentas } from './piezas-evento.js';
 
 export function montarVistaVentas(contenedor) {
   const estado = { error: null };
 
   let turno = null;
   let resumen = null;
+  let movs = [];
 
   const listaVentas = crearListaVentas({
     alAnular: anular,
@@ -28,6 +30,7 @@ export function montarVistaVentas(contenedor) {
   async function refrescar() {
     turno = await turnos.turnoAbierto();
     resumen = turno ? await turnos.resumenTurno(turno) : null;
+    movs = turno ? await movimientos.listarDeTurno(turno.id) : [];
     pintar();
   }
 
@@ -46,6 +49,7 @@ export function montarVistaVentas(contenedor) {
       bloqueResumen(turno, resumen),
       bloqueEfectivo(turno, resumen, { editable: true, alGuardarInicial: guardarInicial }),
       listaVentas.nodo(resumen),
+      bloqueMovimientos(movs),
     ].filter(Boolean));
   }
 

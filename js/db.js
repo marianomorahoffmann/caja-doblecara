@@ -35,8 +35,10 @@ const DB_NOMBRE = 'caja-doblecara';
    (ver la funcion migrar mas abajo).
      v1 — los seis almacenes de datos.
      v2 — se suma 'config' (clave/valor) para guardar la carpeta del
-          respaldo automatico. */
-const DB_VERSION = 2;
+          respaldo automatico.
+     v3 — se suma 'movements': la bitacora de cambios de stock y precio
+          hechos durante un evento. */
+const DB_VERSION = 3;
 
 /* Nombres de los almacenes, centralizados. Se exportan para que el
    resto del codigo escriba STORES.BANDAS en vez de la cadena
@@ -50,6 +52,7 @@ export const STORES = {
   TURNOS:    'shifts',      // propio de la caja
   VENTAS:    'sales',       // propio de la caja (~ Order de la tienda)
   ITEMS:     'saleItems',   // propio de la caja (~ OrderItem de la tienda)
+  MOVIMIENTOS: 'movements', // bitacora de cambios al catalogo durante un evento
   CONFIG:    'config',      // ajustes de la app, no datos del evento
 };
 
@@ -61,7 +64,7 @@ export const STORES = {
    handle de carpeta no se puede convertir a JSON. */
 export const ALMACENES_DATOS = [
   STORES.BANDAS, STORES.PRODUCTOS, STORES.VARIANTES,
-  STORES.TURNOS, STORES.VENTAS, STORES.ITEMS,
+  STORES.TURNOS, STORES.VENTAS, STORES.ITEMS, STORES.MOVIMIENTOS,
 ];
 
 /* ------------------------------------------------------------
@@ -206,6 +209,21 @@ function migrar(db, versionVieja) {
          recordar la carpeta elegida entre sesiones. */
       db.createObjectStore(STORES.CONFIG, { keyPath: 'clave' });
     }
+
+    case 2: {
+      /* --- v3: Movimientos ---
+         Durante un evento se puede reponer stock, corregir un conteo o
+         cambiar un precio. Esos cambios pisan el dato anterior, asi que
+         sin bitacora serian invisibles: alguien podria "cuadrar" un
+         faltante bajando el stock y nadie lo notaria. Cada cambio deja
+         aca una linea con el antes, el despues y el motivo.
+
+         El indice por shiftId es el que permite mostrar los movimientos
+         de un evento sin recorrer todos los que hubo en la historia. */
+      const movimientos = db.createObjectStore(STORES.MOVIMIENTOS, { keyPath: 'id' });
+      movimientos.createIndex('shiftId', 'shiftId', { unique: false });
+      movimientos.createIndex('createdAt', 'createdAt', { unique: false });
+    }
   }
 }
 
@@ -305,6 +323,7 @@ export const productosDeBanda    = (bandId)   => buscarPorIndice(STORES.PRODUCTO
 export const variantesDeProducto = (productId) => buscarPorIndice(STORES.VARIANTES, 'productId', productId);
 export const ventasDeTurno       = (shiftId)  => buscarPorIndice(STORES.VENTAS, 'shiftId', shiftId);
 export const itemsDeVenta        = (saleId)   => buscarPorIndice(STORES.ITEMS, 'saleId', saleId);
+export const movimientosDeTurno  = (shiftId)  => buscarPorIndice(STORES.MOVIMIENTOS, 'shiftId', shiftId);
 
 /* ------------------------------------------------------------
    CONFIGURACION (clave/valor)

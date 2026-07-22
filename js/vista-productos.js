@@ -17,14 +17,23 @@
    No toca IndexedDB directo: le pide todo a bandas.js, productos.js y
    variantes.js. Render por RE-RENDER COMPLETO desde el estado, que a
    esta escala es lo más simple.
+
+   CON EVENTO ABIERTO la pantalla cambia de tono: cada cambio pide un
+   motivo y queda en la bitácora (ver movimientos.js). Es la misma
+   pantalla, pero montar el inventario y tocarlo a mitad de un evento son
+   dos cosas distintas: lo primero es preparar, lo segundo es corregir
+   algo que ya estaba andando, y eso merece quedar escrito.
    ============================================================ */
 
 import { el, formatearCLP } from './ui.js';
 import * as bandas from './bandas.js';
 import * as productos from './productos.js';
 import * as variantes from './variantes.js';
+import * as movimientos from './movimientos.js';
 
-export function montarVistaProductos(contenedor) {
+/* conRegistro lo decide quien monta la vista: en la apertura va en false
+   (todavía no hay evento que auditar), en la fase de venta en true. */
+export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
   /* Estado de la pantalla.
        addBanda   — el formulario de arriba para agregar bandas.
        activo     — la ÚNICA edición/alta abierta a la vez (abrir una
@@ -39,7 +48,13 @@ export function montarVistaProductos(contenedor) {
   // Catálogo completo en memoria: bandas con sus productos y variantes.
   let catalogo = [];
 
+  /* El evento abierto, si lo hay. Mientras exista, todo cambio pide
+     motivo y deja rastro. Es null cuando la vista se usa en la apertura. */
+  let evento = null;
+
   async function refrescar() {
+    evento = conRegistro ? await movimientos.eventoEnCurso() : null;
+
     const lista = await bandas.listarBandas();
     catalogo = await Promise.all(lista.map(async (banda) => ({
       ...banda,
@@ -70,7 +85,10 @@ export function montarVistaProductos(contenedor) {
         class: 'muted',
         text: 'Todo el catálogo en una pantalla, agrupado por banda. Carga el stock inicial rápido: la banda, el producto con su precio, y las cantidades por talla.',
       }),
-    ]);
+      /* Se avisa ANTES de tocar nada, no después: la sorpresa de que
+         apareciera un campo obligatorio recién al guardar sería peor. */
+      evento ? el('p', { class: 'ayuda', text: 'Hay un evento abierto: cada cambio de stock o de precio queda anotado con su motivo en los movimientos del evento.' }) : null,
+    ].filter(Boolean));
   }
 
   /* ---------- Agregar banda (arriba) ---------- */
@@ -198,7 +216,7 @@ export function montarVistaProductos(contenedor) {
         tallas,
       ]),
       el('div', { class: 'fila-acciones' }, confirmando
-        ? confirmacionInline(() => eliminarProducto(producto.id))
+        ? confirmacionInline((motivo) => eliminarProducto(banda, producto, motivo), { pedirMotivo: !!evento })
         : [
             el('button', { class: 'btn btn-sm', text: 'Editar', onclick: () => abrirEditarProducto(producto) }),
             el('button', { class: 'btn btn-sm', text: 'Eliminar', onclick: () => pedirConfirmar('producto', producto.id) }),
@@ -222,10 +240,16 @@ export function montarVistaProductos(contenedor) {
       value: a.borrador.basePrice, min: 0, step: 1, placeholder: 'Precio',
     });
     const grilla = grillaTallas(a.borrador.tallas || {});
+    const campoMotivo = evento ? inputMotivo(a.borrador.motivo ?? '') : null;
 
-    function enviar(evento) {
-      evento.preventDefault();
-      a.borrador = { name: inputNombre.value, basePrice: inputPrecio.value, tallas: grilla.leer() };
+    function enviar(ev) {
+      ev.preventDefault();
+      a.borrador = {
+        name: inputNombre.value,
+        basePrice: inputPrecio.value,
+        tallas: grilla.leer(),
+        motivo: campoMotivo ? campoMotivo.input.value : '',
+      };
       guardarProducto({ modo, banda, producto, datos: a.borrador })
         .catch((err) => { a.error = err.message; pintar(); contenedor.querySelector('#prod-nombre-activo')?.focus(); });
     }
@@ -243,6 +267,7 @@ export function montarVistaProductos(contenedor) {
         el('p', { class: 'ayuda', text: 'Escribe la cantidad en las tallas que tengas; deja en blanco las que no. Para algo sin talla (CD, sticker), usa “Única”.' }),
         grilla.nodo,
       ]),
+      campoMotivo?.nodo ?? null,
       a.error ? el('p', { class: 'aviso-error', role: 'alert', text: a.error }) : null,
       el('div', { class: 'form-acciones' }, [
         el('button', { type: 'submit', class: 'btn btn-primary btn-sm', text: editando ? 'Guardar' : 'Agregar producto' }),
@@ -274,23 +299,92 @@ export function montarVistaProductos(contenedor) {
     return { nodo, leer };
   }
 
+  /* Campo de motivo. Solo aparece con un evento abierto, y es
+     obligatorio: un movimiento sin motivo no explica nada, y la bitácora
+     entera existe justamente para poder explicar. El placeholder da
+     ejemplos porque "motivo" en abstracto invita a escribir "ajuste". */
+  function inputMotivo(valor) {
+    const input = el('input', {
+      type: 'text', class: 'input', required: true, maxlength: 80, autocomplete: 'off',
+      value: valor, placeholder: 'Ej.: llegaron 5 más / estaba rota / promo de cierre',
+    });
+    const nodo = el('div', { class: 'campo campo-motivo' }, [
+      el('label', { text: 'Motivo del cambio' }),
+      input,
+    ]);
+    return { nodo, input };
+  }
+
   /* ---------- Pieza compartida: confirmación de borrado ---------- */
 
-  function confirmacionInline(alConfirmar) {
+  /* 'pedirMotivo' agrega el campo cuando hay evento abierto: borrar un
+     producto a mitad de un evento se lleva su stock consigo, y eso es
+     exactamente el tipo de cambio que no debería poder pasar callado.
+     El botón queda deshabilitado hasta que haya algo escrito. */
+  function confirmacionInline(alConfirmar, { pedirMotivo = false } = {}) {
+    const input = pedirMotivo
+      ? el('input', {
+          type: 'text', class: 'input confirmar-motivo', maxlength: 80,
+          placeholder: 'Motivo', autocomplete: 'off', 'aria-label': 'Motivo de la eliminación',
+        })
+      : null;
+
+    const si = el('button', {
+      class: 'btn btn-sm btn-peligro', text: 'Sí',
+      disabled: pedirMotivo ? true : null,
+      onclick: () => alConfirmar(input ? input.value.trim() : ''),
+    });
+
+    if (input) input.addEventListener('input', () => { si.disabled = input.value.trim() === ''; });
+
     return [
       el('span', { class: 'confirmar-texto', text: '¿Eliminar?' }),
-      el('button', { class: 'btn btn-sm btn-peligro', text: 'Sí', onclick: alConfirmar }),
+      input,
+      si,
       el('button', { class: 'btn btn-sm', text: 'No', onclick: cerrarConfirmacion }),
-    ];
+    ].filter(Boolean);
   }
 
   /* ==========================================================
      ACCIONES
      ========================================================== */
 
+  /* Foto de las tallas de un producto, para poder comparar antes/después.
+     La clave es la ETIQUETA de la talla ("M", "Única") y no el id de la
+     variante: una talla que se agrega no tiene id previo, y una que se
+     quita deja de tenerlo. Comparando por etiqueta, agregar y quitar
+     salen como lo que son —de 0 a N y de N a 0— sin casos especiales. */
+  function tallasDeProducto(producto) {
+    return new Map(producto.variantes.map((v) => [variantes.etiquetaTalla(v.size), v.stock]));
+  }
+
+  // La misma foto, pero leída de la grilla del formulario. Las casillas
+  // vacías no entran: significan "esta talla no existe".
+  function tallasDeGrilla(mapa) {
+    const foto = new Map();
+    for (const [valor, texto] of Object.entries(mapa)) {
+      const s = String(texto ?? '').trim();
+      if (s === '') continue;
+      foto.set(variantes.etiquetaTalla(valor ? valor : null), Number(s));
+    }
+    return foto;
+  }
+
   async function guardarProducto({ modo, banda, producto, datos }) {
     let productId;
     let cantidades = datos.tallas;
+
+    // Con evento abierto el motivo es obligatorio. El input ya lo pide,
+    // pero se revalida acá: el 'required' del navegador es comodidad de
+    // interfaz, no una garantía.
+    const motivo = (datos.motivo ?? '').trim();
+    if (evento && !motivo) throw new Error('Falta el motivo del cambio.');
+
+    // La foto del "antes" se toma ANTES de escribir nada; después ya no
+    // existe con qué comparar.
+    const antes = modo === 'editar'
+      ? { name: producto.name, basePrice: producto.basePrice, tallas: tallasDeProducto(producto) }
+      : null;
 
     if (modo === 'editar') {
       // Validamos las cantidades antes de tocar nada.
@@ -313,13 +407,32 @@ export function montarVistaProductos(contenedor) {
     }
 
     await variantes.sincronizarTallas(productId, cantidades);
+
+    /* La bitácora se escribe DESPUÉS de que el cambio quedó guardado. Si
+       se escribiera antes y el guardado fallara, quedaría anotado un
+       movimiento que nunca ocurrió — peor que no anotar nada. */
+    if (evento) {
+      const despues = { name: datos.name.trim(), basePrice: Number(datos.basePrice), tallas: tallasDeGrilla(cantidades) };
+      if (modo === 'editar') {
+        await movimientos.registrarEdicion({ shiftId: evento.id, antes, despues, bandName: banda.name, motivo });
+      } else {
+        await movimientos.registrarAlta({
+          shiftId: evento.id,
+          producto: { name: despues.name, basePrice: despues.basePrice },
+          bandName: banda.name,
+          variantes: [...despues.tallas].map(([talla, stock]) => ({ talla, stock })),
+          motivo,
+        });
+      }
+    }
+
     estado.activo = null;
     await refrescar();
   }
 
   // --- Abrir / cerrar formularios (solo uno activo a la vez) ---
   function abrirNuevoProducto(bandId) {
-    estado.activo = { modo: 'nuevo-producto', id: bandId, error: null, borrador: { name: '', basePrice: '', tallas: {} } };
+    estado.activo = { modo: 'nuevo-producto', id: bandId, error: null, borrador: { name: '', basePrice: '', tallas: {}, motivo: '' } };
     estado.confirmando = null;
     pintar();
     contenedor.querySelector('#prod-nombre-activo')?.focus();
@@ -331,7 +444,7 @@ export function montarVistaProductos(contenedor) {
     for (const v of producto.variantes) tallas[v.size ?? ''] = String(v.stock);
     estado.activo = {
       modo: 'editar-producto', id: producto.id, error: null,
-      borrador: { name: producto.name, basePrice: producto.basePrice, tallas },
+      borrador: { name: producto.name, basePrice: producto.basePrice, tallas, motivo: '' },
     };
     estado.confirmando = null;
     pintar();
@@ -367,8 +480,20 @@ export function montarVistaProductos(contenedor) {
       .catch((err) => { estado.confirmando = null; console.error(err); return refrescar(); });
   }
 
-  function eliminarProducto(id) {
-    productos.eliminarProducto(id)
+  /* Se anota la baja ANTES de borrar, al revés que en el guardado. Acá no
+     hay alternativa: una vez borrado el producto ya no se puede saber qué
+     stock se llevó. Si el borrado fallara quedaría una línea de más, que
+     es el error menos grave de los dos. */
+  function eliminarProducto(banda, producto, motivo) {
+    const anotar = evento
+      ? movimientos.registrarBaja({
+          shiftId: evento.id, producto, bandName: banda.name,
+          variantes: producto.variantes, motivo,
+        })
+      : Promise.resolve();
+
+    anotar
+      .then(() => productos.eliminarProducto(producto.id))
       .then(() => { estado.confirmando = null; return refrescar(); })
       .catch((err) => { estado.confirmando = null; console.error(err); return refrescar(); });
   }

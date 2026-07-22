@@ -16,7 +16,8 @@
 import { el, formatearCLP } from './ui.js';
 import * as turnos from './turnos.js';
 import * as exportar from './exportar.js';
-import { bloqueResumen, bloqueEfectivo, crearListaVentas } from './piezas-evento.js';
+import * as movimientos from './movimientos.js';
+import { bloqueResumen, bloqueEfectivo, bloqueMovimientos, crearListaVentas } from './piezas-evento.js';
 
 export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
   const estado = {
@@ -35,7 +36,13 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
 
     if (estado.viendoId) {
       const turno = await turnos.obtenerTurno(estado.viendoId);
-      detalle = turno ? { turno, resumen: await turnos.resumenTurno(turno) } : null;
+      detalle = turno
+        ? {
+            turno,
+            resumen: await turnos.resumenTurno(turno),
+            movimientos: await movimientos.listarDeTurno(turno.id),
+          }
+        : null;
       if (!detalle) estado.viendoId = null;
     } else {
       detalle = null;
@@ -150,6 +157,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
       bloqueEfectivo(turno, resumen, { editable: false }),
       bloqueInventario(turno),
       listaVentas.nodo(resumen),
+      bloqueMovimientos(detalle.movimientos),
     ];
   }
 

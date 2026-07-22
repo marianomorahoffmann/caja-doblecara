@@ -298,6 +298,48 @@ body {
    no es una pérdida, así que se marca distinto. */
 .dif-sobra { color: var(--ok); }
 
+/* ---------- Movimientos del evento (bitácora) ---------- */
+
+.lista-movimientos { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+
+.movimiento {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.86rem;
+}
+.movimiento:last-child { border-bottom: none; }
+
+/* La hora en monoespaciada para que la columna quede alineada al leer
+   la lista de arriba abajo, que es como se busca "cuándo pasó esto". */
+.movimiento-hora { font-family: var(--font-mono); color: var(--text-muted); white-space: nowrap; }
+.movimiento-datos { flex: 1; min-width: 140px; display: flex; flex-direction: column; }
+.movimiento-nombre { font-weight: 500; }
+.movimiento-cambio { font-family: var(--font-mono); white-space: nowrap; }
+
+/* El motivo es texto libre y puede ser largo: se le da su propia línea
+   completa cuando no entra, en vez de recortarlo. Recortar justamente el
+   campo que explica el movimiento sería perder lo único que no se puede
+   deducir del resto de la fila. */
+.movimiento-motivo {
+  color: var(--text-muted);
+  font-style: italic;
+  flex-basis: 100%;
+}
+
+/* El tipo de movimiento: el color solo distingue el precio (que no mueve
+   unidades) de todo lo demás. Sigue la regla de la marca: color = estado. */
+.chip-mov { font-family: var(--font-ui); letter-spacing: 0.02em; }
+.chip-mov-baja { color: var(--error); border-color: var(--error); }
+
+/* Motivo pedido al confirmar un borrado: va en la misma fila que los
+   botones, así que necesita un ancho propio para no empujarlos. */
+.confirmar-motivo { min-width: 160px; max-width: 220px; }
+.campo-motivo { margin-top: var(--space-3); }
+
 /* ---------- Contenido ---------- */
 
 .app-main { padding: var(--space-5); max-width: 1100px; margin: 0 auto; }

@@ -563,7 +563,10 @@ async function iniciar() {
     }),
     caja: montarVistaCaja(seccion('caja')),
     ventas: montarVistaVentas(seccion('ventas')),
-    inventario: montarVistaProductos(seccion('inventario')),
+    /* conRegistro: en la fase de venta el catálogo ya está en uso, así que
+       cada cambio pide motivo y queda en la bitácora. En la apertura no
+       (la vista se monta ahí desde vista-apertura.js, sin el flag). */
+    inventario: montarVistaProductos(seccion('inventario'), { conRegistro: true }),
     cierre: montarVistaCierre(seccion('cierre'), {
       alCerrar: () => irA('eventos'),
       alCancelar: () => irA('caja'),

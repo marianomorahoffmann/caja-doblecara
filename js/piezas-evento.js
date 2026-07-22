@@ -15,6 +15,61 @@
 
 import { el, formatearCLP } from './ui.js';
 import * as ventas from './ventas.js';
+import * as movimientos from './movimientos.js';
+
+/* ------------------------------------------------------------
+   Movimientos: qué se tocó del catálogo durante el evento
+   ------------------------------------------------------------
+   Es la contracara del conteo final. Si al cerrar faltan tres poleras,
+   acá se ve si alguien "las arregló" bajando el stock a mitad del
+   evento, y con qué explicación.
+
+   Se muestra igual en el evento en curso y en uno pasado: es un
+   registro, no un formulario. Nunca se edita ni se borra.
+   ------------------------------------------------------------ */
+export function bloqueMovimientos(lista) {
+  if (lista.length === 0) {
+    return el('div', { class: 'tarjeta bloque' }, [
+      el('h3', { class: 'form-titulo', text: 'Movimientos del evento' }),
+      el('p', { class: 'ayuda', text: 'No se tocó el catálogo durante el evento.' }),
+    ]);
+  }
+
+  return el('div', { class: 'tarjeta bloque' }, [
+    el('div', { class: 'bloque-cabecera' }, [
+      el('h3', { class: 'form-titulo', text: 'Movimientos del evento' }),
+      el('span', { class: 'chip', text: `${lista.length} cambio${lista.length === 1 ? '' : 's'}` }),
+    ]),
+    el('p', { class: 'ayuda', text: 'Cambios de stock y de precio hechos con el evento abierto. Quedan registrados para que una diferencia al cerrar no se pueda tapar corrigiendo el inventario.' }),
+    el('ul', { class: 'lista-movimientos' }, lista.map(filaMovimiento)),
+  ]);
+}
+
+function filaMovimiento(m) {
+  const hora = new Date(m.createdAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+  const esPrecio = m.tipo === 'PRECIO';
+
+  // El "de X a Y" es lo que hace auditable la línea: sin el valor
+  // anterior, un movimiento solo dice que algo pasó, no qué cambió.
+  const cambio = (m.desde == null && m.hasta == null)
+    ? ''
+    : esPrecio
+      ? `${formatearCLP(m.desde)} → ${formatearCLP(m.hasta)}`
+      : `${m.desde} → ${m.hasta}`;
+
+  const nombre = m.talla ? `${m.productName} · ${m.talla}` : m.productName;
+
+  return el('li', { class: 'movimiento' }, [
+    el('span', { class: 'movimiento-hora', text: hora }),
+    el('span', { class: `chip chip-mov chip-mov-${m.tipo.toLowerCase()}`, text: movimientos.etiquetaTipo(m.tipo) }),
+    el('div', { class: 'movimiento-datos' }, [
+      el('span', { class: 'movimiento-nombre', text: nombre }),
+      m.bandName ? el('span', { class: 'fila-sub', text: m.bandName }) : null,
+    ].filter(Boolean)),
+    el('span', { class: 'movimiento-cambio', text: cambio }),
+    el('span', { class: 'movimiento-motivo', text: m.motivo || '—' }),
+  ]);
+}
 
 /* ------------------------------------------------------------
    Resumen: lo vendido y el desglose por medio de pago

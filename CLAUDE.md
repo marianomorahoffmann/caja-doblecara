@@ -74,7 +74,8 @@ Alineado deliberadamente con `../pagina_merch/prisma/schema.prisma` (la
 tienda online), usando los mismos nombres de campo, para que las ventas de
 evento y las de la tienda se puedan cruzar sin traducir nada.
 
-Entidades: `Band`, `Product`, `ProductVariant`, `Sale`, `SaleItem`, `Shift`.
+Entidades: `Band`, `Product`, `ProductVariant`, `Sale`, `SaleItem`, `Shift`,
+más `Movement` (propia de la caja, ver abajo).
 
 Diferencias respecto de la tienda:
 - **No hay comisiones en la app.** Los tratos con cada banda son a veces
@@ -107,6 +108,30 @@ Diferencias respecto de la tienda:
   se descuenta solo lo devuelto en efectivo. Por eso cobrar en efectivo y
   devolver por transferencia deja la plata en el cajón y el arqueo igual cuadra.
 
+**Movimientos: la bitácora del catálogo (`js/movimientos.js`).** Editar
+stock o precio **pisa** el dato anterior. Sin registro, un faltante se
+"arregla" bajando el stock y al cerrar todo cuadra: la pérdida desaparece
+sin que nadie se entere. Por eso, **con un evento abierto**, cada alta,
+baja, cambio de stock o de precio deja una línea con el antes, el después
+y un **motivo obligatorio**.
+- No es sospecha: perder cosas en un evento es normal. Es para que la
+  diferencia se **vea**, no para que se pueda tapar.
+- Solo se registra con evento abierto. En la apertura se está *montando*
+  el inventario: ahí no hay nada que auditar, y pedir un motivo por talla
+  sería insufrible. Lo decide el flag `conRegistro` de
+  `montarVistaProductos`.
+- Se guardan **solo las diferencias**. Si cada "Guardar" escribiera las
+  siete tallas, la línea que importa se perdería entre las que dicen
+  "de 5 a 5".
+- Igual que `SaleItem`, lleva **snapshots** de los nombres: el caso más
+  interesante de auditar —se creó y se borró— dejaría ids apuntando a la
+  nada.
+- La bitácora se escribe **después** de guardar (un movimiento que nunca
+  ocurrió es peor que ninguno), salvo en el borrado, donde se escribe
+  antes porque después ya no se puede saber qué stock se llevó.
+- Se muestra en la fase de venta (pantalla "Ventas") y en el detalle de
+  cada evento pasado. Nunca se edita ni se borra.
+
 **Capa de datos (`js/db.js`).** Única puerta a IndexedDB; el resto de la app
 nunca la toca directo. Decisiones clave:
 - **IDs con `crypto.randomUUID()`**, no autoincremento: las ventas se hacen
@@ -125,6 +150,8 @@ nunca la toca directo. Decisiones clave:
   - **v2** — se suma `config` (clave/valor) para recordar la carpeta del
     respaldo automático. Quien venía de v1 entra por `case 1` y conserva sus
     datos; quien instala de cero pasa por `case 0` y sigue de largo.
+  - **v3** — se suma `movements` (bitácora), con índice por `shiftId`.
+    Sí entra al respaldo: es dato del evento, no ajuste de la app.
 
 ## Identidad visual
 
@@ -174,6 +201,7 @@ js/productos.js         dominio de productos: tipos, slug único, borrado en cas
 js/variantes.js         dominio de variantes: tallas, stock, sincronización por grilla
 js/turnos.js            dominio de turnos: apertura, resumen, arqueo y cierre
 js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
+js/movimientos.js       bitácora: qué se tocó del catálogo durante un evento
 js/vista-productos.js   pantalla "Inventario": todo en una página, agrupado por banda
 js/vista-caja.js        pantalla "Caja": catálogo + carrito, cobro y descuento de stock
 js/exportar.js          salida de datos: CSV de ventas, respaldo y restauración
