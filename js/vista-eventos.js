@@ -17,10 +17,8 @@ import { el, formatearCLP } from './ui.js';
 import * as turnos from './turnos.js';
 import { bloqueResumen, bloqueEfectivo, crearListaVentas } from './piezas-evento.js';
 
-export function montarVistaEventos(contenedor, { alAbrirEvento } = {}) {
+export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
   const estado = {
-    aperturaMonto: '',
-    error: null,
     viendoId: null,     // evento pasado que se está inspeccionando
   };
 
@@ -56,42 +54,23 @@ export function montarVistaEventos(contenedor, { alAbrirEvento } = {}) {
         el('h2', { text: 'Eventos' }),
         el('p', { class: 'muted', text: 'Abre un evento para empezar a vender. Abajo están los anteriores, para consultarlos.' }),
       ]),
-      formApertura(),
+      llamadaApertura(),
       lista.length ? listaEventos() : el('p', { class: 'vacio', text: 'Todavía no hay eventos. Abre el primero acá arriba.' }),
     ];
   }
 
-  function formApertura() {
-    const input = el('input', {
-      id: 'apertura-monto', type: 'number', class: 'input input-num',
-      min: 0, step: 1000, value: estado.aperturaMonto, placeholder: '0',
-    });
-
-    function abrir(evento) {
-      evento.preventDefault();
-      estado.aperturaMonto = input.value;
-      turnos.abrirTurno({ openingFloat: input.value === '' ? 0 : input.value })
-        .then(() => {
-          estado.error = null;
-          estado.aperturaMonto = '';
-          alAbrirEvento?.();          // la app cambia de fase
-        })
-        .catch((err) => { estado.error = err.message; pintar(); });
-    }
-
-    return el('form', { class: 'tarjeta form', onsubmit: abrir }, [
+  /* Abrir un evento no es apretar un botón y listo: hay que declarar el
+     efectivo y revisar el stock. Por eso lleva a su propia pantalla, en
+     vez de resolverse con un campo suelto acá. */
+  function llamadaApertura() {
+    return el('div', { class: 'tarjeta bloque' }, [
       el('h3', { class: 'form-titulo', text: 'Abrir un evento' }),
-      el('div', { class: 'form-fila' }, [
-        el('div', { class: 'campo' }, [
-          el('label', { for: 'apertura-monto', text: 'Efectivo en la caja al empezar' }),
-          input,
-        ]),
-        el('div', { class: 'campo campo-boton' }, [
-          el('button', { type: 'submit', class: 'btn btn-primary', text: 'Abrir evento' }),
-        ]),
-      ]),
-      el('p', { class: 'ayuda', text: 'Es la plata con la que arrancas para dar vuelto. Si te equivocas, se puede corregir mientras el evento esté abierto.' }),
-      estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
+      el('p', { class: 'ayuda', text: 'Vas a declarar el efectivo con el que arrancas y a revisar el stock de cada producto. Eso queda como punto de partida para el cierre.' }),
+      el('button', {
+        class: 'btn btn-primary btn-abrir-evento',
+        text: 'Abrir un evento',
+        onclick: () => alIrAApertura?.(),
+      }),
     ]);
   }
 
@@ -149,8 +128,39 @@ export function montarVistaEventos(contenedor, { alAbrirEvento } = {}) {
       ]),
       bloqueResumen(turno, resumen),
       bloqueEfectivo(turno, resumen, { editable: false }),
+      bloqueInventario(turno),
       listaVentas.nodo(resumen),
     ];
+  }
+
+  /* Cómo cerró el inventario. Se muestran solo las tallas que no
+     cuadraron: si están todas bien, alcanza con decirlo en una línea. */
+  function bloqueInventario(turno) {
+    const stock = turno.closingStock ?? [];
+    if (stock.length === 0) return null;
+
+    const descuadres = stock.filter((s) => s.diferencia !== 0);
+
+    return el('div', { class: 'tarjeta bloque' }, [
+      el('h3', { class: 'form-titulo', text: 'Inventario al cerrar' }),
+      descuadres.length === 0
+        ? el('p', { class: 'ayuda ayuda-ok', text: `Las ${stock.length} tallas contadas cuadraron con lo esperado.` })
+        : el('div', {}, [
+            el('p', { class: 'ayuda', text: `${stock.length - descuadres.length} de ${stock.length} tallas cuadraron. Estas no:` }),
+            el('ul', { class: 'lista-descuadres' }, descuadres.map((s) => el('li', { class: 'descuadre' }, [
+              el('div', { class: 'descuadre-datos' }, [
+                el('span', { class: 'descuadre-nombre', text: `${s.productName} · ${s.talla}` }),
+                el('span', { class: 'fila-sub', text: s.bandName ?? '' }),
+              ]),
+              el('span', { class: 'descuadre-num', text: `esperado ${s.esperado}` }),
+              el('span', { class: 'descuadre-num', text: `contado ${s.contado}` }),
+              el('span', {
+                class: 'descuadre-dif ' + (s.diferencia < 0 ? 'dif-alerta' : 'dif-sobra'),
+                text: (s.diferencia > 0 ? '+' : '') + s.diferencia,
+              }),
+            ]))),
+          ]),
+    ]);
   }
 
   refrescar();

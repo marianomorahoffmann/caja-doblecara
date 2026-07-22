@@ -31,6 +31,7 @@ import * as turnos from './turnos.js';
      cierre     — contar y cerrar
    La configuración no es una fase: vive en un panel del encabezado. */
 import { montarVistaEventos } from './vista-eventos.js';
+import { montarVistaApertura } from './vista-apertura.js';
 import { montarVistaCaja } from './vista-caja.js';
 import { montarVistaVentas } from './vista-ventas.js';
 import { montarVistaProductos } from './vista-productos.js';
@@ -555,7 +556,11 @@ async function iniciar() {
   const irA = (nombre) => router.mostrar(nombre);
 
   const vistas = {
-    eventos: montarVistaEventos(seccion('eventos'), { alAbrirEvento: () => irA('caja') }),
+    eventos: montarVistaEventos(seccion('eventos'), { alIrAApertura: () => irA('apertura') }),
+    apertura: montarVistaApertura(seccion('apertura'), {
+      alAbrir: () => irA('caja'),
+      alCancelar: () => irA('eventos'),
+    }),
     caja: montarVistaCaja(seccion('caja')),
     ventas: montarVistaVentas(seccion('ventas')),
     inventario: montarVistaProductos(seccion('inventario')),

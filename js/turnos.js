@@ -21,6 +21,7 @@
    ============================================================ */
 
 import * as db from './db.js';
+import * as catalogo from './catalogo.js';
 
 const STORE = db.STORES.TURNOS;
 
@@ -28,21 +29,39 @@ const STORE = db.STORES.TURNOS;
    Apertura y cierre
    ------------------------------------------------------------ */
 
-// Abre un turno declarando cuánto efectivo hay en la caja al empezar
-// (la plata para dar vuelto).
+/* Abre un evento: declara el efectivo inicial y FOTOGRAFÍA el stock.
+
+   La foto (openingStock) es el punto de partida contra el que se compara
+   al cerrar. No hay un formulario de conteo aparte: el stock que se
+   fotografía es el que quedó cargado en el inventario, que la pantalla de
+   apertura muestra para revisar y corregir antes de apretar el botón.
+
+   Se guardan los nombres junto a cada cantidad, no solo el id: si mañana
+   se borra un producto, el evento pasado tiene que seguir siendo legible.
+   Es el mismo criterio de los snapshots de las ventas. */
 export async function abrirTurno({ openingFloat = 0 } = {}) {
   const monto = Number(openingFloat);
   if (!Number.isFinite(monto) || monto < 0) {
     throw new Error('El efectivo inicial debe ser un número mayor o igual a 0.');
   }
 
+  const inventario = await catalogo.variantesPlanas();
+
   const turno = {
     id: db.crearId(),
     openedAt: new Date().toISOString(),
     closedAt: null,        // null = abierto
     openingFloat: monto,
-    countedCash: null,     // lo que se contó al cerrar
+    countedCash: null,     // efectivo contado al cerrar
     difference: null,      // contado − esperado
+    openingStock: inventario.map((v) => ({
+      variantId: v.variantId,
+      bandName: v.bandName,
+      productName: v.productName,
+      talla: v.etiquetaTalla,
+      cantidad: v.stock,
+    })),
+    closingStock: null,    // se llena al cerrar
     notes: null,
   };
   await db.guardar(STORE, turno);
@@ -91,13 +110,23 @@ export async function ajustarEfectivoInicial(id, openingFloat) {
   return actualizado;
 }
 
-/* Cierra el turno guardando cuánto efectivo se contó y la diferencia
-   contra lo esperado. Guardar la diferencia (y no recalcularla después)
-   deja constancia de cómo cerró la caja ese día. */
-export async function cerrarTurno(id, { countedCash }) {
+/* Cierra el evento: guarda el efectivo contado y el conteo del inventario,
+   con sus diferencias.
+
+   Sobre el stock esperado: no hace falta calcularlo sumando ventas y
+   devoluciones. El stock de cada variante YA se descuenta al vender y se
+   devuelve al anular, así que lo que hay guardado en este momento ES lo
+   esperado. Contra eso se compara lo contado.
+
+   Después de cerrar, el stock de cada variante queda en lo CONTADO, no en
+   lo esperado: lo que hay en la caja es lo que hay, y ese es el punto de
+   partida real del próximo evento.
+
+   conteoFinal: [{ variantId, contado }]. */
+export async function cerrarTurno(id, { countedCash, conteoFinal = [] }) {
   const turno = await db.obtener(STORE, id);
-  if (!turno) throw new Error('El turno ya no existe.');
-  if (turno.closedAt) throw new Error('El turno ya está cerrado.');
+  if (!turno) throw new Error('El evento ya no existe.');
+  if (turno.closedAt) throw new Error('El evento ya está cerrado.');
 
   const contado = Number(countedCash);
   if (!Number.isFinite(contado) || contado < 0) {
@@ -106,13 +135,47 @@ export async function cerrarTurno(id, { countedCash }) {
 
   const resumen = await resumenTurno(turno);
 
+  // --- Reconciliación del inventario ---
+  const inventario = await catalogo.variantesPlanas();
+  const porId = new Map(inventario.map((v) => [v.variantId, v]));
+
+  const closingStock = [];
+  const variantesActualizadas = [];
+
+  for (const linea of conteoFinal) {
+    const info = porId.get(linea.variantId);
+    if (!info) continue;   // la variante se borró mientras tanto
+
+    const unidades = Number(linea.contado);
+    if (!Number.isInteger(unidades) || unidades < 0) {
+      throw new Error(`La cantidad contada de ${info.productName} (${info.etiquetaTalla}) debe ser un número entero mayor o igual a 0.`);
+    }
+
+    closingStock.push({
+      variantId: info.variantId,
+      bandName: info.bandName,
+      productName: info.productName,
+      talla: info.etiquetaTalla,
+      esperado: info.stock,
+      contado: unidades,
+      diferencia: unidades - info.stock,
+    });
+
+    // El stock real pasa a ser el contado.
+    const variante = await db.obtener(db.STORES.VARIANTES, info.variantId);
+    if (variante) variantesActualizadas.push({ ...variante, stock: unidades });
+  }
+
   const cerrado = {
     ...turno,
     closedAt: new Date().toISOString(),
     countedCash: contado,
     difference: contado - resumen.efectivoEsperado,
+    closingStock,
   };
-  await db.guardar(STORE, cerrado);
+
+  // El evento cerrado y el stock ajustado entran juntos o no entran.
+  await db.guardarConVariantes(STORE, cerrado, variantesActualizadas);
   return { turno: cerrado, resumen };
 }
 

@@ -225,8 +225,68 @@ body {
 .evento-cabeza { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .evento-fecha { font-weight: 600; transition: color var(--t); }
 
-/* Un evento todavía abierto se marca en ámbar: es el que está en curso. */
+/* Un evento todavía abierto se marca: es el que está en curso. */
 .chip-abierto { border-color: var(--ok); color: var(--ok); }
+
+/* ---------- Apertura y cierre ---------- */
+
+/* Aviso que pide atención sin ser un error: la advertencia de contar el
+   stock, o la de que el conteo es a ciegas. Ámbar = "léeme". */
+.aviso-atencion {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--warn);
+  background: var(--surface-alt);
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+/* Pie con la acción principal de la fase. */
+.apertura-pie {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+.btn-abrir-evento { min-height: 52px; font-size: 1.02rem; font-weight: 600; }
+
+.ayuda-ok { color: var(--ok); }
+
+/* ---------- Conteo de inventario ---------- */
+
+.conteo-banda { margin-top: var(--space-4); }
+.conteo-banda-titulo {
+  margin: 0 0 var(--space-2);
+  font-size: 0.92rem;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: var(--space-2);
+}
+.conteo-producto { margin-bottom: var(--space-4); }
+.conteo-producto-nombre { font-weight: 600; margin-bottom: var(--space-2); font-size: 0.92rem; }
+
+/* ---------- Descuadres del inventario ---------- */
+
+.lista-descuadres { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+.descuadre {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.86rem;
+}
+.descuadre:last-child { border-bottom: none; }
+.descuadre-datos { flex: 1; min-width: 140px; display: flex; flex-direction: column; }
+.descuadre-nombre { font-weight: 500; }
+.descuadre-num { font-family: var(--font-mono); color: var(--text-muted); white-space: nowrap; }
+.descuadre-dif { font-family: var(--font-mono); font-weight: 700; white-space: nowrap; }
+
+/* Falta mercadería (negativo) es lo preocupante; que sobre es raro pero
+   no es una pérdida, así que se marca distinto. */
+.dif-sobra { color: var(--ok); }
 
 /* ---------- Contenido ---------- */
 
