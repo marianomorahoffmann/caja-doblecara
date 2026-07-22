@@ -39,7 +39,7 @@ body {
    El arte viene blanco sobre transparente, así que se apoya directo en el
    negro, sin fondo ni recorte. */
 .brand-titulo { margin: 0; }
-.brand-logo { display: block; width: 150px; height: auto; }
+.brand-logo { display: block; width: 180px; height: auto; }
 
 .brand-sub { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
 
@@ -449,7 +449,7 @@ body {
 /* ---------- Encabezado de sección ---------- */
 
 .seccion-encabezado { margin-bottom: var(--space-5); }
-.seccion-encabezado h2 { margin: 0 0 var(--space-1); font-size: 1.3rem; }
+.seccion-encabezado h2 { margin: 0 0 var(--space-1); font-size: 1.5rem; }
 
 /* Volver es un <button> porque navega dentro de la app (no hay URL a la
    que apuntar), pero tiene que LEERSE como un enlace: si conserva el
@@ -494,7 +494,7 @@ body {
 /* ---------- Formularios ---------- */
 
 .form { margin-bottom: var(--space-5); }
-.form-titulo { margin: 0 0 var(--space-4); font-size: 1rem; font-weight: 600; }
+.form-titulo { margin: 0 0 var(--space-4); font-size: 1.1rem; font-weight: 600; }
 
 /* Las filas de campos se acomodan solas: en pantalla ancha van lado a
    lado, y si no caben, bajan (flex-wrap). Sin media queries. */

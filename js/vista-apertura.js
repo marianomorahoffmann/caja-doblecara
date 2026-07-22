@@ -56,7 +56,7 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
     });
     inputTitulo.addEventListener('input', () => { estado.titulo = inputTitulo.value; });
 
-    cabecera.replaceChildren(
+    cabecera.replaceChildren(...[
       el('div', { class: 'seccion-encabezado' }, [
         el('button', { class: 'enlace-volver', text: '‹ Volver a eventos', onclick: () => alCancelar?.() }),
         el('h2', { text: 'Abrir un evento' }),
@@ -87,7 +87,7 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
       ]),
 
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
-    );
+    ].filter(Boolean));
 
     pie.replaceChildren(
       el('div', { class: 'apertura-pie' }, [
