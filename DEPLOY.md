@@ -64,7 +64,19 @@ dispositivo puede operar offline.
 1. **Subir `CACHE_VERSION` en `sw.js`.** Sin esto los equipos siguen viendo
    la versión vieja para siempre.
 2. `python publicar.py`
-3. Volver a arrastrar `publicar/` al mismo sitio en Netlify.
+3. Arrastrar `publicar/` **a la pestaña Deploys del sitio ya existente**:
+   app.netlify.com → el sitio → **Deploys** → la zona que dice *"Need to
+   update your site? Drag and drop your site output folder here"*.
+
+> ⚠️ **No usar `app.netlify.com/drop` para actualizar.** Esa página crea un
+> sitio NUEVO cada vez, con una URL aleatoria. El sitio de siempre queda
+> intacto con la versión vieja, y como la app sigue abriendo sin errores,
+> parece que el deploy "no hizo nada" cuando en realidad fue a otro lado.
+> `/drop` sirve solo la primera vez.
+
+Para confirmar que entró, pedir un archivo que solo exista en la versión
+nueva (por ejemplo `https://<sitio>.netlify.app/js/instalar.js`). Si
+responde "Page not found", el deploy no llegó a ese sitio.
 
 En los dispositivos aparece el aviso "Hay una versión nueva"; al tocar
 "Actualizar ahora" entra la nueva.
