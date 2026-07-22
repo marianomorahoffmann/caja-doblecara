@@ -38,8 +38,12 @@ const STORE = db.STORES.TURNOS;
 
    Se guardan los nombres junto a cada cantidad, no solo el id: si mañana
    se borra un producto, el evento pasado tiene que seguir siendo legible.
-   Es el mismo criterio de los snapshots de las ventas. */
-export async function abrirTurno({ openingFloat = 0 } = {}) {
+   Es el mismo criterio de los snapshots de las ventas.
+
+   El título es opcional: sin él, la lista de eventos cae de vuelta a la
+   fecha para identificarlo. Es solo una etiqueta para ubicarse ("Feria
+   de invierno"); no participa en ningún cálculo. */
+export async function abrirTurno({ openingFloat = 0, title = '' } = {}) {
   const monto = Number(openingFloat);
   if (!Number.isFinite(monto) || monto < 0) {
     throw new Error('El efectivo inicial debe ser un número mayor o igual a 0.');
@@ -51,6 +55,7 @@ export async function abrirTurno({ openingFloat = 0 } = {}) {
     id: db.crearId(),
     openedAt: new Date().toISOString(),
     closedAt: null,        // null = abierto
+    title: title.trim() || null,
     openingFloat: monto,
     countedCash: null,     // efectivo contado al cerrar
     difference: null,      // contado − esperado
@@ -62,7 +67,6 @@ export async function abrirTurno({ openingFloat = 0 } = {}) {
       cantidad: v.stock,
     })),
     closingStock: null,    // se llena al cerrar
-    notes: null,
   };
   await db.guardar(STORE, turno);
   return turno;

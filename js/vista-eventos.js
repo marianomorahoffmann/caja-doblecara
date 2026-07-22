@@ -13,7 +13,7 @@
    ahora la apertura pide el efectivo inicial.
    ============================================================ */
 
-import { el, formatearCLP } from './ui.js';
+import { el } from './ui.js';
 import * as turnos from './turnos.js';
 import * as exportar from './exportar.js';
 import * as movimientos from './movimientos.js';
@@ -75,11 +75,13 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
     return el('div', { class: 'tarjeta bloque' }, [
       el('h3', { class: 'form-titulo', text: 'Abrir un evento' }),
       el('p', { class: 'ayuda', text: 'Vas a declarar el efectivo con el que arrancas y a revisar el stock de cada producto. Eso queda como punto de partida para el cierre.' }),
-      el('button', {
-        class: 'btn btn-primary btn-abrir-evento',
-        text: 'Abrir un evento',
-        onclick: () => alIrAApertura?.(),
-      }),
+      el('div', { class: 'form-acciones' }, [
+        el('button', {
+          class: 'btn btn-primary btn-abrir-evento',
+          text: 'Abrir un evento',
+          onclick: () => alIrAApertura?.(),
+        }),
+      ]),
     ]);
   }
 
@@ -94,7 +96,12 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
     const fecha = new Date(turno.openedAt).toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: 'numeric' });
     const hora = new Date(turno.openedAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
     const abierto = !turno.closedAt;
-    const dif = turno.difference ?? 0;
+
+    // Sin título, la fecha hace ese trabajo y pasa a la línea de arriba.
+    const encabezado = turno.title || fecha;
+    const sub = turno.title
+      ? `${fecha} · ${abierto ? `Desde las ${hora}` : hora}`
+      : (abierto ? `Desde las ${hora}` : hora);
 
     /* El botón de exportar va FUERA del que abre el detalle: un botón
        dentro de otro botón no es HTML válido, y además tocar "CSV" no
@@ -106,12 +113,10 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
       }, [
         el('div', { class: 'evento-datos' }, [
           el('div', { class: 'evento-cabeza' }, [
-            el('span', { class: 'evento-fecha', text: fecha }),
+            el('span', { class: 'evento-fecha', text: encabezado }),
             abierto ? el('span', { class: 'chip chip-abierto', text: 'Abierto' }) : null,
           ].filter(Boolean)),
-          el('span', { class: 'fila-sub', text: abierto
-            ? `Desde las ${hora}`
-            : `${hora} · diferencia de caja ${(dif > 0 ? '+' : '') + formatearCLP(dif)}` }),
+          el('span', { class: 'fila-sub', text: sub }),
         ]),
         el('span', { class: 'venta-chevron', 'aria-hidden': 'true', text: '›' }),
       ]),
@@ -141,9 +146,10 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
           onclick: () => { estado.viendoId = null; refrescar(); },
         }),
         el('div', { class: 'detalle-titulo' }, [
-          el('h2', { text: fecha }),
+          el('h2', { text: turno.title || fecha }),
           turno.closedAt ? null : el('span', { class: 'chip chip-abierto', text: 'Abierto' }),
         ].filter(Boolean)),
+        turno.title ? el('p', { class: 'fila-sub', text: fecha }) : null,
         el('p', { class: 'muted', text: turno.closedAt
           ? 'Evento cerrado. Se muestra tal como quedó: no se puede modificar.'
           : 'Este evento sigue abierto.' }),
@@ -154,7 +160,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
       ]),
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
       bloqueResumen(turno, resumen),
-      bloqueEfectivo(turno, resumen, { editable: false }),
+      bloqueEfectivo(turno, resumen),
       bloqueInventario(turno),
       listaVentas.nodo(resumen),
       bloqueMovimientos(detalle.movimientos),

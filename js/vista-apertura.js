@@ -21,7 +21,7 @@ import * as catalogo from './catalogo.js';
 import { montarVistaProductos } from './vista-productos.js';
 
 export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
-  const estado = { monto: '', error: null };
+  const estado = { monto: '', titulo: '', error: null };
 
   /* La pantalla se divide en dos zonas con vida propia: la cabecera se
      repinta con el estado, y el inventario se monta UNA vez y se maneja
@@ -49,11 +49,26 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
     });
     input.addEventListener('input', () => { estado.monto = input.value; });
 
+    const inputTitulo = el('input', {
+      id: 'apertura-titulo', type: 'text', class: 'input',
+      maxlength: 60, autocomplete: 'off', value: estado.titulo,
+      placeholder: 'Ej.: Feria de invierno',
+    });
+    inputTitulo.addEventListener('input', () => { estado.titulo = inputTitulo.value; });
+
     cabecera.replaceChildren(
       el('div', { class: 'seccion-encabezado' }, [
         el('button', { class: 'enlace-volver', text: '‹ Volver a eventos', onclick: () => alCancelar?.() }),
         el('h2', { text: 'Abrir un evento' }),
         el('p', { class: 'muted', text: 'Declara el efectivo con el que arrancas y revisa el stock. Con eso queda montado el punto de partida.' }),
+      ]),
+
+      el('div', { class: 'tarjeta bloque' }, [
+        el('h3', { class: 'form-titulo', text: 'Nombre del evento' }),
+        el('div', { class: 'campo' }, [
+          el('label', { for: 'apertura-titulo', text: 'Para identificarlo en la lista (opcional)' }),
+          inputTitulo,
+        ]),
       ]),
 
       el('div', { class: 'tarjeta bloque' }, [
@@ -89,8 +104,8 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
   }
 
   function abrir() {
-    turnos.abrirTurno({ openingFloat: estado.monto === '' ? 0 : estado.monto })
-      .then(() => { estado.error = null; estado.monto = ''; alAbrir?.(); })
+    turnos.abrirTurno({ openingFloat: estado.monto === '' ? 0 : estado.monto, title: estado.titulo })
+      .then(() => { estado.error = null; estado.monto = ''; estado.titulo = ''; alAbrir?.(); })
       .catch((err) => { estado.error = err.message; pintar(); });
   }
 
