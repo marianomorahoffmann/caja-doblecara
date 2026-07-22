@@ -20,17 +20,21 @@
 // que la base abre y su esquema se construye antes de un evento.
 import { abrir } from './db.js';
 
-// La pantalla de catalogo (Etapa 3). Se monta al arrancar y el router
-// la muestra cuando se toca "Inventario".
-import { montarVistaProductos } from './vista-productos.js';
+import { el } from './ui.js';
+import * as turnos from './turnos.js';
 
-// La pantalla de caja (Etapa 4): la venta.
+/* Las pantallas, una por fase del proceso:
+     eventos    — abrir uno nuevo y revisar los anteriores
+     caja       — la venta (pantalla principal mientras hay evento abierto)
+     ventas     — historial y anulaciones del evento en curso
+     inventario — productos y stock
+     cierre     — contar y cerrar
+   La configuración no es una fase: vive en un panel del encabezado. */
+import { montarVistaEventos } from './vista-eventos.js';
 import { montarVistaCaja } from './vista-caja.js';
-
-// La pantalla de turno (Etapa 5): apertura, anulaciones y cierre de caja.
-import { montarVistaTurno } from './vista-turno.js';
-
-// La pantalla de datos (Etapa 6): exportación a Excel y respaldos.
+import { montarVistaVentas } from './vista-ventas.js';
+import { montarVistaProductos } from './vista-productos.js';
+import { montarVistaCierre } from './vista-cierre.js';
 import { montarVistaDatos } from './vista-datos.js';
 
 // Respaldo automático a una carpeta real, cada 15 minutos.
@@ -432,68 +436,144 @@ function prepararBotonInstalar() {
 }
 
 /* ------------------------------------------------------------
-   6. NAVEGACION ENTRE VISTAS (router)
+   6. PANELES DEL ENCABEZADO
    ------------------------------------------------------------
-   Un router minimo. Cada boton de la nav tiene data-view, y cada
-   <section class="view"> tiene el data-view que le corresponde.
-   Mostrar una vista es ocultar las demas con el atributo 'hidden'.
+   El estado de la app y la configuracion no son parte del trabajo de
+   vender: se consultan de vez en cuando. Por eso se despliegan desde
+   el encabezado en vez de ocupar una pestaña al mismo nivel que la
+   caja, que era lo que hacía confuso el orden de las cosas.
 
-   Es "router" en memoria: no toca la URL. Para una caja instalada
-   como app alcanza; si algun dia quisieramos que el boton "atras"
-   navegara entre pantallas, se cambiaria por rutas con hash (#caja),
-   que tambien funcionan offline.
-
-   Recibe 'alEntrar': un objeto { nombreVista: funcion } con acciones
-   a correr cuando se entra a esa vista (típicamente, refrescar sus
-   datos). Asi la pantalla de productos vuelve a leer la base cada vez
-   que se la visita, sin acoplar el router a lo que hace cada vista.
+   Solo uno puede estar abierto a la vez: abrir el otro cierra el
+   primero.
    ------------------------------------------------------------ */
 
-function configurarNavegacion(alEntrar = {}) {
-  const botones = [...document.querySelectorAll('.nav-btn')];
-  const vistas = [...document.querySelectorAll('.view')];
+function configurarPaneles() {
+  const paneles = [
+    { boton: document.getElementById('status'), panel: document.getElementById('panel-estado') },
+    { boton: document.getElementById('btn-config'), panel: document.getElementById('panel-config') },
+  ];
 
-  function mostrar(nombre) {
-    for (const vista of vistas) {
-      vista.hidden = vista.dataset.view !== nombre;
+  function alternar(objetivo) {
+    for (const { boton, panel } of paneles) {
+      const abrir = panel === objetivo && panel.hidden;
+      panel.hidden = !abrir;
+      boton.setAttribute('aria-expanded', String(abrir));
+      boton.classList.toggle('is-active', abrir);
     }
-    for (const boton of botones) {
-      const activo = boton.dataset.view === nombre;
-      boton.classList.toggle('is-active', activo);
-      // aria-current le dice al lector de pantalla cual es la vista actual.
-      if (activo) boton.setAttribute('aria-current', 'page');
-      else boton.removeAttribute('aria-current');
-    }
-    alEntrar[nombre]?.();
   }
 
-  for (const boton of botones) {
-    boton.addEventListener('click', () => {
-      if (!boton.disabled) mostrar(boton.dataset.view);
-    });
+  for (const { boton, panel } of paneles) {
+    boton.addEventListener('click', () => alternar(panel));
   }
+
+  // Escape cierra lo que esté abierto: es lo que uno espera de un panel.
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') alternar(null);
+  });
 }
 
 /* ------------------------------------------------------------
-   7. ARRANQUE
+   7. ROUTER DE FASES
+   ------------------------------------------------------------
+   La navegación ya no es un menú fijo de cinco puertas: sigue el
+   proceso real de un evento.
+
+     FASE 1  eventos                → sin evento abierto. Una sola cosa
+                                      que hacer: abrirlo.
+     FASE 2  caja / ventas / inventario → con evento abierto. La caja es
+                                      la principal; las otras dos son la
+                                      misma fase vista de otro ángulo.
+     FASE 3  cierre                 → contar y cerrar.
+
+   Sigue siendo un router en memoria (no toca la URL), lo que además
+   simplifica el deploy: no hace falta redirigir rutas en el servidor.
+   ------------------------------------------------------------ */
+
+const VISTAS_DE_VENTA = ['caja', 'ventas', 'inventario'];
+
+const ETIQUETAS_VENTA = [
+  ['caja', 'Caja'],
+  ['ventas', 'Ventas'],
+  ['inventario', 'Inventario'],
+];
+
+function crearRouter(vistas) {
+  const secciones = [...document.querySelectorAll('.view')];
+  const nav = document.getElementById('nav-fase');
+
+  function mostrar(nombre) {
+    for (const seccion of secciones) {
+      seccion.hidden = seccion.dataset.view !== nombre;
+    }
+    pintarNav(nombre);
+    vistas[nombre]?.refrescar();
+  }
+
+  /* La barra de pestañas solo existe durante la fase de venta. En las
+     otras fases hay una sola cosa que hacer, y una pestaña sola sería
+     ruido. */
+  function pintarNav(nombre) {
+    const enVenta = VISTAS_DE_VENTA.includes(nombre);
+    nav.hidden = !enVenta;
+    if (!enVenta) return;
+
+    nav.replaceChildren(
+      ...ETIQUETAS_VENTA.map(([vista, texto]) => {
+        const activo = vista === nombre;
+        return el('button', {
+          class: `nav-btn${activo ? ' is-active' : ''}`,
+          'aria-current': activo ? 'page' : null,
+          text: texto,
+          onclick: () => mostrar(vista),
+        });
+      }),
+      el('span', { class: 'nav-espaciador' }),
+      el('button', {
+        class: 'btn btn-sm nav-cerrar',
+        text: 'Cerrar evento',
+        onclick: () => mostrar('cierre'),
+      }),
+    );
+  }
+
+  return { mostrar };
+}
+
+/* ------------------------------------------------------------
+   8. ARRANQUE
    ------------------------------------------------------------ */
 
 async function iniciar() {
   prepararBotonInstalar();
+  configurarPaneles();
 
-  // Monta las pantallas y cablea el router para que cada una refresque
-  // sus datos al entrar (la caja necesita el stock al día; el inventario
-  // puede haber cambiado desde otra pantalla).
-  const vistaProductos = montarVistaProductos(document.querySelector('.view[data-view="productos"]'));
-  const vistaCaja = montarVistaCaja(document.querySelector('.view[data-view="caja"]'));
-  const vistaTurno = montarVistaTurno(document.querySelector('.view[data-view="turno"]'));
-  const vistaDatos = montarVistaDatos(document.querySelector('.view[data-view="datos"]'));
-  configurarNavegacion({
-    productos: vistaProductos.refrescar,
-    caja: vistaCaja.refrescar,
-    turno: vistaTurno.refrescar,
-    datos: vistaDatos.refrescar,
-  });
+  const seccion = (nombre) => document.querySelector(`.view[data-view="${nombre}"]`);
+
+  // El router se declara antes de montar las vistas porque algunas
+  // necesitan pedirle un cambio de fase (abrir un evento lleva a la caja).
+  let router;
+  const irA = (nombre) => router.mostrar(nombre);
+
+  const vistas = {
+    eventos: montarVistaEventos(seccion('eventos'), { alAbrirEvento: () => irA('caja') }),
+    caja: montarVistaCaja(seccion('caja')),
+    ventas: montarVistaVentas(seccion('ventas')),
+    inventario: montarVistaProductos(seccion('inventario')),
+    cierre: montarVistaCierre(seccion('cierre'), {
+      alCerrar: () => irA('eventos'),
+      alCancelar: () => irA('caja'),
+    }),
+  };
+
+  router = crearRouter(vistas);
+
+  // La configuración vive en su panel, no en una pestaña.
+  montarVistaDatos(document.getElementById('panel-config'));
+
+  // Dónde arrancar lo decide el estado real: si quedó un evento abierto
+  // (por ejemplo, se cerró el navegador a mitad), se vuelve a la caja.
+  const eventoAbierto = await turnos.turnoAbierto();
+  irA(eventoAbierto ? 'caja' : 'eventos');
 
   /* Arranca el reloj del respaldo automático. No se espera (await): si la
      carpeta ya no tiene permiso o el navegador no lo soporta, no debe

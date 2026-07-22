@@ -1,0 +1,295 @@
+/* ============================================================
+   PIEZAS-EVENTO.JS — Bloques compartidos de un evento
+   ------------------------------------------------------------
+   El resumen de un evento, su desglose de efectivo y su lista de
+   ventas se muestran en dos lugares:
+
+     - Durante la venta, sobre el evento abierto (editable: se puede
+       anular una venta, corregir el efectivo inicial).
+     - Al revisar un evento pasado, en solo lectura.
+
+   Son los mismos bloques con distintos permisos, así que viven acá
+   una sola vez y cada pantalla decide qué habilita. Duplicarlos
+   habría significado que un arreglo en uno se olvidara en el otro.
+   ============================================================ */
+
+import { el, formatearCLP } from './ui.js';
+import * as ventas from './ventas.js';
+
+/* ------------------------------------------------------------
+   Resumen: lo vendido y el desglose por medio de pago
+   ------------------------------------------------------------ */
+export function bloqueResumen(turno, resumen, { titulo } = {}) {
+  const abierto = !turno.closedAt;
+  const hora = new Date(turno.openedAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+
+  const filas = ventas.PAGOS
+    .map((p) => ({ p, m: resumen.porMedio[p.valor] }))
+    .filter(({ m }) => m && (m.cobrado > 0 || m.devuelto > 0))
+    .map(({ p, m }) => el('tr', {}, [
+      el('td', { text: p.etiqueta }),
+      el('td', { class: 'num', text: formatearCLP(m.cobrado) }),
+      el('td', { class: 'num', text: m.devuelto > 0 ? '−' + formatearCLP(m.devuelto) : '—' }),
+      el('td', { class: 'num fuerte', text: formatearCLP(m.neto) }),
+    ]));
+
+  return el('div', { class: 'tarjeta bloque' }, [
+    el('div', { class: 'bloque-cabecera' }, [
+      el('h3', { class: 'form-titulo', text: titulo ?? (abierto ? `Evento abierto desde las ${hora}` : 'Resumen del evento') }),
+      el('span', { class: 'chip', text: `${resumen.ventas.length} venta${resumen.ventas.length === 1 ? '' : 's'}` }),
+    ]),
+
+    el('div', { class: 'total-destacado' }, [
+      el('span', { text: 'Vendido' }),
+      el('span', { class: 'total-destacado-monto', text: formatearCLP(resumen.totalVendido) }),
+    ]),
+
+    filas.length
+      ? el('table', { class: 'tabla-medios' }, [
+          el('thead', {}, el('tr', {}, [
+            el('th', { text: 'Medio' }),
+            el('th', { class: 'num', text: 'Cobrado' }),
+            el('th', { class: 'num', text: 'Devuelto' }),
+            el('th', { class: 'num', text: 'Neto' }),
+          ])),
+          el('tbody', {}, filas),
+        ])
+      : el('p', { class: 'ayuda', text: 'No hubo ventas en este evento.' }),
+
+    resumen.anuladas.length
+      ? el('p', { class: 'ayuda', text: `${resumen.anuladas.length} venta(s) anulada(s) por ${formatearCLP(resumen.totalAnulado)}.` })
+      : null,
+  ]);
+}
+
+/* ------------------------------------------------------------
+   Efectivo en la caja: de dónde sale el número esperado
+   ------------------------------------------------------------
+   Se muestra el desglose completo para que no sea un número mágico:
+   inicial + lo cobrado en efectivo − lo devuelto en efectivo.
+   ------------------------------------------------------------ */
+export function bloqueEfectivo(turno, resumen, { editable = false, alGuardarInicial } = {}) {
+  const cerrado = !!turno.closedAt;
+
+  const filaInicial = editable
+    ? (() => {
+        const input = el('input', {
+          type: 'number', class: 'input input-num', min: 0, step: 1000,
+          value: turno.openingFloat, 'aria-label': 'Efectivo inicial',
+        });
+        return el('div', { class: 'linea-calculo' }, [
+          el('span', { text: 'Inicial' }),
+          el('span', { class: 'linea-calculo-input' }, [
+            input,
+            el('button', { class: 'btn btn-sm', text: 'Guardar', onclick: () => alGuardarInicial(input.value) }),
+          ]),
+        ]);
+      })()
+    : el('div', { class: 'linea-calculo' }, [
+        el('span', { text: 'Inicial' }),
+        el('span', { class: 'precio', text: formatearCLP(turno.openingFloat) }),
+      ]);
+
+  return el('div', { class: 'tarjeta bloque' }, [
+    el('h3', { class: 'form-titulo', text: 'Efectivo en la caja' }),
+    filaInicial,
+    el('div', { class: 'linea-calculo' }, [
+      el('span', { text: 'Cobrado en efectivo' }),
+      el('span', { class: 'precio', text: formatearCLP(resumen.efectivoCobrado) }),
+    ]),
+    el('div', { class: 'linea-calculo' }, [
+      el('span', { text: 'Devuelto en efectivo' }),
+      el('span', { class: 'precio', text: resumen.efectivoDevuelto > 0 ? '−' + formatearCLP(resumen.efectivoDevuelto) : '—' }),
+    ]),
+    el('div', { class: 'linea-calculo linea-total' }, [
+      el('span', { text: cerrado ? 'Debía haber' : 'Debería haber' }),
+      el('span', { class: 'precio fuerte', text: formatearCLP(resumen.efectivoEsperado) }),
+    ]),
+
+    // Si el evento ya cerró, mostramos cómo terminó.
+    cerrado ? el('div', { class: 'linea-calculo' }, [
+      el('span', { text: 'Se contó' }),
+      el('span', { class: 'precio', text: formatearCLP(turno.countedCash ?? 0) }),
+    ]) : null,
+    cerrado ? el('div', { class: 'linea-calculo linea-total' }, [
+      el('span', { text: 'Diferencia' }),
+      el('span', {
+        class: 'precio ' + ((turno.difference ?? 0) === 0 ? 'dif-ok' : 'dif-alerta'),
+        text: ((turno.difference ?? 0) > 0 ? '+' : '') + formatearCLP(turno.difference ?? 0),
+      }),
+    ]) : null,
+  ]);
+}
+
+/* ------------------------------------------------------------
+   Lista de ventas
+   ------------------------------------------------------------
+   Componente con estado propio: qué filas están desplegadas y cuál
+   se está anulando. Si no recibe 'alAnular', se comporta en solo
+   lectura — que es como se ve un evento ya cerrado.
+
+   'alCambiar' es el aviso a la pantalla de que hay que repintar.
+   ------------------------------------------------------------ */
+export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
+  const estado = {
+    expandidas: new Set(),
+    anulandoId: null,
+    montosDevolucion: {},
+  };
+
+  const soloLectura = alAnular === null;
+
+  function nodo(resumen) {
+    if (resumen.todas.length === 0) {
+      return el('div', { class: 'tarjeta bloque' }, [
+        el('h3', { class: 'form-titulo', text: 'Ventas' }),
+        el('p', { class: 'ayuda', text: 'Todavía no hay ventas en este evento.' }),
+      ]);
+    }
+    return el('div', { class: 'tarjeta bloque' }, [
+      el('h3', { class: 'form-titulo', text: 'Ventas del evento' }),
+      el('ul', { class: 'lista-ventas' }, resumen.todas.map(fila)),
+    ]);
+  }
+
+  function fila(venta) {
+    const hora = new Date(venta.createdAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+    const medios = (venta.payments ?? [])
+      .map((p) => `${ventas.etiquetaPago(p.method)} ${formatearCLP(p.amount)}`)
+      .join(' · ');
+
+    if (estado.anulandoId === venta.id) return el('li', { class: 'venta-item' }, formDevolucion(venta));
+
+    const abierta = estado.expandidas.has(venta.id);
+
+    return el('li', { class: `venta-item${venta.voidedAt ? ' anulada' : ''}` }, [
+      el('div', { class: 'venta-fila' }, [
+        el('button', {
+          class: 'venta-toggle', 'aria-expanded': String(abierta),
+          onclick: () => { abierta ? estado.expandidas.delete(venta.id) : estado.expandidas.add(venta.id); alCambiar(); },
+        }, [
+          el('span', { class: 'venta-chevron', 'aria-hidden': 'true', text: abierta ? '⌄' : '›' }),
+          el('div', { class: 'venta-datos' }, [
+            el('div', { class: 'venta-cabeza' }, [
+              el('span', { class: 'venta-hora', text: hora }),
+              el('span', { class: 'precio venta-monto', text: formatearCLP(venta.total) }),
+              venta.voidedAt ? el('span', { class: 'chip chip-anulada', text: 'Anulada' }) : null,
+            ]),
+            el('span', { class: 'fila-sub', text: medios }),
+            venta.voidedAt
+              ? el('span', { class: 'fila-sub', text: 'Devuelto: ' + (venta.refunds ?? []).map((r) => `${ventas.etiquetaPago(r.method)} ${formatearCLP(r.amount)}`).join(' · ') })
+              : null,
+          ]),
+        ]),
+        (soloLectura || venta.voidedAt)
+          ? null
+          : el('button', {
+              class: 'btn btn-sm', text: 'Anular',
+              onclick: () => { estado.anulandoId = venta.id; estado.montosDevolucion = {}; alCambiar(); },
+            }),
+      ]),
+      abierta ? detalle(venta) : null,
+    ].filter(Boolean));
+  }
+
+  function detalle(venta) {
+    const items = venta.items ?? [];
+    if (items.length === 0) {
+      return el('p', { class: 'ayuda venta-detalle', text: 'Esta venta no tiene detalle guardado.' });
+    }
+    return el('ul', { class: 'venta-detalle' }, items.map((item) => {
+      const nombre = item.variantDescription
+        ? `${item.productName} · ${item.variantDescription}`
+        : item.productName;
+      return el('li', { class: 'detalle-linea' }, [
+        el('span', { class: 'detalle-cant', text: `${item.quantity} ×` }),
+        el('span', { class: 'detalle-nombre' }, [
+          el('span', { text: nombre }),
+          item.bandName ? el('span', { class: 'detalle-banda', text: item.bandName }) : null,
+        ].filter(Boolean)),
+        el('span', { class: 'detalle-unit', text: `${formatearCLP(item.unitPrice)} c/u` }),
+        el('span', { class: 'precio detalle-monto', text: formatearCLP(item.unitPrice * item.quantity) }),
+      ]);
+    }));
+  }
+
+  /* Formulario de devolución: igual que el pago mixto, pero solo con los
+     medios con los que se puede devolver (sin tarjeta). */
+  function formDevolucion(venta) {
+    const faltaSpan = el('span', { class: 'mixto-falta' });
+    const inputs = new Map();
+
+    const suma = () => ventas.DEVOLUCIONES.reduce((s, p) => s + (Number(estado.montosDevolucion[p.valor]) || 0), 0);
+
+    function refrescar() {
+      const falta = venta.total - suma();
+      if (falta === 0) { faltaSpan.textContent = 'Listo'; faltaSpan.className = 'mixto-falta mixto-ok'; }
+      else if (falta > 0) { faltaSpan.textContent = `Falta ${formatearCLP(falta)}`; faltaSpan.className = 'mixto-falta'; }
+      else { faltaSpan.textContent = `Sobra ${formatearCLP(-falta)}`; faltaSpan.className = 'mixto-falta mixto-sobra'; }
+      confirmar.disabled = Math.round(suma()) !== Math.round(venta.total);
+    }
+
+    const filas = ventas.DEVOLUCIONES.map((p) => {
+      const input = el('input', {
+        type: 'number', class: 'input input-num', min: 0, step: 100,
+        value: estado.montosDevolucion[p.valor] ?? '', placeholder: '0',
+        'aria-label': `Devolver en ${p.etiqueta}`,
+      });
+      input.addEventListener('input', () => { estado.montosDevolucion[p.valor] = input.value; refrescar(); });
+      inputs.set(p.valor, input);
+      return el('div', { class: 'mixto-fila' }, [
+        el('span', { class: 'mixto-metodo', text: p.etiqueta }),
+        input,
+      ]);
+    });
+
+    const atajos = el('div', { class: 'atajos' }, ventas.DEVOLUCIONES.map((p) =>
+      el('button', {
+        class: 'btn btn-sm', type: 'button', text: `Todo en ${p.etiqueta.toLowerCase()}`,
+        onclick: () => {
+          for (const [valor, input] of inputs) {
+            const monto = valor === p.valor ? String(venta.total) : '';
+            input.value = monto;
+            estado.montosDevolucion[valor] = monto;
+          }
+          refrescar();
+        },
+      })));
+
+    const confirmar = el('button', {
+      class: 'btn btn-sm btn-peligro', type: 'button', text: 'Confirmar anulación',
+      onclick: () => {
+        const refunds = ventas.DEVOLUCIONES
+          .map((p) => ({ method: p.valor, amount: Number(estado.montosDevolucion[p.valor]) || 0 }))
+          .filter((r) => r.amount > 0);
+        estado.anulandoId = null;
+        estado.montosDevolucion = {};
+        alAnular(venta.id, refunds);
+      },
+    });
+
+    refrescar();
+
+    return [
+      el('div', { class: 'anulacion' }, [
+        el('p', { class: 'anulacion-titulo', text: `Anular venta de ${formatearCLP(venta.total)} — ¿cómo se devuelve?` }),
+        el('p', { class: 'ayuda', text: 'La tarjeta no aparece: esa devolución no se hace desde la caja. Se puede repartir entre efectivo y transferencia.' }),
+        atajos,
+        ...filas,
+        el('div', { class: 'mixto-estado' }, [
+          el('span', { class: 'muted', text: `Total ${formatearCLP(venta.total)}` }),
+          faltaSpan,
+        ]),
+        el('div', { class: 'form-acciones' }, [
+          confirmar,
+          el('button', {
+            class: 'btn btn-sm', type: 'button', text: 'Cancelar',
+            onclick: () => { estado.anulandoId = null; estado.montosDevolucion = {}; alCambiar(); },
+          }),
+        ]),
+      ]),
+    ];
+  }
+
+  return { nodo };
+}

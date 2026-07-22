@@ -65,16 +65,53 @@ body {
 
 /* ---------- Indicador de estado ---------- */
 
+/* Acciones del encabezado: estado y configuración, lado a lado. */
+.header-acciones { display: flex; align-items: center; gap: var(--space-2); }
+
+/* El estado ahora es un botón que despliega el diagnóstico. Hereda la
+   tipografía porque un <button> por defecto usa la del sistema. */
 .status {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
   border-radius: var(--radius-full);
   background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
   font-size: 0.85rem;
   white-space: nowrap;  /* "Funcional con advertencias" no debe partirse en dos */
+  cursor: pointer;
+  transition: border-color var(--t);
 }
+.status:hover { border-color: var(--border-soft); }
+.status.is-active { border-color: var(--accent); }
+
+/* Botón de icono (el engranaje). Cuadrado y con zona táctil cómoda. */
+.btn-icono {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--t), border-color var(--t);
+}
+.btn-icono:hover { color: var(--text); border-color: var(--border-soft); }
+.btn-icono.is-active { color: var(--text); border-color: var(--accent); }
+
+/* ---------- Paneles desplegables del encabezado ---------- */
+
+.panel-desplegable {
+  padding: var(--space-5);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-soft);
+}
+.panel-desplegable > h2 { margin: 0 0 var(--space-2); font-size: 1.1rem; }
 
 .status-dot {
   width: 8px;
@@ -154,6 +191,42 @@ body {
   cursor: not-allowed;
   border-color: var(--border);
 }
+
+/* Empuja "Cerrar evento" al extremo opuesto de las pestañas: es una
+   acción de otra naturaleza, no una pestaña más. */
+.nav-espaciador { flex: 1; }
+.nav-cerrar { white-space: nowrap; }
+
+/* ---------- Lista de eventos (Fase 1) ---------- */
+
+.lista-eventos { list-style: none; margin: 0; padding: 0; }
+.evento-item { border-bottom: 1px solid var(--border); }
+.evento-item:last-child { border-bottom: none; }
+
+/* Toda la fila abre el detalle del evento. */
+.evento-abrir {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.evento-abrir:hover .evento-fecha { color: var(--accent); }
+.evento-abrir:hover .venta-chevron { color: var(--text); }
+
+.evento-datos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.evento-cabeza { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.evento-fecha { font-weight: 600; transition: color var(--t); }
+
+/* Un evento todavía abierto se marca en ámbar: es el que está en curso. */
+.chip-abierto { border-color: var(--ok); color: var(--ok); }
 
 /* ---------- Contenido ---------- */
 

@@ -66,18 +66,32 @@
       <p class="brand-sub">Punto de venta para eventos</p>
     </div>
 
-    <!-- Indicador de estado. Se actualiza desde JS.
-         data-state es un atributo propio que uso para que el CSS lo pinte
-         de distinto color segun el valor (ok / warn / error).
+    <!-- Acciones del encabezado: estado de la app y configuracion. Las dos
+         son cosas que hay que tener a mano pero que NO son parte del trabajo
+         de vender, asi que viven acá arriba y se despliegan, en vez de
+         ocupar una pestaña al mismo nivel que la caja. -->
+    <div class="header-acciones">
+      <!-- El indicador de estado ahora es un boton: al tocarlo despliega el
+           diagnostico completo. data-state lo pinta segun ok/warn/error.
+           aria-live en el texto hace que un lector de pantalla anuncie el
+           cambio cuando pasa de "Iniciando…" a "Listo para operar". -->
+      <button class="status" id="status" data-state="loading"
+              aria-expanded="false" aria-controls="panel-estado">
+        <span class="status-dot"></span>
+        <span class="status-text" id="status-text" aria-live="polite">Iniciando…</span>
+      </button>
 
-         role="status" + aria-live="polite" hacen que un lector de pantalla
-         anuncie el cambio cuando pasa de "Iniciando…" a "Listo para operar".
-         Sin esto el texto cambia en silencio: quien no ve la pantalla nunca
-         se entera de que el diagnostico termino. "polite" significa que
-         espera a que el lector termine lo que estaba diciendo. -->
-    <div class="status" id="status" data-state="loading" role="status" aria-live="polite">
-      <span class="status-dot"></span>
-      <span class="status-text" id="status-text">Iniciando…</span>
+      <button class="btn-icono" id="btn-config" aria-expanded="false"
+              aria-controls="panel-config" aria-label="Configuración" title="Configuración">
+        <!-- Engranaje dibujado en SVG: sin archivos externos ni fuentes de
+             iconos, para no romper el modo offline. currentColor lo hace
+             seguir el color del texto. -->
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
     </div>
   </header>
 
@@ -89,54 +103,52 @@
     <button class="btn btn-sm btn-primary" id="btn-actualizar">Actualizar ahora</button>
   </div>
 
-  <!-- Navegacion entre secciones. Por ahora solo una esta activa;
-       las demas se habilitan en las etapas siguientes.
+  <!-- ============================================================
+       PANELES DEL ENCABEZADO
+       Se despliegan desde los botones de arriba. No son parte del flujo
+       de trabajo: son cosas que se consultan de vez en cuando.
+       ============================================================ -->
 
-       aria-current="page" es la version accesible de la clase .is-active:
-       la clase pinta el boton de blanco, el atributo le dice a un lector de
-       pantalla cual es la seccion actual. Hacen falta las dos. -->
-  <nav class="app-nav" aria-label="Secciones">
-    <button class="nav-btn is-active" data-view="inicio" aria-current="page">Inicio</button>
-    <button class="nav-btn" data-view="caja">Caja</button>
-    <button class="nav-btn" data-view="productos">Inventario</button>
-    <button class="nav-btn" data-view="turno">Turno</button>
-    <button class="nav-btn" data-view="datos">Datos</button>
-  </nav>
+  <div class="panel-desplegable" id="panel-estado" hidden>
+    <h2>Estado de la aplicación</h2>
+    <p class="muted">
+      Confirma que la app puede funcionar sin internet. Revisa que todo esté
+      en verde antes de salir a un evento.
+    </p>
+
+    <!-- Lista de chequeos. JS la rellena en tiempo de ejecucion: primero con
+         marcadores "comprobando", y despues los va reemplazando por el
+         resultado real de cada uno. -->
+    <ul class="checks" id="checks"></ul>
+
+    <div class="actions">
+      <button class="btn btn-primary" id="btn-install" hidden>Instalar aplicación</button>
+    </div>
+  </div>
+
+  <!-- Configuración: respaldos y exportación. La llena js/vista-datos.js. -->
+  <div class="panel-desplegable" id="panel-config" hidden></div>
+
+  <!-- ============================================================
+       NAVEGACION DE FASE
+       A diferencia de antes, no es fija: la arma app.js segun en qué
+       fase del proceso estamos. Sin evento abierto no hay pestañas —
+       hay una sola cosa que hacer, que es abrir el evento.
+       ============================================================ -->
+  <nav class="app-nav" id="nav-fase" aria-label="Secciones" hidden></nav>
 
   <main class="app-main" id="app-main">
-    <section class="view" data-view="inicio">
-      <div class="card">
-        <h2>Diagnóstico del sistema</h2>
-        <p class="muted">
-          Esta pantalla confirma que la aplicación puede funcionar sin internet.
-          Revisa que todo esté en verde antes de salir a un evento.
-        </p>
+    <!-- FASE 1 — Eventos: abrir uno nuevo y revisar los anteriores. -->
+    <section class="view" data-view="eventos" hidden></section>
 
-        <!-- Lista de chequeos. JS la rellena en tiempo de ejecucion:
-             primero con marcadores "comprobando", y despues los va
-             reemplazando por el resultado real de cada uno. -->
-        <ul class="checks" id="checks"></ul>
-
-        <div class="actions">
-          <button class="btn btn-primary" id="btn-install" hidden>Instalar aplicación</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Pantalla de caja (venta). La llena js/vista-caja.js. -->
+    <!-- FASE 2 — Venta: la caja es la principal; ventas e inventario
+         son las otras dos caras de la misma fase. -->
     <section class="view" data-view="caja" hidden></section>
+    <section class="view" data-view="ventas" hidden></section>
+    <section class="view" data-view="inventario" hidden></section>
 
-    <!-- Pantalla de catálogo. La llena js/vista-productos.js; empieza
-         oculta y el router la muestra al tocar "Inventario". -->
-    <section class="view" data-view="productos" hidden></section>
-
-    <!-- Pantalla de turno (apertura, anulaciones, cierre de caja).
-         La llena js/vista-turno.js. -->
-    <section class="view" data-view="turno" hidden></section>
-
-    <!-- Pantalla de datos (exportar a Excel, respaldo y restauración).
-         La llena js/vista-datos.js. -->
-    <section class="view" data-view="datos" hidden></section>
+    <!-- FASE 3 — Cierre: contar el efectivo y el inventario. -->
+    <section class="view" data-view="cierre" hidden></section>
   </main>
 
   <!-- Cierre de página: el recuadro de marca, discreto.

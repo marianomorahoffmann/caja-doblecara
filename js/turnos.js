@@ -49,6 +49,15 @@ export async function abrirTurno({ openingFloat = 0 } = {}) {
   return turno;
 }
 
+/* Todos los eventos, del más reciente al más viejo. Es lo que se lista en
+   la primera pantalla para poder revisar un evento pasado. */
+export async function listarTurnos() {
+  const turnos = await db.obtenerTodos(STORE);
+  return turnos.sort((a, b) => b.openedAt.localeCompare(a.openedAt));
+}
+
+export const obtenerTurno = (id) => db.obtener(STORE, id);
+
 /* Devuelve el turno abierto, o null si no hay ninguno.
    A diferencia de la Etapa 4, esto ya NO abre un turno solo: la apertura
    es un acto deliberado, porque es donde se declara el efectivo inicial. */
