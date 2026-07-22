@@ -16,6 +16,7 @@
 import { el, formatearCLP } from './ui.js';
 import * as turnos from './turnos.js';
 import * as catalogo from './catalogo.js';
+import * as exportar from './exportar.js';
 
 export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
   const estado = {
@@ -207,11 +208,25 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
             ]),
       ]) : null,
 
-      el('button', {
-        class: 'btn btn-primary', text: 'Volver a eventos',
-        onclick: () => { estado.resultado = null; estado.conteoMonto = ''; estado.conteoStock = {}; alCerrar?.(); },
-      }),
+      /* El momento natural para llevarse el Excel es justo acá: se acaba
+         de cerrar y es lo que uno se lleva a la casa a hacer las cuentas.
+         También queda disponible después, desde la lista de eventos. */
+      el('div', { class: 'form-acciones' }, [
+        el('button', {
+          class: 'btn btn-primary', text: 'Descargar ventas (.csv)',
+          onclick: () => descargarCsv(t),
+        }),
+        el('button', {
+          class: 'btn', text: 'Volver a eventos',
+          onclick: () => { estado.resultado = null; estado.conteoMonto = ''; estado.conteoStock = {}; alCerrar?.(); },
+        }),
+      ]),
     ];
+  }
+
+  function descargarCsv(turnoCerrado) {
+    exportar.descargarVentasDeEvento(turnoCerrado)
+      .catch((err) => { estado.error = err.message; pintar(); });
   }
 
   function filaDescuadre(s) {

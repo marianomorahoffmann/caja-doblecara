@@ -1,14 +1,16 @@
 /* ============================================================
-   VISTA-DATOS.JS — Pantalla "Datos"
+   VISTA-DATOS.JS — Panel de configuración
    ------------------------------------------------------------
-   La salida y la red de seguridad:
+   La red de seguridad de los datos:
 
-     EXPORTAR VENTAS — el archivo que se abre en Excel para hacer los
-       tratos con cada banda. Una fila por línea vendida.
-     RESPALDO        — copia completa de la base, para no perder el
-       evento si el notebook se muere.
-     RESTAURAR       — vuelve a cargar un respaldo. Es destructivo:
+     RESPALDO AUTOMÁTICO — una copia a una carpeta real, cada 15 min.
+     RESPALDO            — copia completa a mano, para guardarla aparte.
+     RESTAURAR           — vuelve a cargar un respaldo. Es destructivo:
        reemplaza todo lo que haya, así que pide confirmación.
+
+   La exportación de ventas a Excel NO vive acá: es un resultado de un
+   evento, no un ajuste de la app. Se ofrece al cerrar el evento y en
+   cada evento de la lista, que es donde uno la busca.
    ============================================================ */
 
 import { el, descargarArchivo } from './ui.js';
@@ -52,15 +54,14 @@ export function montarVistaDatos(contenedor) {
       estado.mensaje ? bloqueMensaje() : null,
       bloqueResumen(),
       bloqueAutomatico(),
-      bloqueExportar(),
       bloqueRespaldo(),
     ].filter(Boolean));
   }
 
   function encabezado() {
     return el('div', { class: 'seccion-encabezado' }, [
-      el('h2', { text: 'Datos' }),
-      el('p', { class: 'muted', text: 'Saca las ventas para revisarlas en Excel, y guarda un respaldo para no perder nada.' }),
+      el('h2', { text: 'Configuración' }),
+      el('p', { class: 'muted', text: 'Respaldos, para no perder nada. Las ventas para Excel se descargan desde cada evento.' }),
     ]);
   }
 
@@ -176,33 +177,6 @@ export function montarVistaDatos(contenedor) {
         return refrescar();
       })
       .catch((err) => { estado.mensaje = { tipo: 'error', texto: err.message }; pintar(); });
-  }
-
-  /* ---------- Exportar ventas ---------- */
-
-  function bloqueExportar() {
-    const sinVentas = (conteo.sales ?? 0) === 0;
-
-    function exportarVentas() {
-      exportar.csvDeVentas()
-        .then((csv) => {
-          descargarArchivo(exportar.nombreConFecha('ventas', 'csv'), csv, 'text/csv;charset=utf-8');
-          estado.mensaje = { tipo: 'ok', texto: 'Archivo de ventas descargado. Ábrelo con Excel.' };
-          pintar();
-        })
-        .catch((err) => { estado.mensaje = { tipo: 'error', texto: err.message }; pintar(); });
-    }
-
-    return el('div', { class: 'tarjeta bloque' }, [
-      el('h3', { class: 'form-titulo', text: 'Ventas para Excel' }),
-      el('p', { class: 'ayuda', text: 'Una fila por producto vendido, con su banda, talla, cantidad y precio. Las ventas anuladas van marcadas para poder filtrarlas.' }),
-      el('button', {
-        class: 'btn btn-primary', text: 'Descargar ventas (.csv)',
-        disabled: sinVentas ? true : null,
-        title: sinVentas ? 'Todavía no hay ventas registradas' : null,
-        onclick: exportarVentas,
-      }),
-    ]);
   }
 
   /* ---------- Respaldo y restauración ---------- */

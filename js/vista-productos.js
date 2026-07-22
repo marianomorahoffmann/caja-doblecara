@@ -218,7 +218,7 @@ export function montarVistaProductos(contenedor) {
       value: a.borrador.name, placeholder: 'Nombre del producto', maxlength: 80, autocomplete: 'off',
     });
     const inputPrecio = el('input', {
-      type: 'number', class: 'input input-num',
+      type: 'number', class: 'input input-num', required: true,
       value: a.borrador.basePrice, min: 0, step: 1, placeholder: 'Precio',
     });
     const grilla = grillaTallas(a.borrador.tallas || {});
@@ -239,7 +239,7 @@ export function montarVistaProductos(contenedor) {
         el('div', { class: 'campo' }, [el('label', { text: 'Precio' }), inputPrecio]),
       ]),
       el('div', { class: 'campo' }, [
-        el('label', { text: 'Stock por talla' }),
+        el('label', { text: editando ? 'Stock por talla' : 'Stock por talla (obligatorio)' }),
         el('p', { class: 'ayuda', text: 'Escribe la cantidad en las tallas que tengas; deja en blanco las que no. Para algo sin talla (CD, sticker), usa “Única”.' }),
         grilla.nodo,
       ]),
@@ -298,16 +298,18 @@ export function montarVistaProductos(contenedor) {
       await productos.actualizarProducto(producto.id, { name: datos.name, basePrice: datos.basePrice });
       productId = producto.id;
     } else {
+      /* Al crear, el stock es obligatorio. Antes se rellenaba sola una
+         talla "Única" en cero, y el producto nacía invisible en la caja
+         sin que nadie entendiera por qué. Es mejor pedirlo de entrada:
+         si algo se carga, se carga con lo que hay. */
+      if (Object.values(cantidades).every((v) => String(v).trim() === '')) {
+        throw new Error('Falta el stock: escribe la cantidad en al menos una talla (o en “Única” si el producto no lleva tallas).');
+      }
       // Validamos las cantidades ANTES de crear, para no crear el
       // producto si algún número está mal.
       variantes.validarCantidades(cantidades);
       const nuevo = await productos.crearProducto({ bandId: banda.id, name: datos.name, basePrice: datos.basePrice });
       productId = nuevo.id;
-      // Si no cargó ninguna talla, dejamos una "Única" en 0 para que el
-      // producto nazca vendible-ready (se le ajusta el stock después).
-      if (Object.values(cantidades).every((v) => String(v).trim() === '')) {
-        cantidades = { '': '0' };
-      }
     }
 
     await variantes.sincronizarTallas(productId, cantidades);

@@ -20,6 +20,7 @@
    ============================================================ */
 
 import * as db from './db.js';
+import { descargarArchivo } from './ui.js';
 
 const { STORES } = db;   // STORES.VENTAS etc.; para recorrer se usa db.ALMACENES_DATOS
 
@@ -45,8 +46,12 @@ const SEP = ';';
 /* Arma las filas: una por cada línea vendida. Trabajar a nivel de línea
    (y no de venta) es lo que permite después, en Excel, sumar por banda
    o por producto con una tabla dinámica. */
-export async function filasDeVentas() {
-  const ventas = await db.obtenerTodos(STORES.VENTAS);
+export async function filasDeVentas({ shiftId = null } = {}) {
+  // Con shiftId se exporta un evento puntual (que es lo normal: los tratos
+  // se hacen evento por evento). Sin él, todo lo que haya.
+  const ventas = shiftId
+    ? await db.ventasDeTurno(shiftId)
+    : await db.obtenerTodos(STORES.VENTAS);
   const items = await db.obtenerTodos(STORES.ITEMS);
 
   // Agrupamos las líneas por venta, para no recorrer todo por cada una.
@@ -102,11 +107,20 @@ function escapar(valor) {
   return /[;"\n\r]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
 }
 
-export async function csvDeVentas() {
-  const filas = await filasDeVentas();
+export async function csvDeVentas(opciones = {}) {
+  const filas = await filasDeVentas(opciones);
   const lineas = [COLUMNAS, ...filas].map((fila) => fila.map(escapar).join(SEP));
   // \r\n (y no solo \n) es el fin de línea que espera Excel.
   return BOM + lineas.join('\r\n');
+}
+
+/* Descarga las ventas de un evento. Vive acá y no en cada pantalla porque
+   se ofrece en tres lugares —al cerrar, en la lista de eventos y en el
+   detalle— y no tiene sentido repetir la plomería tres veces. */
+export async function descargarVentasDeEvento(turno) {
+  const csv = await csvDeVentas({ shiftId: turno.id });
+  const fecha = new Date(turno.openedAt).toISOString().slice(0, 10);
+  descargarArchivo(`ventas-${fecha}.csv`, csv, 'text/csv;charset=utf-8');
 }
 
 /* ------------------------------------------------------------

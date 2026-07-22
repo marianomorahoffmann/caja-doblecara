@@ -200,12 +200,22 @@ body {
 /* ---------- Lista de eventos (Fase 1) ---------- */
 
 .lista-eventos { list-style: none; margin: 0; padding: 0; }
-.evento-item { border-bottom: 1px solid var(--border); }
+
+/* La fila lleva dos acciones distintas: abrir el detalle (la zona de
+   datos) y descargar el CSV. Por eso es un contenedor flex y no un
+   botón gigante. */
+.evento-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
 .evento-item:last-child { border-bottom: none; }
 
-/* Toda la fila abre el detalle del evento. */
+/* La zona de datos abre el detalle del evento. */
 .evento-abrir {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;

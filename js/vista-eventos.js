@@ -15,11 +15,13 @@
 
 import { el, formatearCLP } from './ui.js';
 import * as turnos from './turnos.js';
+import * as exportar from './exportar.js';
 import { bloqueResumen, bloqueEfectivo, crearListaVentas } from './piezas-evento.js';
 
 export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
   const estado = {
     viendoId: null,     // evento pasado que se está inspeccionando
+    error: null,
   };
 
   let lista = [];
@@ -87,6 +89,9 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
     const abierto = !turno.closedAt;
     const dif = turno.difference ?? 0;
 
+    /* El botón de exportar va FUERA del que abre el detalle: un botón
+       dentro de otro botón no es HTML válido, y además tocar "CSV" no
+       debería llevarte a otra pantalla. */
     return el('li', { class: 'evento-item' }, [
       el('button', {
         class: 'evento-abrir',
@@ -103,7 +108,17 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
         ]),
         el('span', { class: 'venta-chevron', 'aria-hidden': 'true', text: '›' }),
       ]),
+      el('button', {
+        class: 'btn btn-sm', text: 'CSV',
+        title: 'Descargar las ventas de este evento para Excel',
+        onclick: () => descargarCsv(turno),
+      }),
     ]);
+  }
+
+  function descargarCsv(turno) {
+    exportar.descargarVentasDeEvento(turno)
+      .catch((err) => { estado.error = err.message; pintar(); });
   }
 
   /* ---------- Detalle de un evento (solo lectura) ---------- */
@@ -125,7 +140,12 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
         el('p', { class: 'muted', text: turno.closedAt
           ? 'Evento cerrado. Se muestra tal como quedó: no se puede modificar.'
           : 'Este evento sigue abierto.' }),
+        el('button', {
+          class: 'btn btn-primary', text: 'Descargar ventas (.csv)',
+          onclick: () => descargarCsv(turno),
+        }),
       ]),
+      estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
       bloqueResumen(turno, resumen),
       bloqueEfectivo(turno, resumen, { editable: false }),
       bloqueInventario(turno),

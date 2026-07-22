@@ -33,7 +33,14 @@ function validar({ name, basePrice }) {
   const nombre = (name ?? '').trim();
   if (!nombre) throw new Error('El nombre del producto no puede estar vacío.');
 
-  const precio = Number(basePrice);
+  /* El precio se chequea como TEXTO antes de convertirlo. Si no, un campo
+     vacío pasaría inadvertido: Number('') es 0, así que un producto sin
+     precio quedaría cargado en $0 y se vendería gratis sin que nadie lo
+     note hasta cuadrar la caja. */
+  const textoPrecio = String(basePrice ?? '').trim();
+  if (textoPrecio === '') throw new Error('Falta el precio del producto.');
+
+  const precio = Number(textoPrecio);
   if (!Number.isFinite(precio) || precio < 0) {
     throw new Error('El precio debe ser un número mayor o igual a 0.');
   }
