@@ -54,14 +54,16 @@
 
   <header class="app-header">
     <div class="brand">
-      <!-- Version blanca del sello, sobre el fondo negro de la app.
-           alt="" y aria-hidden porque el nombre ya esta en el <h1> de al lado;
-           anunciarlo dos veces solo estorba a un lector de pantalla. -->
-      <img class="brand-mark" src="img/logo-blanco.png" alt="" aria-hidden="true" width="40" height="40">
-      <div>
-        <h1>Caja Doblecara</h1>
-        <p class="brand-sub">Punto de venta para eventos</p>
-      </div>
+      <!-- Lockup apaisado en negativo (arte blanco sobre transparente), que es
+           la version que corresponde sobre el fondo negro de la app.
+
+           El logo va DENTRO del <h1> y su alt es el nombre de la app: asi el
+           titulo de la pagina existe para un lector de pantalla sin repetir
+           en texto lo que la imagen ya dice. -->
+      <h1 class="brand-titulo">
+        <img class="brand-logo" src="img/logo-apaisado.png" alt="Caja Doblecara" width="150" height="41">
+      </h1>
+      <p class="brand-sub">Punto de venta para eventos</p>
     </div>
 
     <!-- Indicador de estado. Se actualiza desde JS.
@@ -136,6 +138,13 @@
          La llena js/vista-datos.js. -->
     <section class="view" data-view="datos" hidden></section>
   </main>
+
+  <!-- Cierre de página: el recuadro de marca, discreto.
+       alt="" y aria-hidden porque es decorativo — la marca ya se anuncia
+       en el encabezado, y repetirla acá solo estorbaría. -->
+  <footer class="app-footer">
+    <img class="footer-logo" src="img/logo-recuadro.png" alt="" aria-hidden="true" width="96" height="69">
+  </footer>
 
   <!-- type="module" hace dos cosas importantes:
        1. Permite usar import/export entre archivos JS.

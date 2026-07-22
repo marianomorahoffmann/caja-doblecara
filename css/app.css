@@ -32,18 +32,36 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
-.brand { display: flex; align-items: center; gap: var(--space-3); }
+/* El lockup es ancho, así que la bajada va debajo y no al lado. */
+.brand { display: flex; flex-direction: column; gap: var(--space-1); }
 
-/* El sello ya es circular y viene en blanco sobre transparente,
-   asi que no necesita fondo ni recorte: se apoya directo en el negro. */
-.brand-mark {
-  width: 40px;
-  height: 40px;
-  display: block;
+/* El <h1> solo contiene la imagen: sin margen ni tamaño de fuente propio.
+   El arte viene blanco sobre transparente, así que se apoya directo en el
+   negro, sin fondo ni recorte. */
+.brand-titulo { margin: 0; }
+.brand-logo { display: block; width: 150px; height: auto; }
+
+.brand-sub { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
+
+/* ---------- Cierre de página ---------- */
+
+.app-footer {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-6);
+  padding: var(--space-6) var(--space-5);
+  border-top: 1px solid var(--border);
 }
 
-.app-header h1 { margin: 0; font-size: 1.05rem; font-weight: 600; }
-.brand-sub { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
+/* Atenuado: es una firma de cierre, no un elemento que pida atención.
+   Se aviva un poco al pasar el mouse. */
+.footer-logo {
+  width: 96px;
+  height: auto;
+  opacity: 0.3;
+  transition: opacity var(--t);
+}
+.footer-logo:hover { opacity: 0.6; }
 
 /* ---------- Indicador de estado ---------- */
 
