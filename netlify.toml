@@ -1,0 +1,19 @@
+# ============================================================
+# Configuración de Netlify
+# ------------------------------------------------------------
+# Publicando desde GitHub, Netlify sube lo que haya en la carpeta
+# indicada en 'publish'. Acá esa carpeta es publicar/, que NO está en el
+# repo (la ignora .gitignore): la arma este build a partir del código.
+#
+# Por qué no publicar la raíz del repo, que sería más simple: adentro
+# está marca/, 1,5 MB de originales de la marca del colectivo que la app
+# no usa y que no tienen por qué quedar accesibles en una URL pública.
+# publicar.py existe justamente para dejarlos afuera.
+#
+# publicar.py es Python de biblioteca estándar, sin dependencias: no
+# hace falta instalar nada antes de correrlo.
+# ============================================================
+
+[build]
+  command = "python3 publicar.py"
+  publish = "publicar"
