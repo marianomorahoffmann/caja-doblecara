@@ -269,6 +269,27 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
 
     const suma = () => ventas.DEVOLUCIONES.reduce((s, p) => s + (Number(estado.montosDevolucion[p.valor]) || 0), 0);
 
+    /* El botón va antes que refrescar(), que es quien lo habilita según
+       cuánto falta. Declarado después también andaba —refrescar() recién
+       se ejecuta al final— pero obligaba a leer el archivo salteado. */
+    const confirmar = el('button', {
+      class: 'btn btn-sm btn-peligro', type: 'button', text: 'Confirmar anulación',
+      onclick: () => {
+        /* Se apaga en el acto y no se vuelve a encender: la anulación
+           reemplaza este formulario por la lista repintada, así que este
+           botón ya no existe después. Sin esto, un doble click mandaba
+           dos anulaciones de la misma venta. */
+        confirmar.disabled = true;
+
+        const refunds = ventas.DEVOLUCIONES
+          .map((p) => ({ method: p.valor, amount: Number(estado.montosDevolucion[p.valor]) || 0 }))
+          .filter((r) => r.amount > 0);
+        estado.anulandoId = null;
+        estado.montosDevolucion = {};
+        alAnular(venta.id, refunds);
+      },
+    });
+
     function refrescar() {
       const falta = venta.total - suma();
       if (falta === 0) { faltaSpan.textContent = 'Listo'; faltaSpan.className = 'mixto-falta mixto-ok'; }
@@ -303,18 +324,6 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
           refrescar();
         },
       })));
-
-    const confirmar = el('button', {
-      class: 'btn btn-sm btn-peligro', type: 'button', text: 'Confirmar anulación',
-      onclick: () => {
-        const refunds = ventas.DEVOLUCIONES
-          .map((p) => ({ method: p.valor, amount: Number(estado.montosDevolucion[p.valor]) || 0 }))
-          .filter((r) => r.amount > 0);
-        estado.anulandoId = null;
-        estado.montosDevolucion = {};
-        alAnular(venta.id, refunds);
-      },
-    });
 
     refrescar();
 

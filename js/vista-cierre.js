@@ -24,6 +24,11 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
     conteoStock: {},   // variantId -> texto tecleado
     error: null,
     resultado: null,   // { turno, resumen } una vez cerrado
+    /* Hay un cierre en curso. Igual que en la caja: cerrar es asincrónico
+       y el botón seguía clickeable mientras tanto. Acá el segundo intento
+       no llegaba a hacer daño (cerrarTurno revalida contra la base), pero
+       terminaba en un "El evento ya está cerrado" que no explica nada. */
+    cerrando: false,
   };
 
   let turno = null;
@@ -157,15 +162,22 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
     ]);
   }
 
-  function cerrar() {
+  function cerrar(evento) {
+    if (estado.cerrando) return;
+    estado.cerrando = true;
+    if (evento?.currentTarget) evento.currentTarget.disabled = true;
+
     const conteoFinal = planas.map((v) => ({
       variantId: v.variantId,
       contado: Number(estado.conteoStock[v.variantId]),
     }));
 
     turnos.cerrarTurno(turno.id, { countedCash: estado.conteoMonto, conteoFinal })
-      .then((cierre) => { estado.error = null; estado.resultado = cierre; pintar(); })
-      .catch((err) => { estado.error = err.message; pintar(); });
+      .then((cierre) => { estado.error = null; estado.resultado = cierre; })
+      .catch((err) => { estado.error = err.message; })
+      // pintar() en los dos casos: si falló, el repintado vuelve a dejar
+      // el botón habilitado para poder reintentar.
+      .finally(() => { estado.cerrando = false; pintar(); });
   }
 
   /* ---------- Resultado ---------- */
@@ -247,7 +259,6 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
     ]);
   }
 
-  refrescar();
-
+  // Los datos los pide el router al mostrar la pantalla (ver app.js).
   return { refrescar };
 }

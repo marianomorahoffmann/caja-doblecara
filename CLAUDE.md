@@ -61,6 +61,22 @@ vieja.
 **Persistencia de datos.** IndexedDB como almacén vivo, más respaldo a
 `.json` y export de ventas para Excel (pantalla "Datos", `js/exportar.js`).
 
+**Quién carga los datos: el router, y solo el router.** Cada
+`montarVistaX` arma su estructura y devuelve `{ refrescar }`, pero **no**
+lee nada; los datos llegan cuando la pantalla se muestra. La excepción es
+`vista-datos.js`, que no vive en el router: sus datos se cargan al abrir
+el panel de configuración (y así los conteos son los de ese momento).
+Cuando cada vista se refrescaba sola al montarse, arrancar la app
+disparaba nueve lecturas del catálogo para dibujar seis pantallas que
+nadie estaba mirando.
+
+**Toda acción asincrónica lleva guarda de re-entrada.** Cobrar, abrir y
+cerrar un evento, anular, guardar un producto o una banda, borrar y
+restaurar: todas apagan su disparador al primer click. El caso que lo
+motivó fue Cobrar —un doble click registraba dos ventas y descuadraba la
+caja sin dejar rastro—, pero el patrón se aplica a todas: son operaciones
+que escriben en la base, y un click de más nunca debería significar dos.
+
 **Por qué CSV y no `.xlsx`.** Un `.xlsx` es un ZIP con XML adentro; armarlo
 sin librerías (la regla del proyecto) se puede, pero si algo sale mal Excel
 directamente **se niega a abrir el archivo**. Un CSV lo abre con doble clic y

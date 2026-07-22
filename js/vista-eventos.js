@@ -228,7 +228,6 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
     ]);
   }
 
-  refrescar();
-
+  // Los datos los pide el router al mostrar la pantalla (ver app.js).
   return { refrescar };
 }

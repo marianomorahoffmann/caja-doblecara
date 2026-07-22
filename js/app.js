@@ -437,18 +437,20 @@ function prepararBotonInstalar() {
    primero.
    ------------------------------------------------------------ */
 
-function configurarPaneles() {
+function configurarPaneles({ alAbrirConfig } = {}) {
   const paneles = [
     { boton: document.getElementById('status'), panel: document.getElementById('panel-estado') },
-    { boton: document.getElementById('btn-config'), panel: document.getElementById('panel-config') },
+    { boton: document.getElementById('btn-config'), panel: document.getElementById('panel-config'), alAbrir: alAbrirConfig },
   ];
 
   function alternar(objetivo) {
-    for (const { boton, panel } of paneles) {
+    for (const { boton, panel, alAbrir } of paneles) {
       const abrir = panel === objetivo && panel.hidden;
       panel.hidden = !abrir;
       boton.setAttribute('aria-expanded', String(abrir));
       boton.classList.toggle('is-active', abrir);
+      // El panel de configuración lee sus datos recién al abrirse.
+      if (abrir) alAbrir?.();
     }
   }
 
@@ -477,6 +479,13 @@ function configurarPaneles() {
 
    Sigue siendo un router en memoria (no toca la URL), lo que además
    simplifica el deploy: no hace falta redirigir rutas en el servidor.
+
+   QUIÉN CARGA LOS DATOS: el router, y solo el router. Cada montarVistaX
+   se limita a armar su estructura; los datos llegan cuando la pantalla
+   se muestra. Antes cada vista además se refrescaba sola al montarse, así
+   que arrancar la app disparaba nueve lecturas del catálogo —una por
+   pantalla, más la del router— para dibujar seis pantallas que nadie
+   estaba mirando. Con una sola dueña de la carga, se lee lo que se ve.
    ------------------------------------------------------------ */
 
 const VISTAS_DE_VENTA = ['caja', 'ventas', 'inventario'];
@@ -496,7 +505,16 @@ function crearRouter(vistas) {
       seccion.hidden = seccion.dataset.view !== nombre;
     }
     pintarNav(nombre);
-    vistas[nombre]?.refrescar();
+
+    /* Si la carga falla, la pantalla queda vacía y sin explicación. No se
+       puede hacer mucho más que decirlo —la app ya está andando y el resto
+       de las pantallas siguen sirviendo— pero quedarse mudo es lo peor:
+       en un evento nadie va a abrir la consola. */
+    vistas[nombre]?.refrescar().catch((err) => {
+      console.error(`No se pudo cargar la pantalla "${nombre}":`, err);
+      elStatus.dataset.state = 'error';
+      elStatusTexto.textContent = 'Error al cargar datos';
+    });
   }
 
   /* La barra de pestañas solo existe durante la fase de venta. En las
@@ -535,7 +553,6 @@ function crearRouter(vistas) {
 
 async function iniciar() {
   prepararBotonInstalar();
-  configurarPaneles();
 
   const seccion = (nombre) => document.querySelector(`.view[data-view="${nombre}"]`);
 
@@ -564,8 +581,15 @@ async function iniciar() {
 
   router = crearRouter(vistas);
 
-  // La configuración vive en su panel, no en una pestaña.
-  montarVistaDatos(document.getElementById('panel-config'));
+  // La configuración vive en su panel, no en una pestaña. Por eso no la
+  // maneja el router: sus datos se cargan al desplegar el panel.
+  const datos = montarVistaDatos(document.getElementById('panel-config'));
+
+  configurarPaneles({
+    alAbrirConfig: () => datos.refrescar().catch((err) => {
+      console.error('No se pudo cargar la configuración:', err);
+    }),
+  });
 
   // Dónde arrancar lo decide el estado real: si quedó un evento abierto
   // (por ejemplo, se cerró el navegador a mitad), se vuelve a la caja.

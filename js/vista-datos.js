@@ -239,7 +239,12 @@ export function montarVistaDatos(contenedor) {
       ? new Date(respaldo.exportadoEl).toLocaleString('es-CL')
       : 'fecha desconocida';
 
-    function confirmar() {
+    function confirmar(evento) {
+      // Restaurar reemplaza toda la base: que se dispare dos veces no
+      // corrompe nada (la segunda escribe lo mismo), pero son dos borrados
+      // completos seguidos y no hay razón para permitirlo.
+      if (evento?.currentTarget) evento.currentTarget.disabled = true;
+
       exportar.restaurarRespaldo(respaldo)
         .then(() => {
           estado.archivoPendiente = null;
@@ -264,7 +269,8 @@ export function montarVistaDatos(contenedor) {
     ]);
   }
 
-  refrescar();
-
+  /* Los datos los pide app.js cada vez que se ABRE el panel, no al
+     arrancar la app: así los conteos son los de ese momento y no los de
+     cuando se cargó la página hace tres horas. */
   return { refrescar };
 }

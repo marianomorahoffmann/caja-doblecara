@@ -59,7 +59,6 @@ export function montarVistaVentas(contenedor) {
       .catch((err) => { estado.error = err.message; return refrescar(); });
   }
 
-  refrescar();
-
+  // Los datos los pide el router al mostrar la pantalla (ver app.js).
   return { refrescar };
 }

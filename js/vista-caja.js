@@ -271,6 +271,14 @@ export function montarVistaCaja(contenedor) {
     const valido = estado.efectivoRecibido !== '' && Number.isFinite(recibido);
     const vuelto = recibido - total;
 
+    // La etiqueta se declara ANTES del input que la actualiza. Al revés
+    // también funciona (el listener corre mucho después, cuando la
+    // variable ya existe), pero se lee de atrás para adelante.
+    const etiquetaVuelto = el('span', {
+      class: `vuelto-monto${valido && vuelto < 0 ? ' vuelto-negativo' : ''}`,
+      text: valido ? formatearCLP(vuelto) : '—',
+    });
+
     const input = el('input', {
       type: 'number', class: 'input input-num', min: 0, step: 100,
       value: estado.efectivoRecibido, placeholder: '0',
@@ -285,11 +293,6 @@ export function montarVistaCaja(contenedor) {
         ? formatearCLP(r - total)
         : '—';
       etiquetaVuelto.classList.toggle('vuelto-negativo', input.value !== '' && r < total);
-    });
-
-    const etiquetaVuelto = el('span', {
-      class: `vuelto-monto${valido && vuelto < 0 ? ' vuelto-negativo' : ''}`,
-      text: valido ? formatearCLP(vuelto) : '—',
     });
 
     return el('div', { class: 'vuelto' }, [
@@ -407,8 +410,6 @@ export function montarVistaCaja(contenedor) {
     }
   }
 
-  // Deja la vista lista aunque todavía no se haya navegado a ella.
-  refrescar();
-
+  // Los datos los pide el router al mostrar la pantalla (ver app.js).
   return { refrescar };
 }

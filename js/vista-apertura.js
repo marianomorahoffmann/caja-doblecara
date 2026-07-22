@@ -21,7 +21,10 @@ import * as catalogo from './catalogo.js';
 import { montarVistaProductos } from './vista-productos.js';
 
 export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
-  const estado = { monto: '', titulo: '', error: null };
+  // 'abriendo': sin esta guarda, un doble click abría DOS eventos. El
+  // segundo quedaba abierto y sin ventas, y el primero desaparecía de la
+  // vista (turnoAbierto() devuelve el que encuentre primero).
+  const estado = { monto: '', titulo: '', error: null, abriendo: false };
 
   /* La pantalla se divide en dos zonas con vida propia: la cabecera se
      repinta con el estado, y el inventario se monta UNA vez y se maneja
@@ -103,13 +106,22 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
     );
   }
 
-  function abrir() {
+  function abrir(evento) {
+    if (estado.abriendo) return;
+    estado.abriendo = true;
+    if (evento?.currentTarget) evento.currentTarget.disabled = true;
+
     turnos.abrirTurno({ openingFloat: estado.monto === '' ? 0 : estado.monto, title: estado.titulo })
-      .then(() => { estado.error = null; estado.monto = ''; estado.titulo = ''; alAbrir?.(); })
-      .catch((err) => { estado.error = err.message; pintar(); });
+      .then(() => {
+        estado.error = null; estado.monto = ''; estado.titulo = '';
+        estado.abriendo = false;
+        alAbrir?.();
+      })
+      // Solo se repinta al fallar: si salió bien, alAbrir() ya nos sacó de
+      // esta pantalla y repintar volvería a habilitar un botón invisible.
+      .catch((err) => { estado.error = err.message; estado.abriendo = false; pintar(); });
   }
 
-  refrescar();
-
+  // Los datos los pide el router al mostrar la pantalla (ver app.js).
   return { refrescar };
 }

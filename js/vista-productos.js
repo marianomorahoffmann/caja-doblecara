@@ -49,6 +49,12 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
        apretabas "Sí", el producto seguía ahí y no había ninguna explicación
        de por qué. Un fallo mudo es peor que un fallo feo. */
     error: null,
+    /* Hay un guardado en curso. Los tres formularios de esta pantalla lo
+       comparten porque solo uno puede estar abierto a la vez. Evita que un
+       doble click sobre "Agregar" cree la banda o el producto dos veces
+       (con nombres iguales el slug se resuelve solo, así que el duplicado
+       entraba sin protestar). */
+    guardando: false,
   };
 
   // Catálogo completo en memoria: bandas con sus productos y variantes.
@@ -100,12 +106,16 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
 
     function enviar(evento) {
       evento.preventDefault();
+      if (estado.guardando) return;
+      estado.guardando = true;
+
       const datos = { name: inputNombre.value };
       b.borrador = datos;
       bandas.crearBanda(datos)
         .then(() => { b.error = null; b.borrador = { name: '' }; return refrescar(); })
         .then(() => contenedor.querySelector('#add-banda-nombre')?.focus())
-        .catch((err) => { b.error = err.message; pintar(); contenedor.querySelector('#add-banda-nombre')?.focus(); });
+        .catch((err) => { b.error = err.message; pintar(); contenedor.querySelector('#add-banda-nombre')?.focus(); })
+        .finally(() => { estado.guardando = false; });
     }
 
     return el('form', { class: 'tarjeta form', onsubmit: enviar }, [
@@ -168,11 +178,15 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
 
     function enviar(evento) {
       evento.preventDefault();
+      if (estado.guardando) return;
+      estado.guardando = true;
+
       const datos = { name: inputNombre.value };
       a.borrador = datos;
       bandas.actualizarBanda(banda.id, datos)
         .then(() => { estado.activo = null; return refrescar(); })
-        .catch((err) => { a.error = err.message; pintar(); });
+        .catch((err) => { a.error = err.message; pintar(); })
+        .finally(() => { estado.guardando = false; });
     }
 
     return el('form', { class: 'grupo-cabecera form-inline', onsubmit: enviar }, [
@@ -241,6 +255,9 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
 
     function enviar(ev) {
       ev.preventDefault();
+      if (estado.guardando) return;
+      estado.guardando = true;
+
       a.borrador = {
         name: inputNombre.value,
         basePrice: inputPrecio.value,
@@ -248,7 +265,8 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
         motivo: campoMotivo ? campoMotivo.input.value : '',
       };
       guardarProducto({ modo, banda, producto, datos: a.borrador })
-        .catch((err) => { a.error = err.message; pintar(); contenedor.querySelector('#prod-nombre-activo')?.focus(); });
+        .catch((err) => { a.error = err.message; pintar(); contenedor.querySelector('#prod-nombre-activo')?.focus(); })
+        .finally(() => { estado.guardando = false; });
     }
 
     return el('form', { class: 'tarjeta form form-inline form-producto', onsubmit: enviar }, [
@@ -329,7 +347,10 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
     const si = el('button', {
       class: 'btn btn-sm btn-peligro', text: 'Sí',
       disabled: pedirMotivo ? true : null,
-      onclick: () => alConfirmar(input ? input.value.trim() : ''),
+      // Se apaga al primer click: borrar dos veces lo mismo termina en un
+      // error confuso, y con motivo obligatorio anotaría la baja dos veces
+      // en la bitácora.
+      onclick: () => { si.disabled = true; alConfirmar(input ? input.value.trim() : ''); },
     });
 
     if (input) input.addEventListener('input', () => { si.disabled = input.value.trim() === ''; });
@@ -504,9 +525,7 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
       .catch((err) => { estado.confirmando = null; estado.error = err.message; return refrescar(); });
   }
 
-  // Deja la vista lista aunque todavía no se haya navegado a ella.
-  refrescar();
-
-  // El router usa esto para refrescar los datos al entrar a la pantalla.
+  /* Los datos los pide quien monta la vista: el router al mostrar la
+     pantalla, o vista-apertura.js dentro de su propio refrescar(). */
   return { refrescar };
 }
