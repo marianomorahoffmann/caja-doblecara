@@ -451,6 +451,35 @@ body {
 .seccion-encabezado { margin-bottom: var(--space-5); }
 .seccion-encabezado h2 { margin: 0 0 var(--space-1); font-size: 1.3rem; }
 
+/* Volver es un <button> porque navega dentro de la app (no hay URL a la
+   que apuntar), pero tiene que LEERSE como un enlace: si conserva el
+   aspecto de botón compite visualmente con la acción real de la
+   pantalla, que es la que está más abajo. */
+.enlace-volver {
+  display: inline-block;
+  margin-bottom: var(--space-3);
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: color var(--t);
+}
+.enlace-volver:hover { color: var(--text); }
+
+/* El chip "Abierto" va al lado de la fecha, no debajo: sin flex, el h2
+   ocupa toda la línea y lo empuja a un renglón propio. */
+.detalle-titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-1);
+}
+.detalle-titulo h2 { margin: 0; }
+
 /* ---------- Tarjeta contenedora ---------- */
 
 /* Reutilizable: mismo fondo y borde que .card, para formularios y bloques. */
