@@ -21,3 +21,10 @@
 /sw.js
   Cache-Control: no-cache
   Service-Worker-Allowed: /
+
+# Netlify no reconoce la extensión .webmanifest y la sirve como
+# application/octet-stream. Con ese tipo, Chrome no la trata como un
+# manifiesto válido y la app deja de cumplir los criterios de instalación:
+# no aparece la opción de instalar en ningún lado, sin ningún error visible.
+/manifest.webmanifest
+  Content-Type: application/manifest+json
