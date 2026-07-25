@@ -21,10 +21,11 @@ import * as movimientos from './movimientos.js';
 import * as instalar from './instalar.js';
 import { bloqueResumen, bloqueEfectivo, bloqueMovimientos, crearListaVentas } from './piezas-evento.js';
 
-export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
+export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}) {
   const estado = {
     viendoId: null,     // evento pasado que se está inspeccionando
     error: null,
+    reabriendo: false,  // hay una reapertura en curso (guarda de re-entrada)
   };
 
   let lista = [];
@@ -170,6 +171,22 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
       .catch((err) => { estado.error = err.message; pintar(); });
   }
 
+  /* Reabrir descarta el arqueo del cierre, así que se confirma primero: no
+     es un click que uno quiera acertar de casualidad. La guarda de
+     re-entrada evita que un doble click dispare dos reaperturas. */
+  function reabrir(turno) {
+    if (estado.reabriendo) return;
+    const ok = window.confirm(
+      'Vas a reabrir este evento para seguir vendiendo. Se descarta el conteo del cierre (efectivo e inventario): se vuelve a contar al cerrar de nuevo. ¿Continuás?'
+    );
+    if (!ok) return;
+
+    estado.reabriendo = true;
+    turnos.reabrirTurno(turno.id)
+      .then(() => { estado.reabriendo = false; estado.viendoId = null; alReabrir?.(); })
+      .catch((err) => { estado.reabriendo = false; estado.error = err.message; pintar(); });
+  }
+
   /* ---------- Detalle de un evento (solo lectura) ---------- */
 
   function vistaDetalle() {
@@ -188,7 +205,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
         ].filter(Boolean)),
         turno.title ? el('p', { class: 'fila-sub', text: fecha }) : null,
         el('p', { class: 'muted', text: turno.closedAt
-          ? 'Evento cerrado. Se muestra tal como quedó: no se puede modificar.'
+          ? 'Evento cerrado. Se muestra tal como quedó. Si te cerraste de más, podés reabrirlo para seguir vendiendo.'
           : 'Este evento sigue abierto.' }),
         el('div', { class: 'form-acciones' }, [
           el('button', {
@@ -201,7 +218,13 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
             title: 'Descargar el reporte de este evento para Excel',
             onclick: () => descargarReporte(turno),
           }),
-        ]),
+          // Solo tiene sentido reabrir lo que está cerrado.
+          turno.closedAt ? el('button', {
+            class: 'btn', text: 'Reabrir evento',
+            title: 'Volver a la caja para seguir vendiendo en este evento',
+            onclick: () => reabrir(turno),
+          }) : null,
+        ].filter(Boolean)),
       ]),
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
       bloqueResumen(turno, resumen),

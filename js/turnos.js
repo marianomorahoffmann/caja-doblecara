@@ -170,6 +170,38 @@ export async function cerrarTurno(id, { countedCash, conteoFinal = [] }) {
   return { turno: cerrado, resumen };
 }
 
+/* Reabre un evento cerrado para volver a la fase de venta —seguir
+   registrando ventas o corregir algo que se cerró de más.
+
+   Descarta el arqueo del cierre (efectivo contado, diferencia y conteo de
+   inventario): ese cierre deja de valer, y se vuelve a contar al cerrar de
+   nuevo. El stock NO se toca: al cerrar quedó en lo contado, que es el
+   inventario real, así que la venta continúa desde la realidad y no desde
+   un número viejo. Y como el cierre usa el stock vivo como "esperado" (no
+   el openingStock), el próximo arqueo cuadra igual.
+
+   Solo puede haber un evento abierto a la vez. En la práctica a la lista de
+   eventos solo se llega sin ninguno abierto, pero es la clase de invariante
+   que conviene defender en la base y no confiar a la pantalla. */
+export async function reabrirTurno(id) {
+  const turno = await db.obtener(STORE, id);
+  if (!turno) throw new Error('El evento ya no existe.');
+  if (!turno.closedAt) throw new Error('El evento ya está abierto.');
+
+  const otro = await turnoAbierto();
+  if (otro) throw new Error('Hay otro evento abierto. Ciérralo antes de reabrir este.');
+
+  const reabierto = {
+    ...turno,
+    closedAt: null,
+    countedCash: null,
+    difference: null,
+    closingStock: null,
+  };
+  await db.guardar(STORE, reabierto);
+  return reabierto;
+}
+
 /* ------------------------------------------------------------
    resumenTurno — los números del turno
    ------------------------------------------------------------

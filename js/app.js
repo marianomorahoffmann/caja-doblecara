@@ -562,7 +562,12 @@ async function iniciar() {
   const irA = (nombre) => router.mostrar(nombre);
 
   const vistas = {
-    eventos: montarVistaEventos(seccion('eventos'), { alIrAApertura: () => irA('apertura') }),
+    eventos: montarVistaEventos(seccion('eventos'), {
+      alIrAApertura: () => irA('apertura'),
+      // Reabrir un evento cerrado lo vuelve el evento en curso: se sigue
+      // en la caja, igual que después de abrir uno nuevo.
+      alReabrir: () => irA('caja'),
+    }),
     apertura: montarVistaApertura(seccion('apertura'), {
       alAbrir: () => irA('caja'),
       alCancelar: () => irA('eventos'),
