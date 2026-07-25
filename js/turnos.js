@@ -247,6 +247,23 @@ export async function resumenTurno(turno) {
 
   const efectivo = porMedio.EFECTIVO ?? { cobrado: 0, devuelto: 0, neto: 0 };
 
+  /* Ventas por banda (solo activas): unidades y bruto de cada una, de la
+     que más vendió a la que menos. Es lo que se le liquida a cada banda,
+     así que hace falta al revisar el evento, no solo en el reporte. Se
+     calcula acá, donde ya están los ítems colgados de cada venta, para que
+     la pantalla y el reporte partan del mismo número. */
+  const bandas = new Map();
+  for (const venta of activas) {
+    for (const item of venta.items ?? []) {
+      const nombre = item.bandName ?? 'Sin banda';
+      const acc = bandas.get(nombre) ?? { bandName: nombre, unidades: 0, total: 0 };
+      acc.unidades += item.quantity;
+      acc.total += item.unitPrice * item.quantity;
+      bandas.set(nombre, acc);
+    }
+  }
+  const porBanda = [...bandas.values()].sort((a, b) => b.total - a.total);
+
   return {
     ventas: activas,
     anuladas,
@@ -254,8 +271,23 @@ export async function resumenTurno(turno) {
     totalVendido: activas.reduce((s, v) => s + v.total, 0),
     totalAnulado: anuladas.reduce((s, v) => s + v.total, 0),
     porMedio,
+    porBanda,
     efectivoCobrado: efectivo.cobrado,
     efectivoDevuelto: efectivo.devuelto,
     efectivoEsperado: turno.openingFloat + efectivo.cobrado - efectivo.devuelto,
+  };
+}
+
+/* Resumen liviano para la LISTA de eventos: total vendido y nº de ventas,
+   sin traer los ítems de cada venta. resumenTurno cuelga los ítems de todas
+   las ventas —lo que necesita el detalle—, pero pedir eso para cada evento
+   solo para mostrar un total en una fila sería caro. Acá alcanza con las
+   cabeceras de venta, que ya traen el total. */
+export async function resumenBreve(turnoId) {
+  const ventas = await db.ventasDeTurno(turnoId);
+  const activas = ventas.filter((v) => !v.voidedAt);
+  return {
+    totalVendido: activas.reduce((s, v) => s + v.total, 0),
+    nVentas: activas.length,
   };
 }

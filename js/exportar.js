@@ -121,21 +121,14 @@ async function csvsDeEvento(turno) {
   );
 
   // --- por-banda.csv: cuánto vendió cada banda (solo ventas activas) ---
-  const porBanda = new Map();
-  for (const venta of resumen.ventas) {
-    for (const item of venta.items ?? []) {
-      const banda = item.bandName ?? 'Sin banda';
-      const acc = porBanda.get(banda) ?? { unidades: 0, total: 0 };
-      acc.unidades += item.quantity;
-      acc.total += item.unitPrice * item.quantity;
-      porBanda.set(banda, acc);
-    }
-  }
+  // El agregado ya lo calcula resumenTurno (resumen.porBanda), así que la
+  // pantalla y este CSV no pueden discrepar. Acá se ordena alfabético —en
+  // un archivo para filtrar conviene—, no por monto como en la app.
   const porBandaCsv = armarCsv(
     ['Banda', 'Unidades vendidas', 'Total vendido'],
-    [...porBanda.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0], 'es'))
-      .map(([banda, x]) => [banda, x.unidades, x.total]),
+    [...resumen.porBanda]
+      .sort((a, b) => a.bandName.localeCompare(b.bandName, 'es'))
+      .map((b) => [b.bandName, b.unidades, b.total]),
   );
 
   // --- ventas.csv: una fila por venta, con los medios en columnas propias ---

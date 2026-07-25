@@ -231,9 +231,12 @@ body {
 .evento-abrir:hover .evento-fecha { color: var(--accent); }
 .evento-abrir:hover .venta-chevron { color: var(--text); }
 
-.evento-datos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.evento-datos { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .evento-cabeza { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .evento-fecha { font-weight: 600; transition: color var(--t); }
+/* El total del evento, empujado al extremo derecho de la fila. Mono para
+   que las cifras de eventos distintos queden alineadas en columna. */
+.evento-monto { margin-left: auto; font-family: var(--font-mono); font-weight: 600; }
 
 /* Un evento todavía abierto se marca: es el que está en curso. */
 .chip-abierto { border-color: var(--ok); color: var(--ok); }

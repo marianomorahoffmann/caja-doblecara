@@ -118,6 +118,40 @@ export function bloqueResumen(turno, resumen, { titulo } = {}) {
 }
 
 /* ------------------------------------------------------------
+   Ventas por banda: cuánto vendió (bruto) la merch de cada una
+   ------------------------------------------------------------
+   Es lo primero que se pregunta después de un evento —cuánto le toca a
+   cada banda— y antes no aparecía en ningún lado de la app: había que
+   sacar el reporte. El bruto, no "lo que le corresponde": la caja no lleva
+   comisiones (ver CLAUDE.md), el reparto según el trato se hace aparte.
+   ------------------------------------------------------------ */
+export function bloquePorBanda(resumen) {
+  const bandas = resumen.porBanda ?? [];
+  // Sin ventas activas no hay nada que liquidar: el bloque no se dibuja.
+  if (bandas.length === 0) return null;
+
+  return el('div', { class: 'tarjeta bloque' }, [
+    el('div', { class: 'bloque-cabecera' }, [
+      el('h3', { class: 'form-titulo', text: 'Ventas por banda' }),
+      el('span', { class: 'chip', text: `${bandas.length} banda${bandas.length === 1 ? '' : 's'}` }),
+    ]),
+    el('p', { class: 'ayuda', text: 'Bruto vendido de la merch de cada banda. El reparto según el trato se hace aparte.' }),
+    el('table', { class: 'tabla-medios' }, [
+      el('thead', {}, el('tr', {}, [
+        el('th', { text: 'Banda' }),
+        el('th', { class: 'num', text: 'Unidades' }),
+        el('th', { class: 'num', text: 'Total' }),
+      ])),
+      el('tbody', {}, bandas.map((b) => el('tr', {}, [
+        el('td', { text: b.bandName }),
+        el('td', { class: 'num', text: String(b.unidades) }),
+        el('td', { class: 'num fuerte', text: formatearCLP(b.total) }),
+      ]))),
+    ]),
+  ]);
+}
+
+/* ------------------------------------------------------------
    Efectivo en la caja: de dónde sale el número esperado
    ------------------------------------------------------------
    Se muestra el desglose completo para que no sea un número mágico:

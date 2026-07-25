@@ -13,13 +13,13 @@
    es donde se declara el efectivo y se revisa el stock.
    ============================================================ */
 
-import { el } from './ui.js';
+import { el, formatearCLP } from './ui.js';
 import * as turnos from './turnos.js';
 import * as exportar from './exportar.js';
 import * as informe from './informe.js';
 import * as movimientos from './movimientos.js';
 import * as instalar from './instalar.js';
-import { bloqueResumen, bloqueEfectivo, bloqueMovimientos, crearListaVentas } from './piezas-evento.js';
+import { bloqueResumen, bloquePorBanda, bloqueEfectivo, bloqueMovimientos, crearListaVentas } from './piezas-evento.js';
 
 export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}) {
   const estado = {
@@ -29,6 +29,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
   };
 
   let lista = [];
+  let breves = new Map();   // id de evento -> { totalVendido, nVentas } para la lista
   let detalle = null;   // { turno, resumen } del evento que se inspecciona
 
   // La lista de ventas del detalle va en solo lectura: sin 'alAnular'.
@@ -41,6 +42,14 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
 
   async function refrescar() {
     lista = await turnos.listarTurnos();
+
+    /* El total de cada evento para mostrarlo en su fila. Es una consulta
+       liviana por evento (solo las cabeceras de venta, no los ítems), y van
+       en paralelo. Sin esto la lista era solo fecha y título: no se veía de
+       un vistazo qué evento movió plata y cuál casi nada. */
+    breves = new Map(await Promise.all(
+      lista.map(async (t) => [t.id, await turnos.resumenBreve(t.id)]),
+    ));
 
     if (estado.viendoId) {
       const turno = await turnos.obtenerTurno(estado.viendoId);
@@ -131,9 +140,12 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
 
     // Sin título, la fecha hace ese trabajo y pasa a la línea de arriba.
     const encabezado = turno.title || fecha;
-    const sub = turno.title
+    const cuando = turno.title
       ? `${fecha} · ${abierto ? `Desde las ${hora}` : hora}`
       : (abierto ? `Desde las ${hora}` : hora);
+
+    const breve = breves.get(turno.id) ?? { totalVendido: 0, nVentas: 0 };
+    const sub = `${cuando} · ${breve.nVentas} venta${breve.nVentas === 1 ? '' : 's'}`;
 
     /* El botón de exportar va FUERA del que abre el detalle: un botón
        dentro de otro botón no es HTML válido, y además tocar "ZIP" no
@@ -148,6 +160,8 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
           el('span', { class: 'evento-cabeza' }, [
             el('span', { class: 'evento-fecha', text: encabezado }),
             abierto ? el('span', { class: 'chip chip-abierto', text: 'Abierto' }) : null,
+            // El total, a la derecha de la fila: es el dato que más se busca.
+            el('span', { class: 'evento-monto', text: formatearCLP(breve.totalVendido) }),
           ].filter(Boolean)),
           el('span', { class: 'fila-sub', text: sub }),
         ]),
@@ -228,6 +242,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
       ]),
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
       bloqueResumen(turno, resumen),
+      bloquePorBanda(resumen),
       bloqueEfectivo(turno, resumen),
       bloqueInventario(turno),
       listaVentas.nodo(resumen),
