@@ -18,7 +18,7 @@
    se crea un cache distinto y el viejo se borra en 'activate'.
    REGLA: subir esta version cada vez que se modifique cualquier
    archivo de PRECACHE. Si no, la gente sigue viendo la version vieja. */
-const CACHE_VERSION = 'caja-doblecara-v29';
+const CACHE_VERSION = 'caja-doblecara-v32';
 
 /* Lista de archivos que se guardan en el momento de instalar.
    Todo lo que la app necesita para arrancar debe estar aca.
@@ -33,6 +33,7 @@ const PRECACHE = [
   'index.html',
   'css/tokens.css',
   'css/app.css',
+  'css/informe.css',
   'js/app.js',
   'js/db.js',
   'js/ui.js',
@@ -44,6 +45,8 @@ const PRECACHE = [
   'js/movimientos.js',
   'js/instalar.js',
   'js/exportar.js',
+  'js/informe.js',
+  'js/zip.js',
   'js/respaldo-auto.js',
   'js/vista-productos.js',
   'js/vista-caja.js',

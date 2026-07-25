@@ -76,6 +76,26 @@
      precios, los totales, las horas y los conteos de stock. */
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
 
+  /* ---- Informe en papel (impresion / PDF) ----
+     El unico lugar del proyecto que INVIERTE la paleta a proposito.
+     La app es negra porque es una caja en un evento con poca luz; un
+     informe para imprimir y mandar es lo contrario: negro sobre blanco.
+     Gasta menos tinta, se lee en cualquier visor, y se ve mas serio.
+     Sigue siendo la marca —el sello es negro puro sobre blanco puro—,
+     asi que la inversion no la traiciona, la usa del otro lado.
+
+     Los estados se OSCURECEN respecto de los de pantalla: el rojo
+     #f87171 esta pensado para brillar sobre negro, y sobre papel blanco
+     se lava hasta casi no verse. En un informe, un numero en rojo tiene
+     que gritar tanto como en la caja. */
+  --papel-bg:      #ffffff;  /* la hoja */
+  --papel-text:    #0a0a0a;  /* texto principal (el mismo negro de la marca) */
+  --papel-muted:   #525252;  /* etiquetas y secundario */
+  --papel-faint:   #737373;  /* pie, metadatos */
+  --papel-linea:   #e5e5e5;  /* separadores suaves */
+  --papel-borde:   #0a0a0a;  /* lineas fuertes (bajo titulos, totales) */
+  --papel-alerta:  #b91c1c;  /* rojo oscuro: una diferencia que no cuadra */
+
   /* ---- Escala de espaciado ----
      Una escala fija en vez de numeros arbitrarios mantiene el
      ritmo visual consistente en toda la interfaz. */

@@ -84,6 +84,33 @@ no falla. Lleva BOM UTF-8 (si no, se rompen los acentos y las ñ) y separador
 `;`, que es el que espera Excel en español. Los montos van crudos (`15000`,
 sin `$` ni puntos) para que Excel los tome como números y se puedan sumar.
 
+**Por qué el informe PDF se hace con `window.print()` y no con una
+librería.** El CSV es para *trabajar* (se procesa en Excel); el informe
+(`js/informe.js`) es para *leer y mandar*: un documento ya armado que
+resume el evento. No generamos el PDF nosotros —eso obligaría a empaquetar
+una librería local de cientos de KB, contra la regla de cero
+dependencias—; armamos las hojas en HTML, las mostramos como **vista
+previa a pantalla completa** (cada una tamaño A4, con márgenes y sombra,
+tal como van a salir) y el botón "Guardar como PDF" dispara la impresión
+del navegador. Sale un PDF de verdad (texto seleccionable, pocos KB) sin
+sumar una sola dependencia, por el mismo criterio que hizo elegir CSV
+sobre `.xlsx`. La preview vive fuera del flujo de la app: la clase
+`informe-abierto` en `<html>` enciende el telón y, al imprimir, esconde
+todo menos las hojas.
+- Está pensado **por destinatario**, no como un bloque único: hoja 1 el
+  arqueo (con medios de pago), una hoja por banda con su bruto, y al final
+  el registro cronológico de todas las ventas. Cada bloque arranca en hoja
+  nueva (`break-after: page`), así se le manda a cada banda su página sin
+  recortar nada.
+- La hoja de cada banda muestra el **bruto** vendido de su merch, no "lo
+  que le corresponde": la caja no lleva comisiones a propósito (ver arriba),
+  y el reparto según el trato se hace aparte.
+- Es el único lugar que **invierte la paleta** a propósito: negro sobre
+  blanco (menos tinta, se lee en cualquier visor). Los tokens `--papel-*`
+  de `css/tokens.css` la definen; los estados se oscurecen porque el rojo
+  de pantalla se lava sobre papel. Ojo: el logo de la app es blanco sobre
+  transparente, invisible sobre papel, así que acá la marca va como texto.
+
 **El respaldo es la red de seguridad.** Guarda los seis almacenes completos.
 Restaurar **reemplaza todo** y corre en una sola transacción
 (`db.reemplazarTodo`): si falla a mitad, la base queda como estaba, en vez de
@@ -256,6 +283,7 @@ manifest.webmanifest    hace la app instalable
 sw.js                   service worker: cachea todo para offline
 css/tokens.css          colores, espaciado, tipografía  ← la marca vive acá
 css/app.css             estilos, consumen los tokens
+css/informe.css         estilos del informe imprimible (casi todo @media print)
 js/db.js                capa de datos: IndexedDB, esquema y acceso
 js/ui.js                helpers: el(), formatearCLP(), fechaLocal(), generarSlug()
 js/bandas.js            dominio de bandas: reglas, validación, guarda de borrado
@@ -268,6 +296,7 @@ js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
 js/movimientos.js       bitácora: qué se tocó del catálogo durante un evento
 js/instalar.js          la oferta de instalar la PWA, compartida por dos pantallas
 js/exportar.js          salida de datos: CSV de ventas, respaldo y restauración
+js/informe.js           informe del evento en PDF (window.print), por destinatario
 js/respaldo-auto.js     copia automática a una carpeta real, cada 15 minutos
 js/piezas-evento.js     bloques compartidos: resumen, efectivo, ventas, movimientos
 js/vista-eventos.js     FASE 1 — lista de eventos y detalle de uno pasado

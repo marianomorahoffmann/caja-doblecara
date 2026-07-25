@@ -16,6 +16,7 @@
 import { el } from './ui.js';
 import * as turnos from './turnos.js';
 import * as exportar from './exportar.js';
+import * as informe from './informe.js';
 import * as movimientos from './movimientos.js';
 import * as instalar from './instalar.js';
 import { bloqueResumen, bloqueEfectivo, bloqueMovimientos, crearListaVentas } from './piezas-evento.js';
@@ -134,7 +135,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
       : (abierto ? `Desde las ${hora}` : hora);
 
     /* El botón de exportar va FUERA del que abre el detalle: un botón
-       dentro de otro botón no es HTML válido, y además tocar "CSV" no
+       dentro de otro botón no es HTML válido, y además tocar "ZIP" no
        debería llevarte a otra pantalla. */
     return el('li', { class: 'evento-item' }, [
       el('button', {
@@ -152,15 +153,20 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
         el('span', { class: 'venta-chevron', 'aria-hidden': 'true', text: '›' }),
       ]),
       el('button', {
-        class: 'btn btn-sm', text: 'CSV',
-        title: 'Descargar las ventas de este evento para Excel',
-        onclick: () => descargarCsv(turno),
+        class: 'btn btn-sm', text: 'ZIP',
+        title: 'Descargar el reporte de este evento para Excel',
+        onclick: () => descargarReporte(turno),
       }),
     ]);
   }
 
-  function descargarCsv(turno) {
-    exportar.descargarVentasDeEvento(turno)
+  function descargarReporte(turno) {
+    exportar.descargarReporteDeEvento(turno)
+      .catch((err) => { estado.error = err.message; pintar(); });
+  }
+
+  function imprimirInforme(turno) {
+    informe.abrirInformeDeEvento(turno)
       .catch((err) => { estado.error = err.message; pintar(); });
   }
 
@@ -184,10 +190,18 @@ export function montarVistaEventos(contenedor, { alIrAApertura } = {}) {
         el('p', { class: 'muted', text: turno.closedAt
           ? 'Evento cerrado. Se muestra tal como quedó: no se puede modificar.'
           : 'Este evento sigue abierto.' }),
-        el('button', {
-          class: 'btn btn-primary', text: 'Descargar ventas (.csv)',
-          onclick: () => descargarCsv(turno),
-        }),
+        el('div', { class: 'form-acciones' }, [
+          el('button', {
+            class: 'btn btn-primary', text: 'Informe (PDF)',
+            title: 'Abrir el informe para imprimir o guardar como PDF',
+            onclick: () => imprimirInforme(turno),
+          }),
+          el('button', {
+            class: 'btn', text: 'Datos (.zip)',
+            title: 'Descargar el reporte de este evento para Excel',
+            onclick: () => descargarReporte(turno),
+          }),
+        ]),
       ]),
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
       bloqueResumen(turno, resumen),
