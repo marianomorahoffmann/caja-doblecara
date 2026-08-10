@@ -300,7 +300,9 @@ function hojaVentas(turno, resumen) {
 
   return el('div', { class: 'informe-hoja' }, [
     cabeceraHoja(turno, 'Registro de ventas'),
-    el('section', { class: 'informe-seccion' }, [
+    // 'larga' porque esta sección puede medir varias páginas: se deja
+    // partir a propósito (ver css/informe.css).
+    el('section', { class: 'informe-seccion informe-seccion-larga' }, [
       tituloSeccion(`Todas las ventas (${lista.length})`),
       cuerpo,
     ]),

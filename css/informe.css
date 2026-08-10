@@ -142,7 +142,14 @@ html.informe-abierto #informe-print {
 }
 
 /* ---- Secciones ---- */
+/* Se evita partirlas: el arqueo o los medios de pago cortados a la mitad
+   por un salto de página se leen mal. */
 .informe-seccion { margin-bottom: 28px; break-inside: avoid; }
+/* Salvo la del registro de ventas, que es MÁS ALTA QUE UNA PÁGINA. Ahí
+   "no partir" es imposible de cumplir: el navegador la empuja a una hoja
+   nueva (dejando la anterior casi en blanco) y la parte igual. Lo que no
+   se debe partir es cada venta, y de eso ya se encarga .informe-venta. */
+.informe-seccion-larga { break-inside: auto; }
 .informe-seccion-titulo {
   font-size: 11px;
   font-weight: 600;
@@ -274,11 +281,26 @@ html.informe-abierto #informe-print {
 
   html.informe-abierto { overflow: visible; }
 
+  /* El fondo negro de la app tiene que irse: body sigue pintando su
+     var(--bg) detrás de todo, y como la hoja ya no ocupa la página entera
+     (min-height:0, abajo), ese negro aparecía como un bloque de tinta
+     rellenando lo que sobra de cada página. En papel el fondo es el papel. */
+  html.informe-abierto,
+  html.informe-abierto body {
+    background: var(--papel-bg);
+    min-height: 0;
+  }
+
   /* Solo se imprime el informe: la app entera se esconde. */
   html.informe-abierto body > *:not(#informe-print) { display: none !important; }
 
-  /* El contenedor deja de ser un telón flotante y vuelve al flujo normal. */
-  #informe-print {
+  /* El contenedor deja de ser un telón flotante y vuelve al flujo normal.
+     El selector repite html.informe-abierto porque tiene que GANARLE al de
+     pantalla, y @media no suma especificidad: con solo #informe-print, el
+     position:fixed + overflow:auto de arriba seguía ganando y el navegador
+     imprimía únicamente lo que entraba en la ventana — una sola página, sin
+     importar cuántas hojas tuviera el informe. */
+  html.informe-abierto #informe-print {
     position: static;
     inset: auto;
     overflow: visible;
