@@ -16,6 +16,7 @@
 import { el, formatearCLP } from './ui.js';
 import * as ventas from './ventas.js';
 import * as movimientos from './movimientos.js';
+import * as ajustes from './ajustes.js';
 
 /* ------------------------------------------------------------
    Movimientos: qué se tocó del catálogo durante el evento
@@ -122,31 +123,49 @@ export function bloqueResumen(turno, resumen, { titulo } = {}) {
    ------------------------------------------------------------
    Es lo primero que se pregunta después de un evento —cuánto le toca a
    cada banda— y antes no aparecía en ningún lado de la app: había que
-   sacar el reporte. El bruto, no "lo que le corresponde": la caja no lleva
-   comisiones (ver CLAUDE.md), el reparto según el trato se hace aparte.
+   sacar el reporte. No es "lo que le corresponde": el reparto según el
+   trato se hace aparte, la caja no lleva comisiones de banda (ver
+   CLAUDE.md). Lo único que sí se descuenta es la comisión de la tarjeta,
+   que no es un reparto sino plata que nunca entró a la caja.
+
+   Las columnas de comisión aparecen solo si hay comisión. Con 0% —o sin
+   ninguna venta con tarjeta— la tabla queda igual que antes: banda,
+   unidades y total, sin dos columnas de ceros.
    ------------------------------------------------------------ */
-export function bloquePorBanda(resumen) {
+export function bloquePorBanda(resumen, { pctComision = 0 } = {}) {
   const bandas = resumen.porBanda ?? [];
   // Sin ventas activas no hay nada que liquidar: el bloque no se dibuja.
   if (bandas.length === 0) return null;
+
+  const filas = bandas.map((b) => ({
+    ...b,
+    comision: ajustes.comisionSobre(b.baseTarjeta ?? 0, pctComision),
+  }));
+  const conComision = filas.some((f) => f.comision > 0);
 
   return el('div', { class: 'tarjeta bloque' }, [
     el('div', { class: 'bloque-cabecera' }, [
       el('h3', { class: 'form-titulo', text: 'Ventas por banda' }),
       el('span', { class: 'chip', text: `${bandas.length} banda${bandas.length === 1 ? '' : 's'}` }),
     ]),
-    el('p', { class: 'ayuda', text: 'Bruto vendido de la merch de cada banda. El reparto según el trato se hace aparte.' }),
+    el('p', { class: 'ayuda', text: conComision
+      ? `Vendido de la merch de cada banda, menos la comisión de tarjeta (${ajustes.formatearPorcentaje(pctComision)}) sobre lo suyo que se pagó con ella. Es lo mismo que dice el informe. El reparto según el trato se hace aparte.`
+      : 'Bruto vendido de la merch de cada banda. El reparto según el trato se hace aparte.' }),
     el('table', { class: 'tabla-medios' }, [
       el('thead', {}, el('tr', {}, [
         el('th', { text: 'Banda' }),
         el('th', { class: 'num', text: 'Unidades' }),
-        el('th', { class: 'num', text: 'Total' }),
-      ])),
-      el('tbody', {}, bandas.map((b) => el('tr', {}, [
+        el('th', { class: 'num', text: conComision ? 'Bruto' : 'Total' }),
+        conComision ? el('th', { class: 'num', text: 'Comisión' }) : null,
+        conComision ? el('th', { class: 'num', text: 'A repartir' }) : null,
+      ].filter(Boolean))),
+      el('tbody', {}, filas.map((b) => el('tr', {}, [
         el('td', { text: b.bandName }),
         el('td', { class: 'num', text: String(b.unidades) }),
-        el('td', { class: 'num fuerte', text: formatearCLP(b.total) }),
-      ]))),
+        el('td', { class: 'num' + (conComision ? '' : ' fuerte'), text: formatearCLP(b.total) }),
+        conComision ? el('td', { class: 'num', text: b.comision > 0 ? '−' + formatearCLP(b.comision) : '—' }) : null,
+        conComision ? el('td', { class: 'num fuerte', text: formatearCLP(b.total - b.comision) }) : null,
+      ].filter(Boolean)))),
     ]),
   ]);
 }

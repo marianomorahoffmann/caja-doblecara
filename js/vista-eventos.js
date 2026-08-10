@@ -4,10 +4,15 @@
    Es lo primero que se ve cuando no hay ningún evento abierto, y
    tiene una sola tarea principal: abrir uno.
 
-   Debajo, la lista de eventos anteriores. Tocar uno abre su detalle
-   en SOLO LECTURA: el mismo resumen y la misma lista de ventas que
-   se ven durante el evento, pero sin poder tocar nada. Un evento
-   cerrado es un hecho consumado.
+   Debajo, la lista de eventos anteriores. Tocar uno abre su detalle:
+   el mismo resumen y la misma lista de ventas que se ven durante el
+   evento, pero sin poder tocar nada. Un evento cerrado es un hecho
+   consumado.
+
+   Con una excepción, la comisión de tarjeta. Lo consumado es lo que se
+   vendió y lo que se contó; cuánto se quedó el proveedor del posnet se
+   sabe después, cuando llega su liquidación, y no cambia ninguna venta
+   ni el arqueo (ver bloqueComision más abajo).
 
    Abrir un evento no se resuelve acá: lleva a vista-apertura.js, que
    es donde se declara el efectivo y se revisa el stock.
@@ -19,13 +24,21 @@ import * as exportar from './exportar.js';
 import * as informe from './informe.js';
 import * as movimientos from './movimientos.js';
 import * as instalar from './instalar.js';
+import * as ventasDom from './ventas.js';
+import * as ajustes from './ajustes.js';
 import { bloqueResumen, bloquePorBanda, bloqueEfectivo, bloqueMovimientos, crearListaVentas } from './piezas-evento.js';
 
 export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}) {
   const estado = {
     viendoId: null,     // evento pasado que se está inspeccionando
     error: null,
+    aviso: null,        // confirmación de un cambio (la comisión guardada)
     reabriendo: false,  // hay una reapertura en curso (guarda de re-entrada)
+    guardandoComision: false,
+    // Lo que se está tecleando en el campo de comisión; null = mostrar lo
+    // que rige. Sobrevive a los repintados, que es lo que hace falta
+    // cuando el valor se rechaza y hay que ver qué se escribió.
+    comisionTexto: null,
   };
 
   let lista = [];
@@ -58,6 +71,9 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
             turno,
             resumen: await turnos.resumenTurno(turno),
             movimientos: await movimientos.listarDeTurno(turno.id),
+            // La comisión que rige para este evento: la suya, o el ajuste
+            // general si todavía no se decidió ninguna.
+            pctComision: await turnos.comisionDeTurno(turno),
           }
         : null;
       if (!detalle) estado.viendoId = null;
@@ -153,7 +169,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
     return el('li', { class: 'evento-item' }, [
       el('button', {
         class: 'evento-abrir',
-        onclick: () => { estado.viendoId = turno.id; refrescar(); },
+        onclick: () => { estado.viendoId = turno.id; limpiarEdicion(); refrescar(); },
       }, [
         // span y no div: dentro de un <button> solo va contenido de texto.
         el('span', { class: 'evento-datos' }, [
@@ -201,7 +217,15 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
       .catch((err) => { estado.reabriendo = false; estado.error = err.message; pintar(); });
   }
 
-  /* ---------- Detalle de un evento (solo lectura) ---------- */
+  /* Al entrar o salir de un detalle se descartan los mensajes y lo que
+     hubiera a medio escribir: son de ese evento, no del siguiente. */
+  function limpiarEdicion() {
+    estado.error = null;
+    estado.aviso = null;
+    estado.comisionTexto = null;
+  }
+
+  /* ---------- Detalle de un evento (casi todo, solo lectura) ---------- */
 
   function vistaDetalle() {
     const { turno, resumen } = detalle;
@@ -211,7 +235,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
       el('div', { class: 'seccion-encabezado' }, [
         el('button', {
           class: 'enlace-volver', text: '‹ Volver a eventos',
-          onclick: () => { estado.viendoId = null; refrescar(); },
+          onclick: () => { estado.viendoId = null; limpiarEdicion(); refrescar(); },
         }),
         el('div', { class: 'detalle-titulo' }, [
           el('h2', { text: turno.title || fecha }),
@@ -241,13 +265,101 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
         ].filter(Boolean)),
       ]),
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
+      estado.aviso ? el('p', { class: 'ayuda ayuda-ok', role: 'status', text: estado.aviso }) : null,
       bloqueResumen(turno, resumen),
-      bloquePorBanda(resumen),
+      bloquePorBanda(resumen, { pctComision: detalle.pctComision }),
+      bloqueComision(turno, resumen),
       bloqueEfectivo(turno, resumen),
       bloqueInventario(turno),
       listaVentas.nodo(resumen),
       bloqueMovimientos(detalle.movimientos),
     ];
+  }
+
+  /* ---------- Comisión de tarjeta de este evento ----------
+     El único campo editable del detalle, y es a propósito: el porcentaje
+     real se sabe cuando llega la liquidación del proveedor, o sea después
+     del evento. Corregirlo acá no toca ninguna venta ni el arqueo —esa
+     plata nunca estuvo en el cajón—, solo cambia lo que el informe le
+     descuenta a cada banda. Lo consumado de un cierre es lo que se vendió
+     y lo que se contó, no lo que terminó cobrando el banco.
+
+     Si no hubo ni un peso cobrado con tarjeta el bloque no se dibuja: no
+     hay nada sobre qué aplicar un porcentaje. */
+  function bloqueComision(turno, resumen) {
+    const cobradoTarjeta = resumen.porMedio[ventasDom.TARJETA]?.cobrado ?? 0;
+    if (cobradoTarjeta === 0) return null;
+
+    const pct = detalle.pctComision;
+    const comision = ajustes.comisionSobre(cobradoTarjeta, pct);
+    // null = nunca se decidió para este evento; se está usando el general.
+    const propia = turno.cardFeePct != null;
+
+    const input = el('input', {
+      class: 'input input-num',
+      id: 'comision-evento',
+      type: 'number', min: '0', max: '100', step: '0.01', inputmode: 'decimal',
+      value: estado.comisionTexto ?? String(pct),
+      oninput: (evento) => { estado.comisionTexto = evento.currentTarget.value; },
+    });
+
+    return el('div', { class: 'tarjeta bloque' }, [
+      el('div', { class: 'bloque-cabecera' }, [
+        el('h3', { class: 'form-titulo', text: 'Comisión de tarjeta' }),
+        el('span', { class: 'chip', text: propia ? 'Propia del evento' : 'Del ajuste general' }),
+      ]),
+      el('p', { class: 'ayuda', text: 'Lo que se queda el proveedor de la tarjeta. Si la liquidación llegó con otro porcentaje, corrígelo acá: cambia lo que el informe le descuenta a cada banda, y no toca las ventas ni el arqueo de efectivo.' }),
+
+      el('div', { class: 'linea-calculo' }, [
+        el('span', { text: 'Cobrado con tarjeta' }),
+        el('span', { class: 'precio', text: formatearCLP(cobradoTarjeta) }),
+      ]),
+      el('div', { class: 'linea-calculo linea-total' }, [
+        el('span', { text: `Comisión (${ajustes.formatearPorcentaje(pct)})` }),
+        el('span', { class: 'precio fuerte', text: comision > 0 ? '−' + formatearCLP(comision) : '—' }),
+      ]),
+
+      el('div', { class: 'form-fila' }, [
+        el('div', { class: 'campo' }, [
+          el('label', { for: 'comision-evento', text: 'Porcentaje (%)' }),
+          input,
+        ]),
+        el('div', { class: 'campo campo-boton' }, [
+          el('button', {
+            class: 'btn btn-primary',
+            text: 'Guardar para este evento',
+            disabled: estado.guardandoComision ? true : null,
+            onclick: () => guardarComision(turno, input.value),
+          }),
+        ]),
+      ]),
+
+      propia
+        ? null
+        : el('p', { class: 'ayuda', text: 'Todavía usa el valor general. Al guardar, este evento pasa a tener el suyo y deja de moverse si el general cambia.' }),
+    ].filter(Boolean));
+  }
+
+  /* Guarda de re-entrada como toda escritura de la app. Después de guardar
+     hay que refrescar: la comisión cambia la tabla por banda de arriba. */
+  function guardarComision(turno, valor) {
+    if (estado.guardandoComision) return;
+    estado.guardandoComision = true;
+    estado.error = null;
+    estado.aviso = null;
+
+    turnos.fijarComisionTarjeta(turno.id, valor)
+      .then((actualizado) => {
+        estado.guardandoComision = false;
+        estado.comisionTexto = null;
+        estado.aviso = `Comisión de este evento: ${ajustes.formatearPorcentaje(actualizado.cardFeePct)}. Vuelve a generar el informe para que salga con el número nuevo.`;
+        return refrescar();
+      })
+      .catch((err) => {
+        estado.guardandoComision = false;
+        estado.error = err.message;
+        pintar();
+      });
   }
 
   /* Cómo cerró el inventario. Se muestran solo las tallas que no

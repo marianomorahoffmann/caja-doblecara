@@ -1,7 +1,15 @@
 /* ============================================================
    VISTA-DATOS.JS — Panel de configuración
    ------------------------------------------------------------
-   La red de seguridad de los datos:
+   Dos cosas conviven acá.
+
+   El único AJUSTE con peso propio, la comisión de tarjeta: el
+   porcentaje que se queda el proveedor del posnet de cada cobro, y que
+   el informe del evento descuenta a cada banda (ver ajustes.js). Vive
+   en este panel y no en la pantalla de un evento porque se configura
+   una vez y vale para todos.
+
+   Y la red de seguridad de los datos:
 
      RESPALDO AUTOMÁTICO — una copia a una carpeta real, cada 15 min.
      RESPALDO            — copia completa a mano, para guardarla aparte.
@@ -16,6 +24,7 @@
 import { el, descargarArchivo } from './ui.js';
 import * as exportar from './exportar.js';
 import * as respaldoAuto from './respaldo-auto.js';
+import * as ajustes from './ajustes.js';
 
 // Nombres legibles de cada almacén, para el resumen.
 const ETIQUETAS = {
@@ -36,10 +45,19 @@ export function montarVistaDatos(contenedor) {
 
   let conteo = {};
   let auto = { modo: 'no-soportado' };
+  let comisionTarjeta = ajustes.COMISION_POR_DEFECTO;
+  /* Lo que se está tecleando en el campo de comisión; null = mostrar lo
+     guardado. El panel se repinta entero ante cualquier cambio (incluido
+     el aviso del respaldo automático, que llega solo cada 15 minutos), y
+     sin esto el campo volvería al valor guardado en medio de la edición
+     — justo al rebotar un valor inválido, que es cuando uno necesita ver
+     qué escribió. */
+  let comisionTexto = null;
 
   async function refrescar() {
     conteo = await exportar.resumenDatos();
     auto = await respaldoAuto.estado();
+    comisionTarjeta = await ajustes.leerComisionTarjeta();
     pintar();
   }
 
@@ -54,6 +72,7 @@ export function montarVistaDatos(contenedor) {
       encabezado(),
       estado.mensaje ? bloqueMensaje() : null,
       bloqueResumen(),
+      bloqueComision(),
       bloqueAutomatico(),
       bloqueRespaldo(),
     ].filter(Boolean));
@@ -62,7 +81,7 @@ export function montarVistaDatos(contenedor) {
   function encabezado() {
     return el('div', { class: 'seccion-encabezado' }, [
       el('h2', { text: 'Configuración' }),
-      el('p', { class: 'muted', text: 'Respaldos, para no perder nada. Las ventas para Excel se descargan desde cada evento.' }),
+      el('p', { class: 'muted', text: 'Ajustes de la caja y respaldos, para no perder nada. Las ventas para Excel se descargan desde cada evento.' }),
     ]);
   }
 
@@ -84,6 +103,74 @@ export function montarVistaDatos(contenedor) {
           el('span', { class: 'conteo-num', text: String(conteo[store] ?? 0) }),
           el('span', { class: 'conteo-label', text: etiqueta }),
         ]))),
+    ]);
+  }
+
+  /* ---------- Comisión de tarjeta ---------- */
+
+  /* El porcentaje que cobra el proveedor del posnet. Se configura una vez
+     y el informe de cada evento lo descuenta a la banda que vendió, sobre
+     la parte que se pagó con tarjeta (ver ajustes.js e informe.js). */
+  function bloqueComision() {
+    const input = el('input', {
+      class: 'input input-num',
+      id: 'comision-tarjeta',
+      type: 'number',
+      min: '0',
+      max: '100',
+      step: '0.01',
+      // El teclado numérico del celular con punto decimal; en el notebook
+      // no cambia nada, pero la app es instalable en los dos.
+      inputmode: 'decimal',
+      value: comisionTexto ?? String(comisionTarjeta),
+      oninput: (evento) => { comisionTexto = evento.currentTarget.value; },
+    });
+
+    function guardar(evento) {
+      // Guarda de re-entrada, como toda escritura de la app. Acá el daño de
+      // un doble click sería nulo (escribe dos veces el mismo número), pero
+      // el patrón vale igual: si algo escribe en la base, un click de más
+      // no puede significar dos operaciones.
+      const boton = evento.currentTarget;
+      boton.disabled = true;
+
+      ajustes.guardarComisionTarjeta(input.value)
+        .then((pct) => {
+          estado.mensaje = {
+            tipo: 'ok',
+            texto: pct > 0
+              ? `Comisión de tarjeta guardada: ${ajustes.formatearPorcentaje(pct)}.`
+              : 'Comisión de tarjeta en 0%: el informe no va a descontar nada.',
+          };
+          // Guardado: el campo vuelve a mostrar lo que hay en la base, ya
+          // normalizado ("2,95" escrito con coma se ve como 2.95).
+          comisionTexto = null;
+          // refrescar() vuelve a pintar el bloque entero, así que el botón
+          // se recrea habilitado; no hace falta soltarlo a mano.
+          return refrescar();
+        })
+        .catch((err) => {
+          boton.disabled = false;
+          estado.mensaje = { tipo: 'error', texto: err.message };
+          pintar();
+        });
+    }
+
+    return el('div', { class: 'tarjeta bloque' }, [
+      el('h3', { class: 'form-titulo', text: 'Comisión de tarjeta' }),
+      el('p', { class: 'ayuda', text: 'Lo que se queda el proveedor de la tarjeta de cada cobro. En el informe del evento se le descuenta a cada banda, sobre lo suyo que se haya pagado con tarjeta. No afecta el arqueo de efectivo ni lo que se cobra en la caja.' }),
+
+      el('div', { class: 'form-fila' }, [
+        el('div', { class: 'campo' }, [
+          el('label', { for: 'comision-tarjeta', text: 'Porcentaje (%)' }),
+          input,
+        ]),
+        el('div', { class: 'campo campo-boton' }, [
+          el('button', { class: 'btn btn-primary', text: 'Guardar comisión', onclick: guardar }),
+        ]),
+      ]),
+
+      el('p', { class: 'ayuda', text: 'Los eventos ya cerrados guardan el porcentaje que regía ese día, así que cambiarlo acá no altera sus informes.' }),
     ]);
   }
 

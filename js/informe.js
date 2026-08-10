@@ -18,10 +18,13 @@
    El documento está pensado por DESTINATARIO, no como un bloque único:
      - Hoja 1: el arqueo de caja, con el desglose por medio de pago.
        Es la que se queda quien maneja la plata.
-     - Una hoja por banda: cuánto vendió de su merch y el bruto que
-       entró. Se le manda esa hoja a cada banda. (Bruto, no "lo que le
-       corresponde": la caja no lleva comisiones a propósito —ver
-       CLAUDE.md—, el reparto según el trato se hace aparte.)
+     - Una hoja por banda: cuánto vendió de su merch y cuánto entró por
+       eso. Se le manda esa hoja a cada banda. No es "lo que le
+       corresponde": la caja no lleva comisiones de banda a propósito
+       —ver CLAUDE.md—, el reparto según el trato se hace aparte. Lo
+       único que sí se descuenta acá es la comisión de la tarjeta
+       (ajustes.js), porque no es un reparto sino plata que nunca llegó
+       a la caja: repartir sobre el bruto sería pagar con plata ajena.
      - Al final: el registro de todas las ventas en orden cronológico.
 
    Cada bloque de arriba arranca en una hoja nueva (break CSS), así el
@@ -36,6 +39,7 @@
 import { el, formatearCLP, fechaLocal } from './ui.js';
 import * as turnos from './turnos.js';
 import * as ventas from './ventas.js';
+import * as ajustes from './ajustes.js';
 
 /* La hoja se monta en un contenedor propio, fuera del flujo de la app.
    En pantalla nunca se ve (css/informe.css lo tiene en display:none); al
@@ -100,7 +104,7 @@ function renglon(etiqueta, monto, { clase = '', signo = false } = {}) {
 /* ------------------------------------------------------------
    HOJA 1 — Arqueo de caja
    ------------------------------------------------------------ */
-function hojaArqueo(turno, resumen) {
+function hojaArqueo(turno, resumen, pctComision) {
   const cerrado = !!turno.closedAt;
   const dif = turno.difference ?? 0;
 
@@ -152,6 +156,29 @@ function hojaArqueo(turno, resumen) {
       : el('p', { class: 'informe-vacio', text: 'No hubo ventas en este evento.' }),
   ]);
 
+  /* Comisión de la tarjeta: lo que se queda el proveedor del posnet.
+     Va en su propia sección, DESPUÉS del arqueo y separada de él, porque
+     no toca el efectivo del cajón: esa plata no sale de la caja, sino de
+     lo que se acredita después. Mezclarla con el arqueo haría que el
+     conteo no cuadre por un motivo que no tiene nada que ver.
+
+     La base es lo COBRADO con tarjeta, no el neto: una venta con tarjeta
+     que se anuló se devolvió en efectivo o por transferencia (no se puede
+     devolver a la tarjeta, ver ventas.DEVOLUCIONES), así que el cargo se
+     hizo igual y la comisión se paga igual. */
+  const cobradoTarjeta = resumen.porMedio[ventas.TARJETA]?.cobrado ?? 0;
+  const comisionTotal = ajustes.comisionSobre(cobradoTarjeta, pctComision);
+
+  const comision = comisionTotal > 0
+    ? el('section', { class: 'informe-seccion' }, [
+        tituloSeccion('Comisión de tarjeta'),
+        renglon('Cobrado con tarjeta', cobradoTarjeta),
+        renglon(`− Comisión (${ajustes.formatearPorcentaje(pctComision)})`, comisionTotal),
+        renglon('Se acredita', cobradoTarjeta - comisionTotal, { clase: 'informe-renglon-total' }),
+        el('p', { class: 'informe-nota', text: 'No afecta el arqueo de efectivo: se descuenta de lo que acredita el proveedor de la tarjeta, no del cajón. En la hoja de cada banda ya viene descontada la parte que le toca.' }),
+      ])
+    : null;
+
   // Cierre de inventario, en una línea: qué cuadró y qué no.
   const stock = turno.closingStock ?? [];
   const descuadres = stock.filter((s) => s.diferencia !== 0);
@@ -191,6 +218,7 @@ function hojaArqueo(turno, resumen) {
     metricas,
     arqueo,
     medios,
+    comision,
     inventario,
     anuladas,
   ].filter(Boolean));
@@ -216,44 +244,81 @@ function tituloSeccion(texto) {
    vendió, así que no hace falta consultar el catálogo —que además pudo
    cambiar después. */
 function agruparPorBanda(resumen) {
-  const bandas = new Map();   // bandName -> { total, unidades, lineas: Map }
+  /* Acá se arma SOLO el detalle línea por línea, que es lo único que
+     necesita el informe y nadie más. Los totales de cada banda —bruto,
+     unidades y cuánto de eso se pagó con tarjeta— salen tal cual de
+     resumen.porBanda, que es de donde los toma también la pantalla de
+     detalle del evento. Cuando cada uno los sumaba por su cuenta, la
+     misma banda podía terminar con dos números distintos según dónde se
+     la mirara, y el prorrateo de la tarjeta estaba escrito dos veces. */
+  const lineasPorBanda = new Map();   // bandName -> Map(clave -> linea)
 
   for (const venta of resumen.ventas) {
     for (const item of venta.items ?? []) {
       const banda = item.bandName ?? 'Sin banda';
-      const b = bandas.get(banda) ?? { total: 0, unidades: 0, lineas: new Map() };
+      const lineas = lineasPorBanda.get(banda) ?? new Map();
 
       const talla = (item.variantDescription ?? 'Única').replace(/^Talla\s+/, '');
       // Se separa por precio además de producto+talla: si el precio cambió
       // a mitad de evento, cada precio es una línea distinta y clara, en vez
       // de un "precio unitario" ambiguo que no cuadra con el subtotal.
       const clave = `${item.productName}|${talla}|${item.unitPrice}`;
-      const linea = b.lineas.get(clave) ?? {
+      const linea = lineas.get(clave) ?? {
         producto: item.productName, talla, precio: item.unitPrice, unidades: 0, subtotal: 0,
       };
       linea.unidades += item.quantity;
       linea.subtotal += item.unitPrice * item.quantity;
-      b.lineas.set(clave, linea);
+      lineas.set(clave, linea);
 
-      b.unidades += item.quantity;
-      b.total += item.unitPrice * item.quantity;
-      bandas.set(banda, b);
+      lineasPorBanda.set(banda, lineas);
     }
   }
-  return bandas;
+
+  /* Alfabético, no por monto: estas hojas se reparten, y encontrar la de
+     una banda en una pila ordenada por lo que vendió es incómodo. */
+  return (resumen.porBanda ?? [])
+    .map((banda) => ({
+      ...banda,
+      lineas: [...(lineasPorBanda.get(banda.bandName) ?? new Map()).values()],
+    }))
+    .sort((a, b) => a.bandName.localeCompare(b.bandName, 'es'));
 }
 
-function hojaBanda(turno, nombreBanda, datos) {
+function hojaBanda(turno, datos, pctComision) {
+  const nombreBanda = datos.bandName;
   // Orden estable: por producto y después por talla.
-  const lineas = [...datos.lineas.values()]
+  const lineas = [...datos.lineas]
     .sort((a, b) => a.producto.localeCompare(b.producto, 'es') || a.talla.localeCompare(b.talla, 'es'));
+
+  const comision = ajustes.comisionSobre(datos.baseTarjeta, pctComision);
+  const neto = datos.total - comision;
+
+  /* De dónde sale lo que se reparte, paso a paso. Solo aparece si hubo
+     comisión: sin tarjeta configurada —o sin ventas con tarjeta— el bruto
+     ES lo que se reparte y una sección que dice "menos $0" sobra.
+
+     La base con tarjeta se muestra redondeada; el prorrateo puede dejar
+     decimales y en un documento en pesos eso solo distrae. */
+  const liquidacion = comision > 0
+    ? el('section', { class: 'informe-seccion' }, [
+        tituloSeccion('Liquidación'),
+        renglon('Total bruto', datos.total),
+        renglon('Vendido con tarjeta', Math.round(datos.baseTarjeta)),
+        renglon(`− Comisión de tarjeta (${ajustes.formatearPorcentaje(pctComision)})`, comision),
+        renglon('Total a repartir', neto, { clase: 'informe-renglon-total' }),
+      ])
+    : null;
 
   return el('div', { class: 'informe-hoja' }, [
     cabeceraHoja(turno, 'Ventas por banda'),
     el('div', { class: 'informe-metricas' }, [
       metrica('Banda', nombreBanda),
       metrica('Unidades', String(datos.unidades)),
-      metrica('Total bruto', formatearCLP(datos.total)),
+      // El número grande es el que la banda va a mirar: si hubo comisión,
+      // el bruto no es la cifra que importa y ponerlo arriba confunde.
+      comision > 0
+        ? metrica('A repartir', formatearCLP(neto))
+        : metrica('Total bruto', formatearCLP(datos.total)),
     ]),
     el('section', { class: 'informe-seccion' }, [
       tituloSeccion('Detalle de lo vendido'),
@@ -281,8 +346,14 @@ function hojaBanda(turno, nombreBanda, datos) {
         ])),
       ]),
     ]),
-    el('p', { class: 'informe-nota', text: 'Total bruto de la merch de esta banda vendida en el evento. El reparto según el acuerdo se calcula aparte.' }),
-  ]);
+    liquidacion,
+    el('p', {
+      class: 'informe-nota',
+      text: comision > 0
+        ? 'Lo vendido de la merch de esta banda en el evento, ya descontada la comisión que cobra la tarjeta sobre la parte que se pagó con ella. El reparto según el acuerdo se calcula sobre el total a repartir.'
+        : 'Total bruto de la merch de esta banda vendida en el evento. El reparto según el acuerdo se calcula aparte.',
+    }),
+  ].filter(Boolean));
 }
 
 /* ------------------------------------------------------------
@@ -344,11 +415,9 @@ function filaVenta(venta, numero) {
 /* ------------------------------------------------------------
    Armado y disparo
    ------------------------------------------------------------ */
-function construirInforme(turno, resumen) {
-  const bandas = agruparPorBanda(resumen);
-  const hojasBanda = [...bandas.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0], 'es'))
-    .map(([nombre, datos]) => hojaBanda(turno, nombre, datos));
+function construirInforme(turno, resumen, pctComision) {
+  const hojasBanda = agruparPorBanda(resumen)
+    .map((datos) => hojaBanda(turno, datos, pctComision));
 
   // El pie va DENTRO de la última hoja, no suelto después: suelto quedaría
   // sobre el telón oscuro (invisible) y, al imprimir, podría empujar una
@@ -360,7 +429,7 @@ function construirInforme(turno, resumen) {
   ]));
 
   return el('div', { class: 'informe' }, [
-    hojaArqueo(turno, resumen),
+    hojaArqueo(turno, resumen, pctComision),
     ...hojasBanda,
     ultima,
   ]);
@@ -388,6 +457,14 @@ function alTeclado(evento) {
    imprimir: uno puede querer volver a guardar o revisar. */
 export async function abrirInformeDeEvento(turno) {
   const resumen = await turnos.resumenTurno(turno);
+
+  /* Qué porcentaje de comisión rige para ESTE informe. Un evento con el
+     suyo decidido —fotografiado al cerrar, o fijado a mano después— manda
+     sobre el ajuste general: si la tasa cambió, el informe del evento
+     pasado no se reescribe solo. Uno abierto todavía no lo tiene y usa el
+     ajuste actual. */
+  const pctComision = await turnos.comisionDeTurno(turno);
+
   const raiz = obtenerRaiz();
 
   const barra = el('div', { class: 'informe-barra' }, [
@@ -398,7 +475,7 @@ export async function abrirInformeDeEvento(turno) {
     ]),
   ]);
 
-  raiz.replaceChildren(barra, construirInforme(turno, resumen));
+  raiz.replaceChildren(barra, construirInforme(turno, resumen, pctComision));
   document.addEventListener('keydown', alTeclado);
   document.documentElement.classList.add('informe-abierto');
   raiz.scrollTop = 0;

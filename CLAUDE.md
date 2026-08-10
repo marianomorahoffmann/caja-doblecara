@@ -102,9 +102,12 @@ todo menos las hojas.
   el registro cronológico de todas las ventas. Cada bloque arranca en hoja
   nueva (`break-after: page`), así se le manda a cada banda su página sin
   recortar nada.
-- La hoja de cada banda muestra el **bruto** vendido de su merch, no "lo
-  que le corresponde": la caja no lleva comisiones a propósito (ver arriba),
-  y el reparto según el trato se hace aparte.
+- La hoja de cada banda **no** dice "lo que le corresponde": el reparto
+  según el trato se hace aparte, la caja no lleva comisiones de banda (ver
+  arriba). Muestra lo vendido de su merch menos lo único que sí es un
+  costo y no un reparto, la **comisión de tarjeta** sobre la parte que se
+  pagó con ella. Sin comisión configurada la hoja queda como antes: el
+  bruto pelado, sin bloque de liquidación.
 - Es el único lugar que **invierte la paleta** a propósito: negro sobre
   blanco (menos tinta, se lee en cualquier visor). Los tokens `--papel-*`
   de `css/tokens.css` la definen; los estados se oscurecen porque el rojo
@@ -143,11 +146,13 @@ Entidades: `Band`, `Product`, `ProductVariant`, `Sale`, `SaleItem`, `Shift`,
 más `Movement` (propia de la caja, ver abajo).
 
 Diferencias respecto de la tienda:
-- **No hay comisiones en la app.** Los tratos con cada banda son a veces
-  complejos y se resuelven a mano, después del evento, sobre el Excel de
-  ventas. La caja solo registra **qué se vendió y cuándo** (con la banda de
-  cada producto). No existe `Band.commissionPct` ni liquidación por banda:
-  se quitaron a propósito, no es que falten.
+- **No hay comisiones DE BANDA en la app.** Los tratos con cada banda son a
+  veces complejos y se resuelven a mano, después del evento, sobre el Excel
+  de ventas. La caja solo registra **qué se vendió y cuándo** (con la banda
+  de cada producto). No existe `Band.commissionPct` ni liquidación por
+  banda: se quitaron a propósito, no es que falten.
+  - La **comisión de tarjeta** (ver más abajo) es otra cosa y sí está: no
+    es un reparto, es un costo del medio de pago.
 - Tallas: producto con variantes (`ProductVariant.size`), no un producto por
   talla. Lo que no es ropa lleva una variante única y se comporta igual.
 - `Product.type` (POLERA/CD/OTHER) existe en el modelo por paridad con la
@@ -167,11 +172,57 @@ Diferencias respecto de la tienda:
   con tarjeta** —esa devolución no se hace desde la caja—, así que una venta
   cobrada con tarjeta se devuelve en efectivo o por transferencia.
 - `Shift` guarda `openingFloat` (efectivo declarado al abrir), y al cerrar
-  `countedCash` y `difference`. El efectivo esperado es
+  `countedCash`, `difference` y `cardFeePct` (ver comisión de tarjeta). El efectivo esperado es
   `inicial + cobrado en efectivo − devuelto en efectivo`: se suman los cobros
   de **todas** las ventas (incluidas las anuladas, porque esa plata sí entró) y
   se descuenta solo lo devuelto en efectivo. Por eso cobrar en efectivo y
   devolver por transferencia deja la plata en el cajón y el arqueo igual cuadra.
+
+**Comisión de tarjeta (`js/ajustes.js`).** El porcentaje que se queda el
+proveedor del posnet de cada cobro con tarjeta. Se configura una vez, en
+el panel de configuración, y el informe del evento lo descuenta.
+- **No contradice lo de "no hay comisiones".** Aquello son las comisiones
+  *de banda*, que son un reparto y se siguen haciendo a mano. Esto es un
+  **costo del medio de pago**: esa plata nunca llegó a la caja, así que
+  liquidarle a la banda el bruto sería pagarle con plata que no entró.
+- **No toca la venta ni el arqueo.** Se cobra el precio completo y el
+  efectivo se cuadra igual; la comisión sale de lo que acredita el
+  proveedor, no del cajón. Aparece únicamente en el informe.
+- **Se prorratea.** Una venta puede llevar merch de varias bandas y
+  pagarse con medios mezclados, y nadie declara qué producto pagó con
+  qué. Así que la parte pagada con tarjeta se reparte entre las líneas
+  según lo que pesa cada una en el total de la venta. Cualquier otra
+  cosa sería inventar un dato que no se registró.
+- **La hoja de arqueo la calcula sobre lo COBRADO con tarjeta, incluidas
+  las anuladas**: una venta con tarjeta se devuelve en efectivo o por
+  transferencia, así que el cargo se hizo y la comisión se paga igual.
+  Las hojas por banda solo reparten la de las ventas vigentes, y por eso
+  la suma de las bandas es menor que el total del arqueo cuando hubo
+  anulaciones con tarjeta.
+- **El porcentaje se fotografía en el evento al cerrarlo**
+  (`Shift.cardFeePct`), como los snapshots de las ventas: las tasas
+  cambian, y sin la foto actualizar el ajuste reescribiría los informes
+  de todos los eventos pasados. Un evento abierto todavía no tiene foto y
+  usa el ajuste actual (`turnos.comisionDeTurno`). De paso resuelve que
+  `config` no entre al respaldo: el número viaja dentro del evento.
+- **Se puede corregir después, evento por evento**
+  (`turnos.fijarComisionTarjeta`, y el bloque editable en el detalle del
+  evento). No es una excepción caprichosa a "un cierre es un hecho
+  consumado": el porcentaje real se sabe cuando llega la liquidación del
+  proveedor, que es *después*. Y cambiarlo no toca ninguna venta ni el
+  arqueo —esa plata nunca estuvo en el cajón—, solo lo que el informe le
+  descuenta a cada banda; alcanza con reimprimirlo. Lo consumado es lo que
+  se vendió y lo que se contó, no lo que terminó cobrando el banco.
+  - Una vez fijada a mano, **manda**: `cerrarTurno` la respeta (`??`) en
+    lugar de pisarla con el valor general, y reabrir **no** la descarta.
+    Lo que se descarta al reabrir es el *conteo*, que hay que rehacer; la
+    comisión no se contó.
+- **La pantalla y el informe parten del mismo número.**
+  `resumenTurno.porBanda` trae `baseTarjeta` (el prorrateo ya hecho) y de
+  ahí salen tanto las columnas "Comisión / A repartir" del detalle del
+  evento como las hojas del PDF. El informe solo agrega el detalle línea
+  por línea. Cuando cada uno prorrateaba por su cuenta, la misma banda
+  podía dar dos números según dónde se la mirara.
 
 **Movimientos: la bitácora del catálogo (`js/movimientos.js`).** Editar
 stock o precio **pisa** el dato anterior. Sin registro, un faltante se
@@ -236,7 +287,9 @@ nunca la toca directo. Decisiones clave:
   - **v1** — los seis almacenes de datos.
   - **v2** — se suma `config` (clave/valor) para recordar la carpeta del
     respaldo automático. Quien venía de v1 entra por `case 1` y conserva sus
-    datos; quien instala de cero pasa por `case 0` y sigue de largo.
+    datos; quien instala de cero pasa por `case 0` y sigue de largo. Hoy
+    guarda también la comisión de tarjeta; como es clave/valor, un ajuste
+    nuevo no necesita migración.
   - **v3** — se suma `movements` (bitácora), con índice por `shiftId`.
     Sí entra al respaldo: es dato del evento, no ajuste de la app.
 
@@ -294,6 +347,7 @@ js/catalogo.js          arma el árbol bandas → productos → variantes (lo co
 js/turnos.js            dominio de turnos: apertura, resumen, arqueo y cierre
 js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
 js/movimientos.js       bitácora: qué se tocó del catálogo durante un evento
+js/ajustes.js           ajustes de la app: hoy, la comisión de tarjeta
 js/instalar.js          la oferta de instalar la PWA, compartida por dos pantallas
 js/exportar.js          salida de datos: CSV de ventas, respaldo y restauración
 js/informe.js           informe del evento en PDF (window.print), por destinatario
@@ -305,7 +359,7 @@ js/vista-caja.js        FASE 2 — catálogo + carrito, cobro y descuento de sto
 js/vista-ventas.js      FASE 2 — historial del evento en curso y anulaciones
 js/vista-productos.js   FASE 2 — "Inventario": todo el catálogo en una página
 js/vista-cierre.js      FASE 3 — conteo a ciegas, arqueo y cierre
-js/vista-datos.js       panel de configuración: respaldar y restaurar
+js/vista-datos.js       panel de configuración: comisión, respaldar y restaurar
 js/app.js               diagnóstico, router de fases y punto de entrada
 img/                    assets usados por la app
 icons/                  íconos PWA generados desde el logo

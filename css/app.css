@@ -544,6 +544,12 @@ body {
 
 .form-acciones { display: flex; gap: var(--space-3); margin-top: var(--space-4); }
 
+/* .form-fila no trae margen propio porque casi siempre va PRIMERA en su
+   formulario. Cuando no lo es —un campo debajo de un texto de ayuda o de
+   un cálculo— hace falta el aire, o queda cosida a lo de arriba. */
+.form-fila:not(:first-child) { margin-top: var(--space-4); }
+.form-fila + .ayuda { margin-top: var(--space-4); }
+
 /* Aviso de error de validacion, dentro del formulario. Rojo = "mírame",
    igual que en el diagnostico. */
 .aviso-error {

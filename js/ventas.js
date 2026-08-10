@@ -26,11 +26,17 @@ import * as db from './db.js';
 
 const { STORES } = db;
 
+/* La tarjeta es el único medio con nombre propio en el código: es el
+   que no admite devolución (ver DEVOLUCIONES) y el que cobra comisión
+   (ver ajustes.js). Con la constante, quien la busque encuentra los
+   dos lugares; con la cadena suelta repetida, no. */
+export const TARJETA = 'TARJETA';
+
 /* Medios de pago. El valor se guarda en la venta; la etiqueta se
    muestra. Son los tres típicos de un evento. */
 export const PAGOS = [
   { valor: 'EFECTIVO',      etiqueta: 'Efectivo' },
-  { valor: 'TARJETA',       etiqueta: 'Tarjeta' },
+  { valor: TARJETA,         etiqueta: 'Tarjeta' },
   { valor: 'TRANSFERENCIA', etiqueta: 'Transferencia' },
 ];
 
@@ -43,7 +49,16 @@ export function etiquetaPago(valor) {
    caja (la maneja el banco / el proveedor del posnet). Así que aunque la
    venta se haya pagado con tarjeta, la plata vuelve en efectivo o por
    transferencia. Se deriva de PAGOS para que no se desincronicen. */
-export const DEVOLUCIONES = PAGOS.filter((p) => p.valor !== 'TARJETA');
+export const DEVOLUCIONES = PAGOS.filter((p) => p.valor !== TARJETA);
+
+/* Cuánto de esta venta se cobró con tarjeta.
+   Casi siempre es 0 o el total, pero un pago mixto (parte efectivo,
+   parte tarjeta) deja un monto intermedio, y es sobre ESE monto que
+   corre la comisión. Vive acá y no en el informe porque es una
+   pregunta sobre la venta, no sobre cómo se imprime. */
+export function montoConTarjeta(venta) {
+  return (venta.payments ?? []).reduce((s, p) => (p.method === TARJETA ? s + p.amount : s), 0);
+}
 
 /* Valida y normaliza los pagos de una venta.
    payments: [{ method, amount }]. Puede haber uno (pago simple) o varios

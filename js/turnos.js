@@ -22,6 +22,10 @@
 
 import * as db from './db.js';
 import * as catalogo from './catalogo.js';
+import * as ajustes from './ajustes.js';
+// Alias porque 'ventas' es también el nombre natural de la variable local
+// con las ventas del turno, unas líneas más abajo.
+import * as dominioVentas from './ventas.js';
 
 const STORE = db.STORES.TURNOS;
 
@@ -59,6 +63,12 @@ export async function abrirTurno({ openingFloat = 0, title = '' } = {}) {
     openingFloat: monto,
     countedCash: null,     // efectivo contado al cerrar
     difference: null,      // contado − esperado
+    /* Comisión de tarjeta de ESTE evento. null = todavía no se decidió,
+       o sea "usá el ajuste general". Se fotografía al CERRAR, no acá: si
+       se guardara al abrir, configurar el porcentaje con el evento ya
+       empezado —el caso de la primera vez— dejaría el informe en 0%.
+       También se puede fijar a mano después (fijarComisionTarjeta). */
+    cardFeePct: null,
     openingStock: inventario.map((v) => ({
       variantId: v.variantId,
       bandName: v.bandName,
@@ -157,12 +167,25 @@ export async function cerrarTurno(id, { countedCash, conteoFinal = [] }) {
     if (variante) variantesActualizadas.push({ ...variante, stock: unidades });
   }
 
+  const comisionTarjeta = await ajustes.leerComisionTarjeta();
+
   const cerrado = {
     ...turno,
     closedAt: new Date().toISOString(),
     countedCash: contado,
     difference: contado - resumen.efectivoEsperado,
     closingStock,
+    /* El porcentaje queda congelado con el resto del cierre. Las tasas
+       cambian; sin esta foto, actualizar el ajuste el año que viene
+       reescribiría los informes de todos los eventos pasados. Es el
+       mismo criterio que los snapshots de nombre y precio en cada
+       SaleItem. Y como los eventos SÍ entran al respaldo, el número
+       viaja con el evento aunque el ajuste no.
+
+       El ?? es lo que respeta una comisión ya fijada a mano para este
+       evento (fijarComisionTarjeta): si alguien la corrigió, cerrar de
+       nuevo no puede pisarla con el valor general. */
+    cardFeePct: turno.cardFeePct ?? comisionTarjeta,
   };
 
   // El evento cerrado y el stock ajustado entran juntos o no entran.
@@ -197,9 +220,50 @@ export async function reabrirTurno(id) {
     countedCash: null,
     difference: null,
     closingStock: null,
+    /* cardFeePct NO se descarta, a diferencia del resto del cierre. Lo que
+       se descarta es el CONTEO, que hay que volver a hacer; la comisión no
+       se contó, es la tasa que rigió ese día —y puede haberse corregido a
+       mano—. Borrarla obligaría a volver a fijarla después de cada
+       reapertura, para llegar al mismo número. */
   };
   await db.guardar(STORE, reabierto);
   return reabierto;
+}
+
+/* Fija la comisión de tarjeta de UN evento, incluso ya cerrado.
+   ------------------------------------------------------------
+   El ajuste general (ajustes.js) es el valor por defecto, y sirve mientras
+   la tasa sea la misma para todos. Pero las tasas cambian, se contratan
+   promociones, y sobre todo: uno se entera del porcentaje real cuando llega
+   la liquidación del proveedor, que es DESPUÉS del evento. Sin esto, el
+   informe de ese evento quedaba con un número que ya se sabe equivocado, y
+   la única salida era corregir a mano cada hoja.
+
+   Cambiar esto no toca ninguna venta ni el arqueo: la comisión nunca salió
+   del cajón (ver ajustes.js). Solo cambia lo que el informe le descuenta a
+   cada banda, así que reimprimirlo alcanza. Por eso se puede editar sobre un
+   evento cerrado sin romper la regla de que un cierre es un hecho consumado:
+   lo consumado es lo que se vendió y lo que se contó, no lo que cobró el
+   banco. */
+export async function fijarComisionTarjeta(id, valor) {
+  // Se valida ANTES de leer el evento: si el número no sirve, no hay razón
+  // para tocar la base.
+  const pct = ajustes.normalizarComision(valor);
+
+  const turno = await db.obtener(STORE, id);
+  if (!turno) throw new Error('El evento ya no existe.');
+
+  const actualizado = { ...turno, cardFeePct: pct };
+  await db.guardar(STORE, actualizado);
+  return actualizado;
+}
+
+/* Qué comisión rige para un evento: la suya si ya se decidió, y si no, el
+   ajuste general. El ?? y no un || es a propósito: un 0 guardado significa
+   "sin comisión", no "falta el dato". Lo comparten el informe y la pantalla
+   de detalle, para que no puedan discrepar. */
+export async function comisionDeTurno(turno) {
+  return turno.cardFeePct ?? await ajustes.leerComisionTarjeta();
 }
 
 /* ------------------------------------------------------------
@@ -212,14 +276,14 @@ export async function reabrirTurno(id) {
      efectivoEsperado    — cuánta plata debería haber en el cajón
    ------------------------------------------------------------ */
 export async function resumenTurno(turno) {
-  const ventas = await db.ventasDeTurno(turno.id);
+  const cabeceras = await db.ventasDeTurno(turno.id);
   // Más recientes primero: al anular buscás la última, no la primera.
-  ventas.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  cabeceras.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   /* A cada venta le colgamos sus líneas, para poder desplegar el detalle
      de qué se vendió sin volver a consultar al abrirlo. Se piden en
      paralelo; son consultas locales por índice, así que es barato. */
-  const todas = await Promise.all(ventas.map(async (venta) => ({
+  const todas = await Promise.all(cabeceras.map(async (venta) => ({
     ...venta,
     items: await db.itemsDeVenta(venta.id),
   })));
@@ -251,14 +315,25 @@ export async function resumenTurno(turno) {
      que más vendió a la que menos. Es lo que se le liquida a cada banda,
      así que hace falta al revisar el evento, no solo en el reporte. Se
      calcula acá, donde ya están los ítems colgados de cada venta, para que
-     la pantalla y el reporte partan del mismo número. */
+     la pantalla y el reporte partan del mismo número.
+
+     'baseTarjeta' es cuánto de ese bruto se pagó con tarjeta, que es sobre
+     lo que corre la comisión. Una venta puede llevar merch de varias bandas
+     y pagarse con medios mezclados, y nadie declara qué producto pagó con
+     qué: la parte con tarjeta se prorratea entre las líneas según lo que
+     pesa cada una en el total de la venta. Se acumula sin redondear; el
+     redondeo al peso ocurre una sola vez, al calcular la comisión. */
   const bandas = new Map();
   for (const venta of activas) {
+    const fraccionTarjeta = venta.total > 0 ? dominioVentas.montoConTarjeta(venta) / venta.total : 0;
+
     for (const item of venta.items ?? []) {
       const nombre = item.bandName ?? 'Sin banda';
-      const acc = bandas.get(nombre) ?? { bandName: nombre, unidades: 0, total: 0 };
+      const acc = bandas.get(nombre) ?? { bandName: nombre, unidades: 0, total: 0, baseTarjeta: 0 };
+      const subtotal = item.unitPrice * item.quantity;
       acc.unidades += item.quantity;
-      acc.total += item.unitPrice * item.quantity;
+      acc.total += subtotal;
+      acc.baseTarjeta += subtotal * fraccionTarjeta;
       bandas.set(nombre, acc);
     }
   }
