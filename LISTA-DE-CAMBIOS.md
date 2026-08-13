@@ -1,0 +1,381 @@
+# Caja Doblecara — Lista de cambios
+
+Resultado de la revisión de la app completa. Cada punto trae su estado y,
+donde hizo falta, el porqué de la decisión — para no volver a discutir lo ya
+decidido.
+
+**Estados:** `ACORDADO` se hace · `FUTURO` se hace pero no ahora ·
+`DESCARTADO` se evaluó y no va · `ABIERTO` falta decidir.
+
+---
+
+## A · Salida de datos
+
+### A1 — Eliminar el ZIP y los CSV `ACORDADO`
+
+El informe PDF los deja obsoletos. Se va `js/zip.js` completo (138 líneas) y
+la sección de reporte de `js/exportar.js` (~200 líneas). Los botones "Datos
+(.zip)" desaparecen de los tres lugares donde hoy aparecen: el cierre, la
+lista de eventos y el detalle.
+
+**Sobrevive** el respaldo `.json`, que es otra cosa: no es un reporte para
+leer, es la copia que salva el evento si el notebook se muere.
+
+Quedan tres caminos de salida con un criterio nítido: **PDF para leer, JSON
+para no perder, y nada más.**
+
+---
+
+## B · Interfaz: menos texto, más señal
+
+La regla que gobierna todo este bloque:
+
+> El texto que explica **cómo funciona** la app se escribe una vez y va a la
+> documentación. El texto que dice **qué está pasando ahora** se queda en
+> pantalla.
+
+El texto es lo que se escribe cuando la disposición no está haciendo el
+trabajo. Una tabla bien titulada, un icono y un color por banda explican más
+rápido que un párrafo, y no hay que volver a leerlos en cada evento.
+
+### B1 — Sacar 18 párrafos, recortar 9 `ACORDADO`
+
+De los 38 párrafos explicativos (27 de clase `ayuda`, 11 `muted`):
+**18 se van enteros, 9 se recortan, 11 se quedan** porque son estado dinámico
+y no prosa. Inventario completo en el apéndice.
+
+Dos hallazgos del inventario:
+
+- `vista-eventos.js:134` repite palabra por palabra lo que dice la pantalla
+  siguiente en `vista-apertura.js:66`.
+- La explicación de la comisión está escrita casi idéntica dos veces
+  (`vista-datos.js:161` y `vista-eventos.js:311`).
+- Cuatro de los 18 son redundantes con un chip que ya está en pantalla dos
+  líneas más arriba.
+
+### B2 — Color: seis tonos, solo para bandas `ACORDADO`
+
+**Principio: tono para identificar, intensidad para alertar.** Muchos tonos a
+baja saturación no compiten con un rojo pleno.
+
+Una sola familia recibe tono propio: **las bandas**. Si los medios de pago y
+los tipos de producto también tuvieran color, la caja sería un arcoíris y
+"color = banda" dejaría de significar nada.
+
+```css
+--banda-1: #75C5CC;  /* turquesa */
+--banda-2: #7592CC;  /* azul     */
+--banda-3: #8475CC;  /* índigo   */
+--banda-4: #A875CC;  /* violeta  */
+--banda-5: #CC75CC;  /* magenta  */
+--banda-6: #CC75A1;  /* rosa     */
+```
+
+Seis y no ocho: ocho quedaban a 21° de separación y en la zona del azul el ojo
+no los distingue. Con seis la separación sube a ~29°, y se agranda más donde
+hace falta. Los seis están en el arco 185°–330°, el único que **no pisa el
+verde, el ámbar ni el rojo** que ya significan "mírame". Si algún día tocan
+siete bandas, se agrega un token.
+
+Dos tokens más, para chips direccionales que no son alarmas:
+
+```css
+--ok-dim:    #6ea882;  /* chip ALTA en la bitácora */
+--error-dim: #c98080;  /* chip BAJA                */
+```
+
+Las clases `chip-mov-{tipo}` ya existen en `css/app.css` sin color asignado.
+
+**Hay que reescribir la máxima de `css/tokens.css` y `CLAUDE.md`**, que hoy
+dice que el color se reserva únicamente para estados. Pasa a ser: tono libre
+para identidad, saturación alta reservada para estados.
+
+### B3 — Iconos por tipo de producto `ACORDADO`
+
+`Product.type` ya existe en el modelo y hoy se fija siempre en `'OTHER'`
+(`js/productos.js:92`). **No hace falta migración**: un selector visual en el
+formulario de producto, y el icono aparece en la caja, en el inventario y en
+el informe.
+
+Valores y etiquetas, siguiendo el patrón de `ventas.js` (`{ valor, etiqueta }`):
+
+| Valor | Etiqueta |
+|---|---|
+| `POLERA` | Polera |
+| `CD` | CD |
+| `VINILO` | Vinilo |
+| `CASSETTE` | Cassette |
+| `POSTER` | Afiche |
+| `STICKER` | Sticker |
+| `FANZINE` | Fanzine |
+| `OTHER` | Otro |
+
+Iconos en SVG inline, sin archivos externos ni fuentes de iconos, por la regla
+de cero dependencias.
+
+*Nota al pie:* el enum de `pagina_merch` solo acepta `POLERA`/`CD`/`OTHER`.
+Se extenderá allá eventualmente; **no es una dependencia** — la caja es
+offline y no hay sincronización viva.
+
+### B4 — Ordenar las bandas por volumen en la caja `ACORDADO` · orden `ABIERTO`
+
+Las que más venden arriba. Combina bien con el color: la banda que más vende
+siempre arriba y siempre del mismo tono, y se ubica sin leer.
+
+**Falta decidir** si el orden se calcula con el histórico y se **congela al
+abrir el evento**, o se recalcula en vivo. Recomiendo congelarlo: la memoria
+muscular se arma en los primeros veinte minutos, y un producto que se mueve
+bajo el dedo es un click errado.
+
+### B5 — El diagnóstico se va a Configuración `ACORDADO`
+
+Los seis chequeos se conservan tal cual — **no se achican**. Lo que se va es
+el botón permanente y el panel desplegable del encabezado (`index.html:81-85`
+y `115-130`). El semáforo deja de ocupar la barra superior en la pantalla
+donde el alto vertical importa.
+
+---
+
+## C · El proceso del evento
+
+### C1 — Rework de anulaciones y devoluciones `ACORDADO`
+
+**El problema.** Un solo botón "Anular" asume siempre el mismo caso —el
+cliente devolvió la mercadería y sale plata del cajón— y obliga a llenar un
+formulario de devolución que sume el total. Pero se lo usa para tres cosas
+distintas: *se registró algo que nunca pasó* (doble click, tipeo), *la venta
+ocurrió pero con un error*, y *el cliente devolvió de verdad*.
+
+En el primer caso se declara una devolución de plata que jamás salió del
+cajón. La aritmética cuadra, pero el registro miente, y por eso el informe
+final se lee raro: muestra una venta y una devolución donde no hubo ninguna
+de las dos.
+
+**La solución no es más funciones, es la pregunta correcta.** Un botón que
+arranca preguntando **"¿qué pasó?"**:
+
+- **Se registró por error** → no hay plata que mover, el stock vuelve, la
+  venta no entra en ningún total y queda aparte como corrección.
+- **El cliente devolvió** → medio de devolución (sin tarjeta, como hoy), y
+  aparece como devolución en el informe.
+
+Es una decisión en lugar de un formulario, y es la decisión que ya se está
+tomando en la cabeza antes de apretar.
+
+### C2 — Confirmación al abrir el evento `ACORDADO`
+
+Un resumen de lo que se está por congelar, no un "¿estás seguro?":
+
+> Abrís con **$X** de efectivo inicial y **N unidades** en inventario.
+> El efectivo inicial no se puede cambiar después.
+
+Ese número de unidades es justo el que nadie revisa y el que después aparece
+como descuadre. El nombre propuesto del evento (ver C3) también se ve acá
+antes de confirmar.
+
+### C3 — El título del evento nunca nulo `ACORDADO`
+
+Hoy es opcional, y esa opcionalidad se paga con una rama en cada lectura:
+`vista-eventos.js:158-161`, `vista-eventos.js:241,244` y `exportar.js:202`.
+
+El campo llega **precargado** con un nombre por fecha ("Evento del 13 de
+agosto") y editable. El dato nunca es nulo, las tres ramas desaparecen, y la
+lista se lee mejor — hoy los eventos sin título muestran la fecha como
+encabezado *y* como subtítulo.
+
+### C4 — El evento fantasma `ACORDADO`
+
+`js/turnos.js:110` abre un evento solo, con efectivo inicial en cero, si
+alguien cobra sin evento abierto. Ese evento **nunca va a poder cuadrar**: el
+efectivo inicial es inmutable a propósito.
+
+Y es alcanzable: dos ventanas abiertas (o la PWA instalada más la pestaña del
+navegador), se cierra el evento en una, la otra sigue mostrando la caja, y un
+click en Cobrar crea el fantasma.
+
+Pasa a fallar con un mensaje y llevar a Apertura. No es negarse a vender —son
+dos clicks— y evita el único caso donde la app produce un dato que nace roto.
+
+### C5 — La comisión, solo por evento `ACORDADO`
+
+Se **elimina el ajuste general** del panel de Configuración. La comisión vive
+únicamente en el evento, y el campo llega precargado con el último valor
+usado.
+
+El porcentaje real siempre se sabe después, cuando llega la liquidación del
+proveedor, así que un valor global nunca fue más que un default. `config` pasa
+de guardar *"el ajuste"* a guardar *"lo último que usaste"*; `cerrarTurno`
+sigue fotografiando el porcentaje al cerrar, igual que hoy.
+
+### C6 — Movimientos de efectivo `FUTURO` · prioridad baja
+
+El efectivo esperado (`js/turnos.js:352`) es
+`inicial + cobrado − devuelto`. No hay otro término: la app cree que del
+cajón solo sale plata por una devolución. Comprar hielo, pagarle a alguien o
+traer sencillo desde otra caja aparece al cerrar como una diferencia sin
+explicación, en la misma columna y del mismo color que un billete perdido.
+
+Es la misma idea de la bitácora del catálogo —*que la diferencia se vea, no
+que se pueda tapar*— aplicada al otro lado. Un registro con monto, dirección y
+**motivo obligatorio**, y el arqueo lo muestra desglosado.
+
+**Va como acción discreta en la vista de caja.** Almacén nuevo, `DB_VERSION` 4.
+
+### C7 — Reworkear precio y stock durante un evento `FUTURO`
+
+Tres casos que hoy no tienen solución limpia:
+
+1. **Precio amigo** — a esta persona le dejo el poster más barato.
+2. **Promo** — dos CDs de $15.000 a $25.000 los dos.
+3. **Liquidación** — fin de la tocata, hay que sacarse los afiches de encima.
+
+**Son el mismo cambio en tres duraciones.** Los dos primeros duran una venta;
+el tercero, el resto del evento. Y la app ya tiene los dos lugares: el carrito
+(efímero) y el catálogo con su bitácora de PRECIO (permanente). El caso 3 ya
+está implementado — lo que está roto es cómo se llega: hay que salir de la
+caja, entrar a Inventario, buscar el producto y pasar por un formulario de
+siete campos para cambiar un número.
+
+**El gesto único:** tocar el precio del producto en la caja abre un panel que
+pregunta lo único que falta saber.
+
+```
+Poster Doblecara        $8.000
+Nuevo precio   [ 5.000 ]
+
+○ Solo esta venta
+● El resto del evento     Motivo [ liquidación de cierre ]
+```
+
+- *Solo esta venta* → cambia la línea del carrito, no toca el catálogo.
+- *El resto del evento* → escribe el precio y deja la línea en la bitácora,
+  con su "de 8.000 a 5.000" y su motivo.
+
+**Para la promo**, la línea del carrito deja editar el precio unitario **o**
+el total, y deriva el otro: `2 × [12.500] = [25.000]`. Escribís 25.000 y el
+unitario se acomoda. Así la promo es un caso particular del precio amigo, no
+un mecanismo aparte.
+
+**El modelo ya lo soporta.** `SaleItem.unitPrice` es un snapshot de lo que se
+cobró (`js/ventas.js:159`), no una referencia al precio del producto, y todo
+lo que viene después lee de ahí. Lo único que bloquea es que `registrarVenta`
+recalcula el precio desde la base (`js/ventas.js:144`) e ignora la pantalla.
+**Sin migración.** Se agrega `listPrice` al `SaleItem` cuando difiere, para
+que el informe pueda mostrar cuánto se resignó en descuentos.
+
+**Y el Inventario se achica solo:** si el precio se cambia desde la caja, lo
+único que queda para hacer ahí durante un evento es corregir stock y agregar
+un producto. Montar el inventario en la apertura y tocarlo a mitad de evento
+son dos tareas distintas y hoy son la misma pantalla con un flag
+(`conRegistro`, `js/app.js:580`). Durante el evento: lista de solo lectura con
+un "Corregir" por talla.
+
+**Lo que NO se hace:** un motor de promociones. Definir qué combinaciones
+aplican, qué pasa con tres unidades, qué pasa entre bandas distintas y quién
+come el descuento en el reparto es la clase de función que se come el
+proyecto. Dos clicks por venta alcanzan a la escala de una tocata.
+
+**Falta decidir:** si el descuento "solo esta venta" puede aplicarse al total
+del carrito ("llevate estos cuatro por 20 lucas") o alcanza con la línea. Lo
+primero obliga a prorratear entre bandas, que es maquinaria nueva.
+
+---
+
+## D · Limpieza interna
+
+Sin efecto visible.
+
+### D1 — Fusionar `vista-ventas.js` con el detalle de evento `ACORDADO`
+
+Son la misma pantalla con distintos bloques. Ya comparten `piezas-evento.js`;
+les falta el último paso. Evita que un arreglo en una se olvide en la otra.
+
+### D2 — Fusionar `db.guardarConVariantes` con `db.escribirLote` `ACORDADO`
+
+El primero tiene un solo llamador (`js/turnos.js:192`) y es el segundo con
+forma fija.
+
+---
+
+## Descartadas
+
+Con el motivo, para no volver sobre ellas.
+
+| Propuesta | Por qué no |
+|---|---|
+| **Total del evento visible en la caja** | Se prefiere menos información en la pantalla de venta, y el total separado en su propia vista. |
+| **Bajar Caja/Ventas/Inventario a una pantalla** | Se cayó sola: "Ventas" conserva su razón de existir como pantalla propia, e Inventario queda absorbido en C7. |
+| **Sacar el pago mixto de la caja** | Pasa de verdad y hay que cubrirlo. Se queda como está: disponible pero poco visible. |
+| **Achicar el diagnóstico a tres chequeos** | Los seis se conservan. Solo se mueve a Configuración (B5). |
+
+---
+
+## Preguntas abiertas
+
+1. **B4** — ¿El orden de las bandas se congela al abrir el evento o se
+   recalcula en vivo? (Recomendado: congelado.)
+2. **C7** — ¿El descuento por venta puede aplicarse al total del carrito, o
+   alcanza con la línea?
+
+---
+
+## Apéndice · Inventario de textos
+
+### Se van enteros (18)
+
+| Ubicación | Por qué |
+|---|---|
+| `vista-caja.js:72` | Instrucción de uso. |
+| `vista-eventos.js:97` | El botón y la lista ya lo dicen. |
+| `vista-eventos.js:134` | Duplica `vista-apertura.js:66`. |
+| `vista-eventos.js:245` | Ya hay un chip *Abierto* arriba. |
+| `vista-eventos.js:311` | Duplica `vista-datos.js:161`. |
+| `vista-eventos.js:339` | Ya hay un chip *Del ajuste general*. |
+| `vista-ventas.js:46` | Instrucción de uso. |
+| `vista-apertura.js:66` | Los dos bloques de abajo se titulan así. |
+| `vista-cierre.js:102` | Lo dice el aviso que va justo debajo. |
+| `vista-cierre.js:161` | Queda solo "incluidas las que estén en cero". |
+| `vista-cierre.js:198` | Tranquilización, no información. |
+| `vista-productos.js:88` | Describe la pantalla que tenés delante. |
+| `vista-datos.js:84` | Los títulos de los bloques ya lo dicen. |
+| `vista-datos.js:161` | Tres oraciones sobre un campo "Porcentaje (%)". |
+| `vista-datos.js:173` | Justificación de diseño. |
+| `vista-datos.js:308` | El bloque de conteos lo muestra justo arriba. |
+| `vista-eventos.js:117` | Se reduce a una línea. |
+| `piezas-evento.js:151` | Se resuelve con el encabezado `Comisión (2,95%)`. |
+
+### Se recortan (9)
+
+| Ubicación | Queda |
+|---|---|
+| `vista-apertura.js:87` | "Revisa el stock antes de abrir. Estas cantidades vienen del cierre anterior." |
+| `vista-cierre.js:107` | "Cuenta antes de escribir. Que haya diferencias es normal." |
+| `vista-apertura.js:83` | "No se puede cambiar una vez abierto." |
+| `vista-productos.js:93` | Chip: *Registrando cambios*. |
+| `vista-productos.js:282` | Va al placeholder de la casilla "Única". |
+| `piezas-evento.js:44` | Se va la segunda oración (la justificación). |
+| `piezas-evento.js:386` | "La devolución a tarjeta no se hace desde la caja." |
+| `vista-datos.js:193` | "Una copia cada 15 minutos en la carpeta que elijas." |
+| `vista-datos.js:220` | "Falta confirmar el acceso a la carpeta." |
+
+### Se quedan (11)
+
+Estado dinámico, no prosa: `vista-cierre.js:78` · `vista-cierre.js:129` ·
+`vista-cierre.js:219,221` · `vista-eventos.js:268` · `vista-eventos.js:376,378` ·
+`piezas-evento.js:35` · `piezas-evento.js:113` · `piezas-evento.js:116` ·
+`piezas-evento.js:243` · `vista-apertura.js:99` · `vista-datos.js:186` ·
+`vista-datos.js:350` · los totales del carrito.
+
+---
+
+## Lo que no se toca
+
+Anotado aparte porque es lo que corre riesgo en una pasada de simplificación.
+La regla: **si su justificación es "para que un error no pase inadvertido", no
+se toca.**
+
+- La bitácora de movimientos del catálogo.
+- El conteo a ciegas del cierre.
+- Las guardas de re-entrada.
+- El respaldo automático cada 15 minutos.
+- El prorrateo de la comisión de tarjeta.

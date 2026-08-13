@@ -2,6 +2,13 @@
 
 Punto de venta (POS) offline para vender merch en eventos del Colectivo Doblecara.
 
+> **Hay cambios planificados: ver `LISTA-DE-CAMBIOS.md`.** Es la lista
+> acordada de qué se va a modificar y por qué, con las propuestas que ya se
+> descartaron (para no volver a proponerlas) y las decisiones de este archivo
+> que quedan pendientes de reescribir. Léela antes de tocar la app: varias
+> partes de este documento describen cómo funciona **hoy**, no cómo va a
+> quedar.
+
 ## Qué es y cómo se ejecuta
 
 Es una **PWA de archivos estáticos**: HTML, CSS y JavaScript sin build step,
