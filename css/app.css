@@ -336,6 +336,48 @@ body {
 .chip.chip-mov-alta { color: var(--ok-dim); border-color: var(--ok-dim); }
 .chip.chip-mov-baja { color: var(--error-dim); border-color: var(--error-dim); }
 
+/* ---------- Iconos de tipo de producto ---------- */
+
+/* Trazo y no relleno: así el icono toma el color del texto que lo rodea
+   —gris en una lista, blanco en la caja, negro en el informe— sin que
+   haya que declarar un color por cada lugar. El trazo no escala con el
+   tamaño, así que a 16px se mantiene fino y legible. */
+.icono-tipo {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Los ocho tipos en fila, uno prendido. Se elige tocando el dibujo que
+   después se va a ver en la caja, así no hay que aprenderse ninguna
+   equivalencia entre una palabra y una figura. */
+.selector-tipo { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.tipo-opcion {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 60px;
+  padding: var(--space-2);
+  background: none;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+  transition: color var(--t), border-color var(--t);
+}
+.tipo-opcion .icono-tipo { width: 22px; height: 22px; }
+.tipo-etiqueta { font-size: 0.72rem; }
+.tipo-opcion:hover { color: var(--text); border-color: var(--text-faint); }
+/* El elegido va en el acento (blanco), como todo lo activo de la app. */
+.tipo-opcion.elegida { color: var(--accent); border-color: var(--accent); }
+
 /* ---------- Tono de banda ---------- */
 
 /* Estas clases solo ELIGEN el tono; qué se pinta con él —un borde, un
@@ -686,8 +728,11 @@ body {
 }
 
 .producto-datos { display: flex; flex-direction: column; gap: var(--space-2); }
-.producto-cabeza { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; }
-.producto-nombre { font-weight: 600; }
+/* El icono se alinea al centro y el resto a la línea de base: alineado a
+   la base, un dibujo cuadrado parece hundido. */
+.producto-cabeza { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+.producto-cabeza .icono-tipo { align-self: center; }
+.producto-nombre { font-weight: 600; margin-right: var(--space-1); }
 
 /* Chips de talla: la talla y su stock juntos (ej. "M 12"). Compactos,
    para que una fila de tallas se lea de un vistazo. */

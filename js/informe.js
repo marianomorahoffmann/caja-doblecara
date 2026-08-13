@@ -36,7 +36,7 @@
    sería invisible, así que acá la marca va como texto, no como imagen.
    ============================================================ */
 
-import { el, formatearCLP, fechaLocal } from './ui.js';
+import { el, formatearCLP, fechaLocal, iconoTipo } from './ui.js';
 import * as turnos from './turnos.js';
 import * as ventas from './ventas.js';
 import * as ajustes from './ajustes.js';
@@ -263,7 +263,8 @@ function agruparPorBanda(resumen) {
       // de un "precio unitario" ambiguo que no cuadra con el subtotal.
       const clave = `${item.productName}|${talla}|${item.unitPrice}`;
       const linea = lineas.get(clave) ?? {
-        producto: item.productName, talla, precio: item.unitPrice, unidades: 0, subtotal: 0,
+        producto: item.productName, tipo: item.productType,
+        talla, precio: item.unitPrice, unidades: 0, subtotal: 0,
       };
       linea.unidades += item.quantity;
       linea.subtotal += item.unitPrice * item.quantity;
@@ -330,7 +331,14 @@ function hojaBanda(turno, datos, pctComision) {
           el('th', { class: 'num', text: 'Subtotal' }),
         ])),
         el('tbody', {}, lineas.map((l) => el('tr', {}, [
-          el('td', { text: l.producto }),
+          /* El icono va en la hoja que se le manda a la banda, donde
+             ordena una lista de nombres parecidos ("Polera negra",
+             "Polera logo"). Las ventas de antes no guardaron el tipo:
+             sin él no se dibuja nada, en vez de mentir con una caja. */
+          el('td', {}, [
+            l.tipo ? iconoTipo(l.tipo) : null,
+            el('span', { text: l.producto }),
+          ].filter(Boolean)),
           el('td', { text: l.talla }),
           el('td', { class: 'num', text: String(l.unidades) }),
           el('td', { class: 'num', text: formatearCLP(l.precio) }),

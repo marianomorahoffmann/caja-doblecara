@@ -4,12 +4,6 @@
    Las reglas de los productos, por encima de db.js. Un producto
    pertenece a una banda (bandId), tiene un nombre y un precio.
 
-   Sobre el "tipo" (POLERA | CD | OTHER): existe en el modelo de la
-   tienda online, pero en la caja no aporta nada —acá lo único que
-   importa es el nombre, el precio y las tallas—, así que no se pide
-   en la interfaz. Igual guardamos type: 'OTHER' por defecto para no
-   romper la paridad de campos con la tienda.
-
    Lo que se vende son las VARIANTES (las tallas): ver variantes.js.
    ============================================================ */
 
@@ -17,6 +11,46 @@ import * as db from './db.js';
 import { generarSlug } from './ui.js';
 
 const STORE = db.STORES.PRODUCTOS;
+
+/* ------------------------------------------------------------
+   TIPOS — qué es el producto
+   ------------------------------------------------------------
+   El campo 'type' ya existía en el modelo, heredado de la tienda, y
+   hasta ahora se guardaba siempre en 'OTHER' porque la caja no lo
+   pedía. Se pide: en una mesa con veinte productos, un icono se
+   encuentra antes que un nombre, y el dato ya tenía dónde vivir —así
+   que no hace falta ninguna migración.
+
+   La lista es más larga que la de la tienda, que solo acepta
+   POLERA/CD/OTHER. No es una dependencia: la caja es offline y no hay
+   sincronización viva; el día que la tienda extienda su enum, los
+   valores ya van a estar escritos igual.
+
+   Mismo formato { valor, etiqueta } que los medios de pago en
+   ventas.js: la interfaz recorre esta lista y no la conoce de memoria.
+   ------------------------------------------------------------ */
+export const TIPOS = [
+  { valor: 'POLERA',   etiqueta: 'Polera' },
+  { valor: 'CD',       etiqueta: 'CD' },
+  { valor: 'VINILO',   etiqueta: 'Vinilo' },
+  { valor: 'CASSETTE', etiqueta: 'Cassette' },
+  { valor: 'POSTER',   etiqueta: 'Afiche' },
+  { valor: 'STICKER',  etiqueta: 'Sticker' },
+  { valor: 'FANZINE',  etiqueta: 'Fanzine' },
+  { valor: 'OTHER',    etiqueta: 'Otro' },
+];
+
+export const TIPO_POR_DEFECTO = 'OTHER';
+
+// Un tipo que no reconocemos vale como 'Otro': el producto se sigue
+// vendiendo igual, que es lo único que no puede fallar.
+export function tipoValido(tipo) {
+  return TIPOS.some((t) => t.valor === tipo) ? tipo : TIPO_POR_DEFECTO;
+}
+
+export function etiquetaTipo(tipo) {
+  return TIPOS.find((t) => t.valor === tipo)?.etiqueta ?? 'Otro';
+}
 
 // Productos de una banda, ordenados por nombre (español).
 export async function listarProductosDeBanda(bandId) {
@@ -79,7 +113,7 @@ async function slugLibre(base, exceptoId = null) {
 /* ------------------------------------------------------------
    crearProducto
    ------------------------------------------------------------ */
-export async function crearProducto({ bandId, name, basePrice }) {
+export async function crearProducto({ bandId, name, basePrice, type }) {
   if (!bandId) throw new Error('El producto debe pertenecer a una banda.');
   const { nombre, precio } = validar({ name, basePrice });
 
@@ -89,7 +123,7 @@ export async function crearProducto({ bandId, name, basePrice }) {
     bandId,
     name: nombre,
     slug: await slugLibre(generarSlug(nombre)),
-    type: 'OTHER',          // no se usa en la caja; presente por paridad con la tienda
+    type: tipoValido(type),
     basePrice: precio,
     active: true,
     createdAt: ahora,
@@ -101,12 +135,14 @@ export async function crearProducto({ bandId, name, basePrice }) {
 }
 
 /* ------------------------------------------------------------
-   actualizarProducto — edita nombre y precio
+   actualizarProducto — edita nombre, precio y tipo
    ------------------------------------------------------------
-   Conserva id, bandId, type y createdAt; refresca updatedAt. Si cambió
-   el nombre, recalcula el slug buscando uno libre.
+   Conserva id, bandId y createdAt; refresca updatedAt. Si cambió el
+   nombre, recalcula el slug buscando uno libre. El tipo sin declarar
+   deja el que ya tenía: así un llamador que solo corrige el precio no
+   le borra el icono al producto.
    ------------------------------------------------------------ */
-export async function actualizarProducto(id, { name, basePrice }) {
+export async function actualizarProducto(id, { name, basePrice, type }) {
   const actual = await db.obtener(STORE, id);
   if (!actual) throw new Error('El producto ya no existe.');
 
@@ -120,6 +156,7 @@ export async function actualizarProducto(id, { name, basePrice }) {
     ...actual,
     name: nombre,
     slug,
+    type: tipoValido(type ?? actual.type),
     basePrice: precio,
     updatedAt: new Date().toISOString(),
   };

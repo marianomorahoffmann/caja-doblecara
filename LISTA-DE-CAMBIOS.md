@@ -119,7 +119,7 @@ Dos cosas que aparecieron al aplicarlo:
   gris de todos los chips y está más abajo en `app.css`, así que con una
   sola clase le ganaba por orden. Va con doble clase.
 
-### B3 — Iconos por tipo de producto `ACORDADO`
+### B3 — Iconos por tipo de producto `HECHO`
 
 `Product.type` ya existe en el modelo y hoy se fija siempre en `'OTHER'`
 (`js/productos.js:92`). **No hace falta migración**: un selector visual en el
@@ -145,6 +145,17 @@ de cero dependencias.
 *Nota al pie:* el enum de `pagina_merch` solo acepta `POLERA`/`CD`/`OTHER`.
 Se extenderá allá eventualmente; **no es una dependencia** — la caja es
 offline y no hay sincronización viva.
+
+Dos cosas que aparecieron al aplicarlo:
+
+- Para que el icono llegue al **informe** hizo falta guardar el tipo como
+  snapshot en cada `SaleItem`, junto al nombre del producto y su precio: si
+  un producto se reclasifica después, el informe tiene que seguir mostrando
+  lo que se vendió. Las ventas anteriores quedan sin tipo y no dibujan
+  icono, en vez de inventarles una caja de "Otro".
+- El CD quedó como **estuche cuadrado** y el vinilo como disco pelado. A
+  16 px dos discos concéntricos son el mismo dibujo: lo que se distingue de
+  lejos es la silueta, no el detalle interno.
 
 ### B4 — Ordenar las bandas por volumen en la caja `ACORDADO` · orden `ABIERTO`
 

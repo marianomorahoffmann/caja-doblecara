@@ -165,9 +165,17 @@ Diferencias respecto de la tienda:
     es un reparto, es un costo del medio de pago.
 - Tallas: producto con variantes (`ProductVariant.size`), no un producto por
   talla. Lo que no es ropa lleva una variante única y se comporta igual.
-- `Product.type` (POLERA/CD/OTHER) existe en el modelo por paridad con la
-  tienda, pero **no se pide en la interfaz de la caja**: acá solo importan
-  nombre, precio y tallas. Los productos se crean con `type: 'OTHER'`.
+- `Product.type` **sí se pide** en la caja, con un selector de iconos en el
+  formulario de producto (`productos.TIPOS`). El campo ya existía en el
+  modelo y se guardaba siempre en `'OTHER'`, así que estrenarlo no necesitó
+  migración: lo que no lo tenga vale como *Otro*.
+  - La lista de la caja es más larga que la de la tienda, que solo acepta
+    POLERA/CD/OTHER: se suman VINILO, CASSETTE, POSTER, STICKER y FANZINE.
+    **No es una dependencia** —la caja es offline y no hay sincronización
+    viva—; el día que la tienda extienda su enum, los valores ya están
+    escritos igual.
+  - El icono es lo que se busca en una mesa con veinte productos. Aparece
+    en la caja, en el inventario y en el informe.
 - Tampoco se usa `ProductVariant.priceOverride` en la interfaz: todas las
   tallas de un producto comparten el `basePrice`. El campo queda en null.
 - La tienda tiene `Order`/`OrderItem`; la caja tiene `Sale`/`SaleItem`/`Shift`
@@ -270,9 +278,13 @@ y un **motivo obligatorio**.
 nunca la toca directo. Decisiones clave:
 - **IDs con `crypto.randomUUID()`**, no autoincremento: las ventas se hacen
   offline y podrían cruzarse con la tienda; un UUID no colisiona sin coordinar.
-- **Snapshots en cada `SaleItem`** (`productName`, `bandName`, `unitPrice`):
-  guardan lo vigente *al momento de vender*. Editar o borrar un producto no
-  reescribe la historia, que es justamente lo que después cuenta el informe.
+- **Snapshots en cada `SaleItem`** (`productName`, `bandName`, `unitPrice`,
+  `productType`): guardan lo vigente *al momento de vender*. Editar o borrar
+  un producto no reescribe la historia, que es justamente lo que después
+  cuenta el informe. El tipo entra por lo mismo: si un producto se
+  reclasifica después, el icono del informe tiene que seguir siendo el de lo
+  que se vendió. Las ventas anteriores a este campo no dibujan icono —queda
+  en null y no se inventa uno.
 - **`guardarVenta(venta, items, movimientos)` es atómica**: cabecera, ítems y
   stock entran en una sola transacción sobre tres almacenes. Nunca queda una
   venta a medias ni stock descontado por una venta que no se registró. La
@@ -341,6 +353,16 @@ un arcoíris y "color = banda" dejaría de significar nada.
   los chips ALTA y BAJA de la bitácora: son una **dirección**, no una
   alarma. Con el verde y el rojo plenos, cada alta parecía un éxito y cada
   baja un problema.
+
+**Los iconos de tipo de producto son SVG escritos a mano** (`ui.iconoTipo`),
+no una fuente de iconos ni archivos sueltos: la regla de cero dependencias
+vale también acá, y un icono que se descarga aparte es uno que en el evento,
+sin señal, podría no aparecer. Van en **trazo** (`fill: none; stroke:
+currentColor`) para heredar el color de donde se pongan — gris en una lista,
+blanco en la caja, negro en el informe. Se dibujan en una grilla de 24×24 y
+se miran a 16 px, que es el tamaño de uso: por eso ninguno pasa de cuatro
+trazos, y el CD es un estuche cuadrado mientras el vinilo es un disco pelado
+—a ese tamaño lo que distingue es la silueta, no el detalle interno.
 
 Todos los colores y medidas viven en `css/tokens.css`. Ningún otro archivo
 escribe un color literal: siempre `var(--nombre)`.

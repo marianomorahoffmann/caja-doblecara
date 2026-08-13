@@ -16,7 +16,7 @@
    variantes, ventas, turnos). Render por re-render completo.
    ============================================================ */
 
-import { el, formatearCLP } from './ui.js';
+import { el, formatearCLP, iconoTipo } from './ui.js';
 import * as catalogo from './catalogo.js';
 import * as variantes from './variantes.js';
 import * as ventas from './ventas.js';
@@ -103,6 +103,7 @@ export function montarVistaCaja(contenedor) {
   function productoNodo(producto) {
     return el('div', { class: 'producto-venta' }, [
       el('div', { class: 'producto-cabeza' }, [
+        iconoTipo(producto.type),
         el('span', { class: 'producto-nombre', text: producto.name }),
         el('span', { class: 'precio', text: formatearCLP(producto.basePrice) }),
       ]),

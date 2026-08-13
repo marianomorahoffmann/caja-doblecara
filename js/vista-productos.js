@@ -25,7 +25,7 @@
    algo que ya estaba andando, y eso merece quedar escrito.
    ============================================================ */
 
-import { el, formatearCLP } from './ui.js';
+import { el, formatearCLP, iconoTipo } from './ui.js';
 import * as catalogo from './catalogo.js';
 import * as bandas from './bandas.js';
 import * as productos from './productos.js';
@@ -222,6 +222,7 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
     return el('div', { class: 'producto-fila' }, [
       el('div', { class: 'producto-datos' }, [
         el('div', { class: 'producto-cabeza' }, [
+          iconoTipo(producto.type),
           el('span', { class: 'producto-nombre', text: producto.name }),
           el('span', { class: 'precio', text: formatearCLP(producto.basePrice) }),
         ]),
@@ -251,6 +252,7 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
       type: 'number', class: 'input input-num', required: true,
       value: a.borrador.basePrice, min: 0, step: 1, placeholder: 'Precio',
     });
+    const selectorTipo = crearSelectorTipo(a.borrador.type);
     const grilla = grillaTallas(a.borrador.tallas || {});
     const campoMotivo = evento ? inputMotivo(a.borrador.motivo ?? '') : null;
 
@@ -262,6 +264,7 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
       a.borrador = {
         name: inputNombre.value,
         basePrice: inputPrecio.value,
+        type: selectorTipo.leer(),
         tallas: grilla.leer(),
         motivo: campoMotivo ? campoMotivo.input.value : '',
       };
@@ -279,6 +282,10 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
         el('div', { class: 'campo' }, [el('label', { text: 'Precio' }), inputPrecio]),
       ]),
       el('div', { class: 'campo' }, [
+        el('label', { text: 'Qué es' }),
+        selectorTipo.nodo,
+      ]),
+      el('div', { class: 'campo' }, [
         el('label', { text: editando ? 'Stock por talla' : 'Stock por talla (obligatorio)' }),
         grilla.nodo,
       ]),
@@ -289,6 +296,47 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
         el('button', { type: 'button', class: 'btn btn-sm', text: 'Cancelar', onclick: cerrarActivo }),
       ]),
     ]);
+  }
+
+  /* Selector de tipo: los ocho iconos en fila, uno prendido. Devuelve
+     { nodo, leer }, igual que la grilla de tallas.
+
+     Se elige tocando el dibujo y no en una lista desplegable porque es
+     exactamente lo que hay que reconocer después en la caja: si acá se
+     ve el icono que va a quedar, no hay que aprenderse ninguna
+     equivalencia entre una palabra y una figura.
+
+     El estado vive en una variable local y no en el borrador: repintar
+     la pantalla entera por marcar un icono perdería lo tecleado en el
+     nombre y en las tallas, que no pasaron todavía por 'leer'. */
+  function crearSelectorTipo(inicial) {
+    let elegido = productos.tipoValido(inicial ?? productos.TIPO_POR_DEFECTO);
+    const botones = new Map();
+
+    // Marcar uno apaga los otros a mano, sin repintar: ver arriba.
+    function marcar(valor) {
+      elegido = valor;
+      for (const [v, boton] of botones) {
+        boton.classList.toggle('elegida', v === elegido);
+        boton.setAttribute('aria-pressed', String(v === elegido));
+      }
+    }
+
+    for (const t of productos.TIPOS) {
+      botones.set(t.valor, el('button', {
+        type: 'button',
+        class: 'tipo-opcion' + (t.valor === elegido ? ' elegida' : ''),
+        // aria-pressed y no un <input radio> escondido: son botones de
+        // verdad, y así el lector de pantalla dice cuál está puesto.
+        'aria-pressed': String(t.valor === elegido),
+        onclick: () => marcar(t.valor),
+      }, [iconoTipo(t.valor), el('span', { class: 'tipo-etiqueta', text: t.etiqueta })]));
+    }
+
+    return {
+      nodo: el('div', { class: 'selector-tipo' }, [...botones.values()]),
+      leer: () => elegido,
+    };
   }
 
   /* Construye la grilla de tallas y devuelve { nodo, leer }. leer()
@@ -411,7 +459,7 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
     if (modo === 'editar') {
       // Validamos las cantidades antes de tocar nada.
       variantes.validarCantidades(cantidades);
-      await productos.actualizarProducto(producto.id, { name: datos.name, basePrice: datos.basePrice });
+      await productos.actualizarProducto(producto.id, { name: datos.name, basePrice: datos.basePrice, type: datos.type });
       productId = producto.id;
     } else {
       /* Al crear, el stock es obligatorio. Antes se rellenaba sola una
@@ -424,7 +472,7 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
       // Validamos las cantidades ANTES de crear, para no crear el
       // producto si algún número está mal.
       variantes.validarCantidades(cantidades);
-      const nuevo = await productos.crearProducto({ bandId: banda.id, name: datos.name, basePrice: datos.basePrice });
+      const nuevo = await productos.crearProducto({ bandId: banda.id, name: datos.name, basePrice: datos.basePrice, type: datos.type });
       productId = nuevo.id;
     }
 
@@ -454,7 +502,7 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
 
   // --- Abrir / cerrar formularios (solo uno activo a la vez) ---
   function abrirNuevoProducto(bandId) {
-    estado.activo = { modo: 'nuevo-producto', id: bandId, error: null, borrador: { name: '', basePrice: '', tallas: {}, motivo: '' } };
+    estado.activo = { modo: 'nuevo-producto', id: bandId, error: null, borrador: { name: '', basePrice: '', type: productos.TIPO_POR_DEFECTO, tallas: {}, motivo: '' } };
     estado.confirmando = null;
     pintar();
     contenedor.querySelector('#prod-nombre-activo')?.focus();
@@ -466,7 +514,7 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
     for (const v of producto.variantes) tallas[v.size ?? ''] = String(v.stock);
     estado.activo = {
       modo: 'editar-producto', id: producto.id, error: null,
-      borrador: { name: producto.name, basePrice: producto.basePrice, tallas, motivo: '' },
+      borrador: { name: producto.name, basePrice: producto.basePrice, type: producto.type, tallas, motivo: '' },
     };
     estado.confirmando = null;
     pintar();

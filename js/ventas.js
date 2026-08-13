@@ -151,6 +151,9 @@ export async function registrarVenta({ lineas, payments, shiftId }) {
       variantId: variante.id,
       // --- snapshots al momento de vender ---
       productName: producto?.name ?? 'Producto eliminado',
+      // El tipo también es snapshot: el icono del informe tiene que ser
+      // el de lo que se vendió, aunque después el producto se reclasifique.
+      productType: producto?.type ?? null,
       variantDescription: variante.size ? `Talla ${variante.size}` : null,
       bandName: banda?.name ?? null,
       bandId: banda?.id ?? null,

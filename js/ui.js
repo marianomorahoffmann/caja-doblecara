@@ -71,6 +71,94 @@ export function el(tag, props = {}, hijos = []) {
 }
 
 /* ------------------------------------------------------------
+   iconoTipo() — el dibujito de cada tipo de producto
+   ------------------------------------------------------------
+   SVG escrito a mano y metido en el documento, sin archivos sueltos
+   ni fuente de iconos: la regla de cero dependencias vale también
+   para esto, y ademas un icono que se descarga aparte es un icono
+   que en el evento, sin señal, podria no aparecer.
+
+   Van en trazo (fill: none, stroke: currentColor) y NO en relleno,
+   para que hereden el color de donde se pongan: gris en una lista,
+   blanco sobre negro en la caja, negro sobre blanco en el informe.
+   El CSS les da el tamaño; ver .icono-tipo en app.css.
+
+   Cada forma se dibuja sobre una grilla de 24x24 y se mira a 16px,
+   que es el tamaño real de uso: por eso ninguna pasa de cuatro
+   trazos. Lo que a 24px es un detalle, a 16px es una mancha.
+
+   El CD es un estuche cuadrado y el vinilo un disco pelado a
+   proposito: a 16px dos discos concentricos son el mismo dibujo, y
+   lo que se distingue de lejos es la SILUETA, no el detalle interno.
+
+   createElementNS y no el(): document.createElement('svg') crea un
+   elemento HTML llamado "svg" que el navegador no dibuja. Los graficos
+   vectoriales viven en otro espacio de nombres y hay que pedirlo.
+   ------------------------------------------------------------ */
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+const FORMAS_TIPO = {
+  // Remera: hombros, mangas y cuerpo, con el cuello en arco.
+  POLERA: [
+    ['path', { d: 'M8.6 3.2 4 6.4l2 3.3 2.1-1.2V20.8h7.8V8.5l2.1 1.2 2-3.3-4.6-3.2a3.6 3.6 0 0 1-6.8 0z' }],
+  ],
+  // Estuche con el disco adentro: la silueta cuadrada es lo que lo
+  // distingue del vinilo de un vistazo.
+  CD: [
+    ['rect', { x: '3.2', y: '3.2', width: '17.6', height: '17.6', rx: '2' }],
+    ['circle', { cx: '12', cy: '12', r: '5.2' }],
+    ['circle', { cx: '12', cy: '12', r: '1.4' }],
+  ],
+  // Disco pelado, con el sello del centro.
+  VINILO: [
+    ['circle', { cx: '12', cy: '12', r: '8.8' }],
+    ['circle', { cx: '12', cy: '12', r: '3' }],
+  ],
+  // La carcasa con sus dos carreteles.
+  CASSETTE: [
+    ['rect', { x: '2.6', y: '5', width: '18.8', height: '14', rx: '2' }],
+    ['circle', { cx: '8.6', cy: '11.6', r: '2.2' }],
+    ['circle', { cx: '15.4', cy: '11.6', r: '2.2' }],
+  ],
+  // Hoja vertical con su chinche: es como se ve un afiche pegado.
+  POSTER: [
+    ['circle', { cx: '12', cy: '3.4', r: '1.4' }],
+    ['rect', { x: '5', y: '6', width: '14', height: '15', rx: '1.4' }],
+    ['path', { d: 'M7.4 17.6l3.2-3.6 2.2 2.2 1.8-1.8 2 2.4' }],
+  ],
+  // Cuadrado con la punta despegada: el gesto que define un sticker.
+  STICKER: [
+    ['path', { d: 'M4 4.6h15.4v10.2l-4.6 4.6H4z' }],
+    ['path', { d: 'M19.4 14.8h-2.6a2 2 0 0 0-2 2v2.6' }],
+  ],
+  // Cuadernillo abierto, con el pliegue al medio.
+  FANZINE: [
+    ['path', { d: 'M12 6.4C10.2 5 7.4 4.4 4.6 4.4v13.4c2.8 0 5.6.6 7.4 2z' }],
+    ['path', { d: 'M12 6.4c1.8-1.4 4.6-2 7.4-2v13.4c-2.8 0-5.6.6-7.4 2z' }],
+  ],
+  // Una caja: sirve para todo lo que no es ninguno de los anteriores.
+  OTHER: [
+    ['path', { d: 'M12 3.2l8 4.4v8.8l-8 4.4-8-4.4V7.6z' }],
+    ['path', { d: 'M4 7.6l8 4.4 8-4.4M12 12v8.8' }],
+  ],
+};
+
+export function iconoTipo(tipo) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'icono-tipo');
+  // Decorativo: el nombre del producto está al lado y lo dice mejor.
+  svg.setAttribute('aria-hidden', 'true');
+
+  for (const [etiqueta, atributos] of FORMAS_TIPO[tipo] ?? FORMAS_TIPO.OTHER) {
+    const forma = document.createElementNS(SVG_NS, etiqueta);
+    for (const [clave, valor] of Object.entries(atributos)) forma.setAttribute(clave, valor);
+    svg.append(forma);
+  }
+  return svg;
+}
+
+/* ------------------------------------------------------------
    formatearCLP() — montos en pesos chilenos
    ------------------------------------------------------------
    El peso chileno no usa decimales, y el separador de miles es el

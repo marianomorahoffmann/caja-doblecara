@@ -196,6 +196,16 @@ html.informe-abierto #informe-print {
   padding: 7px 0;
   border-bottom: 1px solid var(--papel-linea);
 }
+/* El icono del producto, en la celda de su nombre. Va un poco más chico
+   que en pantalla: el cuerpo de la tabla es de 12,5px y a 16px el dibujo
+   pesaba más que el nombre. El color lo hereda del texto, que en papel
+   es negro. */
+.informe-tabla .icono-tipo {
+  width: 13px;
+  height: 13px;
+  vertical-align: -2px;
+  margin-right: 6px;
+}
 .informe-tabla .num { text-align: right; font-family: var(--font-mono); }
 .informe-tabla th.num { text-align: right; }
 .informe-tabla .fuerte { font-weight: 600; }
