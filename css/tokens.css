@@ -18,7 +18,7 @@
 
    La regla del color, entonces, no es "solo estados" sino:
    TONO para IDENTIFICAR, SATURACION para ALERTAR. Una sola familia
-   recibe tono propio —las bandas—, a baja saturacion, y no compite
+   recibe tono propio —las bandas—, a media saturacion, y no compite
    con el verde/ambar/rojo plenos que siguen queriendo decir "mirame".
    Si los medios de pago y los tipos de producto tambien tuvieran
    color, la caja seria un arcoiris y "color = banda" dejaria de
@@ -62,18 +62,33 @@
 
   /* ---- Tonos de banda ----
      Identidad, no estado: sirven para encontrar una banda sin leer.
-     Son SEIS y no ocho a proposito: con ocho la separacion cae a 21°
-     y en la zona del azul el ojo no los distingue; con seis sube a
-     ~29°, y se agranda mas donde hace falta. Los seis viven en el
-     arco 185°–330°, el unico que no pisa el verde, el ambar ni el
-     rojo de los estados. Si alguna vez tocan siete bandas, se agrega
-     un token (y la septima, por ahora, repite el primero). */
-  --banda-1: #75C5CC;  /* turquesa */
-  --banda-2: #7592CC;  /* azul     */
-  --banda-3: #8475CC;  /* indigo   */
-  --banda-4: #A875CC;  /* violeta  */
-  --banda-5: #CC75CC;  /* magenta  */
-  --banda-6: #CC75A1;  /* rosa     */
+
+     Usan el circulo ENTERO, no un arco. La primera version se encerro
+     entre 185° y 330° para no acercarse a los estados, y salieron seis
+     frios separados por ~29°: el indigo, el violeta y el magenta se
+     confundian entre si, que es justo lo que un color de identidad no
+     puede hacer. Lo que de verdad separa un tono de banda de una
+     alarma no es el angulo sino la SATURACION: estos viven al 45-55%,
+     y el verde, el ambar y el rojo de estado son plenos.
+
+     Asi que la unica restriccion son tres zonas prohibidas, de ±15°
+     alrededor de cada estado (0° rojo, 43° ambar, 142° verde), donde
+     ni siquiera apagado conviene meterse. Con el resto libre, la
+     separacion minima sube de 29° a 45°.
+
+     El ORDEN tampoco es casual: los tonos se reparten por orden de
+     creacion de la banda (ver bandas.js), y una tocata tipica tiene
+     tres o cuatro. Por eso los primeros cuatro son los que estan mas
+     lejos entre si —turquesa, magenta, lima, azul, a 115° o mas—, y
+     los dos ultimos rellenan los huecos. Si alguna vez tocan siete
+     bandas, la septima repite el primero: ahi conviene agregar un
+     token antes que aceptar el choque. */
+  --banda-1: #6BC7B8;  /* turquesa  (170°) */
+  --banda-2: #D685BB;  /* magenta   (320°) */
+  --banda-3: #B6CB76;  /* lima      ( 75°) */
+  --banda-4: #81A6DA;  /* azul      (215°) */
+  --banda-5: #D8A879;  /* durazno   ( 30°) */
+  --banda-6: #B390D5;  /* violeta   (270°) */
 
   /* Color del texto/icono que va ENCIMA de cada color de estado.
      Los tres de arriba son claros, asi que sobre verde y ambar el

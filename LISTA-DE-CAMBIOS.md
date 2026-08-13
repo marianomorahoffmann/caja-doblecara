@@ -73,19 +73,28 @@ los tipos de producto también tuvieran color, la caja sería un arcoíris y
 "color = banda" dejaría de significar nada.
 
 ```css
---banda-1: #75C5CC;  /* turquesa */
---banda-2: #7592CC;  /* azul     */
---banda-3: #8475CC;  /* índigo   */
---banda-4: #A875CC;  /* violeta  */
---banda-5: #CC75CC;  /* magenta  */
---banda-6: #CC75A1;  /* rosa     */
+--banda-1: #6BC7B8;  /* turquesa (170°) */
+--banda-2: #D685BB;  /* magenta  (320°) */
+--banda-3: #B6CB76;  /* lima     ( 75°) */
+--banda-4: #81A6DA;  /* azul     (215°) */
+--banda-5: #D8A879;  /* durazno  ( 30°) */
+--banda-6: #B390D5;  /* violeta  (270°) */
 ```
 
-Seis y no ocho: ocho quedaban a 21° de separación y en la zona del azul el ojo
-no los distingue. Con seis la separación sube a ~29°, y se agranda más donde
-hace falta. Los seis están en el arco 185°–330°, el único que **no pisa el
-verde, el ámbar ni el rojo** que ya significan "mírame". Si algún día tocan
-siete bandas, se agrega un token.
+Seis y no ocho: con ocho la separación cae a 21° y el ojo no los distingue.
+
+La primera versión encerró los seis en el arco 185°–330°, para no acercarse al
+verde, al ámbar ni al rojo. Salieron seis fríos a ~29° uno de otro, y el
+índigo, el violeta y el magenta se confundían entre sí — justo lo que un color
+de identidad no puede hacer. **Lo que separa un tono de banda de una alarma no
+es el ángulo sino la saturación**: estos van al 45-55% y los estados son
+plenos. Así que la única restricción son tres zonas prohibidas de ±15° sobre
+cada estado, y con el resto del círculo libre la separación mínima sube a 45°.
+
+El **orden** de los tokens tampoco es libre: como se reparten por orden de
+creación y una tocata típica tiene tres o cuatro bandas, los primeros cuatro
+son los más lejanos entre sí (115° o más). Si algún día tocan siete, se agrega
+un token antes de aceptar que la séptima repita el primero.
 
 Dos tokens más, para chips direccionales que no son alarmas:
 

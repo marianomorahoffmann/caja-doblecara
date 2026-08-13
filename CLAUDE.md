@@ -317,9 +317,15 @@ Monocroma, replicando la tienda (`../pagina_merch/app/globals.css`):
 **Una sola familia recibe tono propio: las bandas** (`--banda-1..6`). Si los
 medios de pago y los tipos de producto también tuvieran color, la caja sería
 un arcoíris y "color = banda" dejaría de significar nada.
-- Son **seis y no ocho**: con ocho la separación cae a 21° y en la zona del
-  azul el ojo no los distingue; con seis sube a ~29°. Los seis viven en el
-  arco 185°–330°, el único que no pisa los estados.
+- Usan el **círculo entero**, con tres zonas prohibidas de ±15° alrededor
+  de cada estado (0° rojo, 43° ámbar, 142° verde). La primera versión se
+  encerró en el arco 185°–330° y salieron seis fríos a ~29° uno de otro:
+  el índigo, el violeta y el magenta se confundían entre sí. Lo que separa
+  un tono de banda de una alarma no es el ángulo sino la **saturación**.
+  Con el resto del círculo libre, la separación mínima sube a 45°.
+- **El orden de los tokens importa**: se reparten por orden de creación y
+  una tocata típica tiene tres o cuatro bandas, así que los primeros cuatro
+  son los más lejanos entre sí (turquesa, magenta, lima, azul).
 - **El reparto es por orden de creación** (`bandas.tonosPorNombre`), no por
   la posición en pantalla. Las pantallas ordenan por nombre o por lo que se
   vendió, y esos órdenes cambian solos: si el tono saliera de ahí, el color
