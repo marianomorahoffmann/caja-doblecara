@@ -1,19 +1,19 @@
 /* ============================================================
    INFORME.JS — El evento en una hoja, para imprimir o mandar en PDF
    ------------------------------------------------------------
-   El .zip de CSV (js/exportar.js) es para TRABAJAR: se abre en Excel y
-   se procesa. Esto es lo contrario —para LEER y MANDAR—: un documento
-   ya armado, bonito, que no requiere procesar nada.
+   Es la única salida del evento pensada para LEER y MANDAR: un
+   documento ya armado, que no requiere procesar nada. La otra salida,
+   el respaldo .json (js/exportar.js), no se lee: se guarda por si hay
+   que restaurar.
 
    No generamos el PDF nosotros. Armamos las hojas en HTML, las mostramos
    como VISTA PREVIA a pantalla completa (para que se vean tal cual van a
    salir) y, con el botón "Guardar como PDF", disparamos window.print():
    el navegador abre su diálogo y la persona elige guardar en PDF. Es un
    PDF de verdad (texto seleccionable, pesa unos pocos KB) y no cuesta ni
-   una dependencia: encaja con la regla de cero librerías en runtime,
-   igual que el CSV se prefirió al .xlsx. Una librería PDF habría que
-   empaquetarla local, pesa cientos de KB y hay que mantenerla; el motor
-   de impresión ya viene en Chrome.
+   una dependencia: encaja con la regla de cero librerías en runtime.
+   Una librería PDF habría que empaquetarla local, pesa cientos de KB y
+   hay que mantenerla; el motor de impresión ya viene en Chrome.
 
    El documento está pensado por DESTINATARIO, no como un bloque único:
      - Hoja 1: el arqueo de caja, con el desglose por medio de pago.
@@ -238,11 +238,10 @@ function tituloSeccion(texto) {
 /* ------------------------------------------------------------
    HOJAS POR BANDA — lo que se le manda a cada banda
    ------------------------------------------------------------
-   Se arma solo con las ventas ACTIVAS (las anuladas no vendieron nada),
-   igual que el por-banda.csv. Cada línea del snapshot ya trae el nombre
-   de la banda, el producto, la talla y el precio unitario de cuando se
-   vendió, así que no hace falta consultar el catálogo —que además pudo
-   cambiar después. */
+   Se arma solo con las ventas ACTIVAS: las anuladas no vendieron nada.
+   Cada línea del snapshot ya trae el nombre de la banda, el producto, la
+   talla y el precio unitario de cuando se vendió, así que no hace falta
+   consultar el catálogo —que además pudo cambiar después. */
 function agruparPorBanda(resumen) {
   /* Acá se arma SOLO el detalle línea por línea, que es lo único que
      necesita el informe y nadie más. Los totales de cada banda —bruto,
@@ -360,8 +359,8 @@ function hojaBanda(turno, datos, pctComision) {
    HOJAS FINALES — todas las ventas, en orden cronológico
    ------------------------------------------------------------
    Incluye las anuladas, marcadas: el registro tiene que mostrar que la
-   venta existió y se anuló, no borrarla. El N° sale del orden cronológico,
-   igual que en el ventas.csv, así una y otra salida se pueden cruzar. */
+   venta existió y se anuló, no borrarla. El N° sale del orden
+   cronológico, así se puede citar una venta puntual. */
 function hojaVentas(turno, resumen) {
   const lista = [...resumen.todas].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 

@@ -122,11 +122,11 @@ export function bloqueResumen(turno, resumen, { titulo } = {}) {
    Ventas por banda: cuánto vendió (bruto) la merch de cada una
    ------------------------------------------------------------
    Es lo primero que se pregunta después de un evento —cuánto le toca a
-   cada banda— y antes no aparecía en ningún lado de la app: había que
-   sacar el reporte. No es "lo que le corresponde": el reparto según el
-   trato se hace aparte, la caja no lleva comisiones de banda (ver
-   CLAUDE.md). Lo único que sí se descuenta es la comisión de la tarjeta,
-   que no es un reparto sino plata que nunca entró a la caja.
+   cada banda— y antes no aparecía en ninguna pantalla: había que sacar
+   la salida del evento para verlo. No es "lo que le corresponde": el
+   reparto según el trato se hace aparte, la caja no lleva comisiones de
+   banda (ver CLAUDE.md). Lo único que sí se descuenta es la comisión de
+   la tarjeta, que no es un reparto sino plata que nunca entró a la caja.
 
    Las columnas de comisión aparecen solo si hay comisión. Con 0% —o sin
    ninguna venta con tarjeta— la tabla queda igual que antes: banda,

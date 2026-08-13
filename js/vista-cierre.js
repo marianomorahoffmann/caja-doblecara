@@ -16,7 +16,6 @@
 import { el, formatearCLP } from './ui.js';
 import * as turnos from './turnos.js';
 import * as catalogo from './catalogo.js';
-import * as exportar from './exportar.js';
 import * as informe from './informe.js';
 
 export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
@@ -223,7 +222,7 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
             ]),
       ]) : null,
 
-      /* El momento natural para llevarse el reporte es justo acá: se acaba
+      /* El momento natural para llevarse el informe es justo acá: se acaba
          de cerrar y es lo que uno se lleva a la casa a hacer las cuentas.
          También queda disponible después, desde la lista de eventos. */
       el('div', { class: 'form-acciones' }, [
@@ -233,20 +232,11 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
           onclick: () => imprimirInforme(t),
         }),
         el('button', {
-          class: 'btn', text: 'Datos (.zip)',
-          onclick: () => descargarReporte(t),
-        }),
-        el('button', {
           class: 'btn', text: 'Volver a eventos',
           onclick: () => { estado.resultado = null; estado.conteoMonto = ''; estado.conteoStock = {}; alCerrar?.(); },
         }),
       ]),
     ];
-  }
-
-  function descargarReporte(turnoCerrado) {
-    exportar.descargarReporteDeEvento(turnoCerrado)
-      .catch((err) => { estado.error = err.message; pintar(); });
   }
 
   function imprimirInforme(turnoCerrado) {

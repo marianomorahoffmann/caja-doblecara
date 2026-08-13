@@ -3,8 +3,8 @@
    ------------------------------------------------------------
    Un turno agrupa las ventas de una jornada. Sirve para dos cosas:
 
-   1. Saber qué se vendió y cuándo (el detalle fino se revisa después
-      en el Excel; acá solo se registra).
+   1. Saber qué se vendió y cuándo (el detalle fino se lee después en el
+      informe del evento; acá solo se registra).
    2. Cuadrar el efectivo: se declara cuánta plata hay al abrir, y al
       cerrar se calcula cuánta debería haber y se compara con lo
       contado.
@@ -313,9 +313,9 @@ export async function resumenTurno(turno) {
 
   /* Ventas por banda (solo activas): unidades y bruto de cada una, de la
      que más vendió a la que menos. Es lo que se le liquida a cada banda,
-     así que hace falta al revisar el evento, no solo en el reporte. Se
+     así que hace falta al revisar el evento, no solo en el informe. Se
      calcula acá, donde ya están los ítems colgados de cada venta, para que
-     la pantalla y el reporte partan del mismo número.
+     la pantalla y el informe partan del mismo número.
 
      'baseTarjeta' es cuánto de ese bruto se pagó con tarjeta, que es sobre
      lo que corre la comisión. Una venta puede llevar merch de varias bandas

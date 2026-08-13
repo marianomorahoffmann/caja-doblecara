@@ -16,9 +16,9 @@
      RESTAURAR           — vuelve a cargar un respaldo. Es destructivo:
        reemplaza todo lo que haya, así que pide confirmación.
 
-   La exportación de ventas a Excel NO vive acá: es un resultado de un
-   evento, no un ajuste de la app. Se ofrece al cerrar el evento y en
-   cada evento de la lista, que es donde uno la busca.
+   El informe del evento NO vive acá: es un resultado de un evento, no
+   un ajuste de la app. Se ofrece al cerrar el evento y en el detalle de
+   cada evento de la lista, que es donde uno lo busca.
    ============================================================ */
 
 import { el, descargarArchivo } from './ui.js';
@@ -81,7 +81,7 @@ export function montarVistaDatos(contenedor) {
   function encabezado() {
     return el('div', { class: 'seccion-encabezado' }, [
       el('h2', { text: 'Configuración' }),
-      el('p', { class: 'muted', text: 'Ajustes de la caja y respaldos, para no perder nada. Las ventas para Excel se descargan desde cada evento.' }),
+      el('p', { class: 'muted', text: 'Ajustes de la caja y respaldos, para no perder nada. El informe de cada evento se descarga desde el evento.' }),
     ]);
   }
 

@@ -66,7 +66,7 @@ modifica un archivo de `PRECACHE`**, o los usuarios siguen viendo la versión
 vieja.
 
 **Persistencia de datos.** IndexedDB como almacén vivo, más respaldo a
-`.json` y export de ventas para Excel (pantalla "Datos", `js/exportar.js`).
+`.json` (pantalla "Datos", `js/exportar.js`).
 
 **Quién carga los datos: el router, y solo el router.** Cada
 `montarVistaX` arma su estructura y devuelve `{ refrescar }`, pero **no**
@@ -84,24 +84,27 @@ motivó fue Cobrar —un doble click registraba dos ventas y descuadraba la
 caja sin dejar rastro—, pero el patrón se aplica a todas: son operaciones
 que escriben en la base, y un click de más nunca debería significar dos.
 
-**Por qué CSV y no `.xlsx`.** Un `.xlsx` es un ZIP con XML adentro; armarlo
-sin librerías (la regla del proyecto) se puede, pero si algo sale mal Excel
-directamente **se niega a abrir el archivo**. Un CSV lo abre con doble clic y
-no falla. Lleva BOM UTF-8 (si no, se rompen los acentos y las ñ) y separador
-`;`, que es el que espera Excel en español. Los montos van crudos (`15000`,
-sin `$` ni puntos) para que Excel los tome como números y se puedan sumar.
+**Dos salidas y nada más: PDF para leer, JSON para no perder.** Hubo una
+tercera —un `.zip` con seis CSV del evento, armado a mano en `js/zip.js`
+para abrirlo en Excel—, y se eliminó: el informe cuenta lo mismo ya
+armado, y sostener dos salidas del mismo dato es garantizar que algún
+día digan cosas distintas. El respaldo `.json` **no** es un reporte y por
+eso sobrevive: no se lee, se guarda por si hay que restaurar. Si alguna
+vez vuelve a hacer falta trabajar los datos en una planilla, la respuesta
+es CSV y no `.xlsx`: un `.xlsx` es un ZIP con XML adentro que Excel valida
+con lupa y, si algo sale mal, **se niega a abrir el archivo**; un CSV lo
+abre con doble clic y no falla nunca.
 
 **Por qué el informe PDF se hace con `window.print()` y no con una
-librería.** El CSV es para *trabajar* (se procesa en Excel); el informe
-(`js/informe.js`) es para *leer y mandar*: un documento ya armado que
-resume el evento. No generamos el PDF nosotros —eso obligaría a empaquetar
-una librería local de cientos de KB, contra la regla de cero
-dependencias—; armamos las hojas en HTML, las mostramos como **vista
-previa a pantalla completa** (cada una tamaño A4, con márgenes y sombra,
-tal como van a salir) y el botón "Guardar como PDF" dispara la impresión
-del navegador. Sale un PDF de verdad (texto seleccionable, pocos KB) sin
-sumar una sola dependencia, por el mismo criterio que hizo elegir CSV
-sobre `.xlsx`. La preview vive fuera del flujo de la app: la clase
+librería.** El informe (`js/informe.js`) es para *leer y mandar*: un
+documento ya armado que resume el evento. No generamos el PDF nosotros
+—eso obligaría a empaquetar una librería local de cientos de KB, contra
+la regla de cero dependencias—; armamos las hojas en HTML, las mostramos
+como **vista previa a pantalla completa** (cada una tamaño A4, con
+márgenes y sombra, tal como van a salir) y el botón "Guardar como PDF"
+dispara la impresión del navegador. Sale un PDF de verdad (texto
+seleccionable, pocos KB) sin sumar una sola dependencia. La preview vive
+fuera del flujo de la app: la clase
 `informe-abierto` en `<html>` enciende el telón y, al imprimir, esconde
 todo menos las hojas.
 - Está pensado **por destinatario**, no como un bloque único: hoja 1 el
@@ -133,7 +136,7 @@ sobrescribe durante la jornada, pero el evento de ayer queda intacto.
 - La fecha del nombre sale de `ui.fechaLocal()`, en hora **local**, no de
   `toISOString()`, que es UTC. Con UTC el "día" cambiaba a las 20:00 de
   Chile, o sea a mitad de la tocata: un evento de 19:00 a 01:00 terminaba
-  partido en dos archivos. Vale igual para el nombre del CSV de ventas.
+  partido en dos archivos. Vale igual para las fechas del informe.
 - El `FileSystemDirectoryHandle` se guarda en el almacén `config`, así que
   la carpeta se recuerda entre sesiones. Por eso `config` **no entra al
   respaldo ni se toca al restaurar** (ver `db.ALMACENES_DATOS`): un handle no
@@ -154,8 +157,8 @@ más `Movement` (propia de la caja, ver abajo).
 
 Diferencias respecto de la tienda:
 - **No hay comisiones DE BANDA en la app.** Los tratos con cada banda son a
-  veces complejos y se resuelven a mano, después del evento, sobre el Excel
-  de ventas. La caja solo registra **qué se vendió y cuándo** (con la banda
+  veces complejos y se resuelven a mano, después del evento, sobre el
+  informe. La caja solo registra **qué se vendió y cuándo** (con la banda
   de cada producto). No existe `Band.commissionPct` ni liquidación por
   banda: se quitaron a propósito, no es que falten.
   - La **comisión de tarjeta** (ver más abajo) es otra cosa y sí está: no
@@ -175,7 +178,7 @@ Diferencias respecto de la tienda:
   elemento.
 - Anular una venta **no la borra**: se marca con `voidedAt` y se guardan sus
   `refunds` (mismo formato que `payments`, y también pueden mezclarse). El
-  Excel necesita ver que la venta existió y se anuló. **No se puede devolver
+  informe necesita ver que la venta existió y se anuló. **No se puede devolver
   con tarjeta** —esa devolución no se hace desde la caja—, así que una venta
   cobrada con tarjeta se devuelve en efectivo o por transferencia.
 - `Shift` guarda `openingFloat` (efectivo declarado al abrir), y al cerrar
@@ -269,7 +272,7 @@ nunca la toca directo. Decisiones clave:
   offline y podrían cruzarse con la tienda; un UUID no colisiona sin coordinar.
 - **Snapshots en cada `SaleItem`** (`productName`, `bandName`, `unitPrice`):
   guardan lo vigente *al momento de vender*. Editar o borrar un producto no
-  reescribe la historia, que es justamente lo que se exporta al Excel.
+  reescribe la historia, que es justamente lo que después cuenta el informe.
 - **`guardarVenta(venta, items, movimientos)` es atómica**: cabecera, ítems y
   stock entran en una sola transacción sobre tres almacenes. Nunca queda una
   venta a medias ni stock descontado por una venta que no se registró. La
@@ -356,7 +359,7 @@ js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
 js/movimientos.js       bitácora: qué se tocó del catálogo durante un evento
 js/ajustes.js           ajustes de la app: hoy, la comisión de tarjeta
 js/instalar.js          la oferta de instalar la PWA, compartida por dos pantallas
-js/exportar.js          salida de datos: CSV de ventas, respaldo y restauración
+js/exportar.js          salida de datos: respaldo .json y restauración
 js/informe.js           informe del evento en PDF (window.print), por destinatario
 js/respaldo-auto.js     copia automática a una carpeta real, cada 15 minutos
 js/piezas-evento.js     bloques compartidos: resumen, efectivo, ventas, movimientos
@@ -378,5 +381,5 @@ marca/                  assets originales de marca (no los usa la app)
 - Español en interfaz, comentarios y nombres de variables de dominio.
 - Comentarios que expliquen **por qué**, no qué. Este proyecto se está
   usando también para aprender desarrollo web.
-- Sin dependencias externas en runtime. Cualquier librería (ej. SheetJS para
-  el Excel) se empaqueta localmente, nunca por CDN: rompería el modo offline.
+- Sin dependencias externas en runtime. Cualquier librería (ej. una de PDF)
+  se empaqueta localmente, nunca por CDN: rompería el modo offline.

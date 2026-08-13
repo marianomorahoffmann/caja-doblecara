@@ -4,14 +4,15 @@ Resultado de la revisión de la app completa. Cada punto trae su estado y,
 donde hizo falta, el porqué de la decisión — para no volver a discutir lo ya
 decidido.
 
-**Estados:** `ACORDADO` se hace · `FUTURO` se hace pero no ahora ·
-`DESCARTADO` se evaluó y no va · `ABIERTO` falta decidir.
+**Estados:** `HECHO` ya está en el código · `ACORDADO` se hace ·
+`FUTURO` se hace pero no ahora · `DESCARTADO` se evaluó y no va ·
+`ABIERTO` falta decidir.
 
 ---
 
 ## A · Salida de datos
 
-### A1 — Eliminar el ZIP y los CSV `ACORDADO`
+### A1 — Eliminar el ZIP y los CSV `HECHO`
 
 El informe PDF los deja obsoletos. Se va `js/zip.js` completo (138 líneas) y
 la sección de reporte de `js/exportar.js` (~200 líneas). Los botones "Datos

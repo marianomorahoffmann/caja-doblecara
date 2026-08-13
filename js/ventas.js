@@ -9,7 +9,7 @@
    2. Arma cada línea con SNAPSHOTS: guarda el nombre del producto, su
       banda y el precio TAL COMO ESTÁN AL VENDER. Así, aunque después se
       edite o se borre el producto, la venta sigue siendo fiel a lo que
-      realmente pasó — que es lo que se exporta al Excel.
+      realmente pasó — que es lo que después cuenta el informe.
    3. Descuenta el stock de cada variante.
    4. Guarda cabecera + líneas + stock en una sola transacción atómica
       (db.guardarVenta): o entra todo, o no entra nada.
@@ -186,8 +186,8 @@ export async function registrarVenta({ lineas, payments, shiftId }) {
    con qué medios se devolvió la plata.
 
    La venta NO se borra: queda marcada con voidedAt y sus refunds. Así el
-   Excel puede mostrar que existió y que se anuló, en vez de que la venta
-   simplemente desaparezca del historial.
+   informe puede mostrar que existió y que se anuló, en vez de que la
+   venta simplemente desaparezca del historial.
 
    Las devoluciones pueden mezclarse igual que los pagos (parte en
    efectivo, parte por transferencia), y no tienen por qué usar el mismo

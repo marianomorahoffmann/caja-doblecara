@@ -20,7 +20,6 @@
 
 import { el, formatearCLP } from './ui.js';
 import * as turnos from './turnos.js';
-import * as exportar from './exportar.js';
 import * as informe from './informe.js';
 import * as movimientos from './movimientos.js';
 import * as instalar from './instalar.js';
@@ -163,9 +162,6 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
     const breve = breves.get(turno.id) ?? { totalVendido: 0, nVentas: 0 };
     const sub = `${cuando} · ${breve.nVentas} venta${breve.nVentas === 1 ? '' : 's'}`;
 
-    /* El botón de exportar va FUERA del que abre el detalle: un botón
-       dentro de otro botón no es HTML válido, y además tocar "ZIP" no
-       debería llevarte a otra pantalla. */
     return el('li', { class: 'evento-item' }, [
       el('button', {
         class: 'evento-abrir',
@@ -183,17 +179,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
         ]),
         el('span', { class: 'venta-chevron', 'aria-hidden': 'true', text: '›' }),
       ]),
-      el('button', {
-        class: 'btn btn-sm', text: 'ZIP',
-        title: 'Descargar el reporte de este evento para Excel',
-        onclick: () => descargarReporte(turno),
-      }),
     ]);
-  }
-
-  function descargarReporte(turno) {
-    exportar.descargarReporteDeEvento(turno)
-      .catch((err) => { estado.error = err.message; pintar(); });
   }
 
   function imprimirInforme(turno) {
@@ -250,11 +236,6 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
             class: 'btn btn-primary', text: 'Informe (PDF)',
             title: 'Abrir el informe para imprimir o guardar como PDF',
             onclick: () => imprimirInforme(turno),
-          }),
-          el('button', {
-            class: 'btn', text: 'Datos (.zip)',
-            title: 'Descargar el reporte de este evento para Excel',
-            onclick: () => descargarReporte(turno),
           }),
           // Solo tiene sentido reabrir lo que está cerrado.
           turno.closedAt ? el('button', {
