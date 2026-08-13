@@ -163,9 +163,10 @@ function hojaArqueo(turno, resumen, pctComision) {
      conteo no cuadre por un motivo que no tiene nada que ver.
 
      La base es lo COBRADO con tarjeta, no el neto: una venta con tarjeta
-     que se anuló se devolvió en efectivo o por transferencia (no se puede
-     devolver a la tarjeta, ver ventas.DEVOLUCIONES), así que el cargo se
-     hizo igual y la comisión se paga igual. */
+     que se devolvió se devolvió en efectivo o por transferencia (no se
+     puede devolver a la tarjeta, ver ventas.DEVOLUCIONES), así que el
+     cargo se hizo igual y la comisión se paga igual. Las registradas por
+     error no están en este número: ahí no se pasó ninguna tarjeta. */
   const cobradoTarjeta = resumen.porMedio[ventas.TARJETA]?.cobrado ?? 0;
   const comisionTotal = ajustes.comisionSobre(cobradoTarjeta, pctComision);
 
@@ -209,8 +210,20 @@ function hojaArqueo(turno, resumen, pctComision) {
       ])
     : null;
 
+  /* Las dos clases de anulación se cuentan aparte porque significan cosas
+     distintas para el arqueo: en una devolución la plata entró y por eso
+     suma al cobrado, y lo que salió se descuenta; una venta registrada por
+     error no entra en ningún total, y se nombra igual para que el registro
+     explique por qué hay un número de venta que no suma. */
   const anuladas = resumen.anuladas.length
-    ? el('p', { class: 'informe-nota', text: `${resumen.anuladas.length} venta(s) anulada(s) por ${formatearCLP(resumen.totalAnulado)}. La plata entró igual y por eso suma al arqueo; lo devuelto se descuenta aparte.` })
+    ? el('div', {}, [
+        resumen.devueltas.length
+          ? el('p', { class: 'informe-nota', text: `${resumen.devueltas.length} devolución(es) por ${formatearCLP(resumen.totalDevuelto)}. La plata entró igual y por eso suma al arqueo; lo devuelto se descuenta aparte.` })
+          : null,
+        resumen.correcciones.length
+          ? el('p', { class: 'informe-nota', text: `${resumen.correcciones.length} venta(s) registrada(s) por error, por ${formatearCLP(resumen.totalCorregido)}. Nunca ocurrieron: no suman al arqueo ni a ninguna banda.` })
+          : null,
+      ].filter(Boolean))
     : null;
 
   return el('div', { class: 'informe-hoja' }, [
@@ -409,12 +422,16 @@ function filaVenta(venta, numero) {
       el('span', { class: 'informe-venta-n', text: `#${numero}` }),
       el('span', { class: 'informe-venta-hora', text: hora }),
       el('span', { class: 'informe-venta-medios', text: medios }),
-      venta.voidedAt ? el('span', { class: 'informe-venta-chip', text: 'ANULADA' }) : null,
+      // Qué clase de anulación fue: una devolvió plata y la otra dice que
+      // la venta nunca ocurrió. En el registro no pueden verse igual.
+      venta.voidedAt
+        ? el('span', { class: 'informe-venta-chip', text: ventas.esErrorDeRegistro(venta) ? 'POR ERROR' : 'DEVUELTA' })
+        : null,
       el('span', { class: 'informe-venta-total num', text: formatearCLP(venta.total) }),
     ].filter(Boolean)),
     ...items,
-    venta.voidedAt
-      ? el('div', { class: 'informe-venta-devuelto', text: 'Devuelto: ' + (venta.refunds ?? []).map((r) => `${ventas.etiquetaPago(r.method)} ${formatearCLP(r.amount)}`).join(' · ') })
+    (venta.refunds ?? []).length
+      ? el('div', { class: 'informe-venta-devuelto', text: 'Devuelto: ' + venta.refunds.map((r) => `${ventas.etiquetaPago(r.method)} ${formatearCLP(r.amount)}`).join(' · ') })
       : null,
   ].filter(Boolean));
 }

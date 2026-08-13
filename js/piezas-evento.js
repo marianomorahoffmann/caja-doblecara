@@ -122,8 +122,14 @@ export function bloqueResumen(turno, resumen, { titulo } = {}) {
         ])
       : el('p', { class: 'ayuda', text: 'No hubo ventas en este evento.' }),
 
-    resumen.anuladas.length
-      ? el('p', { class: 'ayuda', text: `${resumen.anuladas.length} venta(s) anulada(s) por ${formatearCLP(resumen.totalAnulado)}.` })
+    /* Las dos clases de anulación van en líneas separadas: una movió
+       plata y la otra no, y juntarlas en un solo número era exactamente
+       lo que hacía ilegible el registro. */
+    resumen.devueltas.length
+      ? el('p', { class: 'ayuda', text: `${resumen.devueltas.length} devolución(es) por ${formatearCLP(resumen.totalDevuelto)}.` })
+      : null,
+    resumen.correcciones.length
+      ? el('p', { class: 'ayuda', text: `${resumen.correcciones.length} venta(s) registrada(s) por error, por ${formatearCLP(resumen.totalCorregido)}. No suman a ningún total.` })
       : null,
   ]);
 }
@@ -241,6 +247,9 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
   const estado = {
     expandidas: new Set(),
     anulandoId: null,
+    // Qué pasó con la venta que se está anulando. null = todavía no se
+    // eligió, que es la primera pantalla del formulario.
+    motivo: null,
     montosDevolucion: {},
   };
 
@@ -265,9 +274,11 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
       .map((p) => `${ventas.etiquetaPago(p.method)} ${formatearCLP(p.amount)}`)
       .join(' · ');
 
-    if (estado.anulandoId === venta.id) return el('li', { class: 'venta-item' }, formDevolucion(venta));
+    if (estado.anulandoId === venta.id) return el('li', { class: 'venta-item' }, formAnulacion(venta));
 
     const abierta = estado.expandidas.has(venta.id);
+
+    const esError = ventas.esErrorDeRegistro(venta);
 
     return el('li', { class: `venta-item${venta.voidedAt ? ' anulada' : ''}` }, [
       el('div', { class: 'venta-fila' }, [
@@ -284,11 +295,15 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
             el('span', { class: 'venta-cabeza' }, [
               el('span', { class: 'venta-hora', text: hora }),
               el('span', { class: 'precio venta-monto', text: formatearCLP(venta.total) }),
-              venta.voidedAt ? el('span', { class: 'chip chip-anulada', text: 'Anulada' }) : null,
+              // El chip dice cuál de las dos anulaciones fue: una movió
+              // plata y la otra dice que la venta nunca ocurrió.
+              venta.voidedAt
+                ? el('span', { class: 'chip chip-anulada', text: esError ? 'Por error' : 'Devuelta' })
+                : null,
             ]),
             el('span', { class: 'fila-sub', text: medios }),
-            venta.voidedAt
-              ? el('span', { class: 'fila-sub', text: 'Devuelto: ' + (venta.refunds ?? []).map((r) => `${ventas.etiquetaPago(r.method)} ${formatearCLP(r.amount)}`).join(' · ') })
+            (venta.refunds ?? []).length
+              ? el('span', { class: 'fila-sub', text: 'Devuelto: ' + venta.refunds.map((r) => `${ventas.etiquetaPago(r.method)} ${formatearCLP(r.amount)}`).join(' · ') })
               : null,
           ]),
         ]),
@@ -296,7 +311,7 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
           ? null
           : el('button', {
               class: 'btn btn-sm', text: 'Anular',
-              onclick: () => { estado.anulandoId = venta.id; estado.montosDevolucion = {}; alCambiar(); },
+              onclick: () => { estado.anulandoId = venta.id; estado.motivo = null; estado.montosDevolucion = {}; alCambiar(); },
             }),
       ]),
       abierta ? detalle(venta) : null,
@@ -324,6 +339,60 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
     }));
   }
 
+  /* Anular arranca con una pregunta, no con un formulario.
+     ------------------------------------------------------------
+     "¿Qué pasó?" es la decisión que se está tomando en la cabeza antes
+     de apretar el botón, y de la respuesta depende si hay plata que
+     mover. Antes se asumía siempre que el cliente había devuelto, así
+     que un doble click obligaba a declarar una devolución que nunca
+     salió del cajón (ver ventas.MOTIVOS_ANULACION).
+
+     Un error de registro se resuelve acá mismo, en un click: no hay
+     nada más que preguntar. Solo la devolución sigue al formulario. */
+  function cancelar() {
+    estado.anulandoId = null;
+    estado.motivo = null;
+    estado.montosDevolucion = {};
+    alCambiar();
+  }
+
+  function formAnulacion(venta) {
+    if (estado.motivo === ventas.DEVOLUCION) return formDevolucion(venta);
+
+    const botones = ventas.MOTIVOS_ANULACION.map((m) => {
+      const boton = el('button', {
+        class: 'btn motivo-opcion', type: 'button',
+        onclick: () => {
+          if (m.valor !== ventas.ERROR_DE_REGISTRO) {
+            estado.motivo = m.valor;
+            alCambiar();
+            return;
+          }
+          // Guarda de re-entrada: la corrección se ejecuta en este click,
+          // sin pantalla intermedia donde el botón se recree.
+          boton.disabled = true;
+          const id = venta.id;
+          cancelar();
+          alAnular(id, { reason: ventas.ERROR_DE_REGISTRO });
+        },
+      }, [
+        el('span', { class: 'motivo-titulo', text: m.etiqueta }),
+        el('span', { class: 'fila-sub', text: m.detalle }),
+      ]);
+      return boton;
+    });
+
+    return [
+      el('div', { class: 'anulacion' }, [
+        el('p', { class: 'anulacion-titulo', text: `Anular la venta de ${formatearCLP(venta.total)} — ¿qué pasó?` }),
+        el('div', { class: 'motivos' }, botones),
+        el('div', { class: 'form-acciones' }, [
+          el('button', { class: 'btn btn-sm', type: 'button', text: 'Cancelar', onclick: cancelar }),
+        ]),
+      ]),
+    ];
+  }
+
   /* Formulario de devolución: igual que el pago mixto, pero solo con los
      medios con los que se puede devolver (sin tarjeta). */
   function formDevolucion(venta) {
@@ -347,9 +416,9 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
         const refunds = ventas.DEVOLUCIONES
           .map((p) => ({ method: p.valor, amount: Number(estado.montosDevolucion[p.valor]) || 0 }))
           .filter((r) => r.amount > 0);
-        estado.anulandoId = null;
-        estado.montosDevolucion = {};
-        alAnular(venta.id, refunds);
+        const id = venta.id;
+        cancelar();
+        alAnular(id, { reason: ventas.DEVOLUCION, refunds });
       },
     });
 
@@ -392,7 +461,7 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
 
     return [
       el('div', { class: 'anulacion' }, [
-        el('p', { class: 'anulacion-titulo', text: `Anular venta de ${formatearCLP(venta.total)} — ¿cómo se devuelve?` }),
+        el('p', { class: 'anulacion-titulo', text: `El cliente devolvió ${formatearCLP(venta.total)} — ¿cómo se le paga?` }),
         el('p', { class: 'ayuda', text: 'La devolución a tarjeta no se hace desde la caja.' }),
         atajos,
         ...filas,
@@ -402,10 +471,7 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
         ]),
         el('div', { class: 'form-acciones' }, [
           confirmar,
-          el('button', {
-            class: 'btn btn-sm', type: 'button', text: 'Cancelar',
-            onclick: () => { estado.anulandoId = null; estado.montosDevolucion = {}; alCambiar(); },
-          }),
+          el('button', { class: 'btn btn-sm', type: 'button', text: 'Cancelar', onclick: cancelar }),
         ]),
       ]),
     ];

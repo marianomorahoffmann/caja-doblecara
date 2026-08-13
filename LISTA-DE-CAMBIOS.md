@@ -204,7 +204,7 @@ Lo que apareció al aplicarlo:
 
 ## C · El proceso del evento
 
-### C1 — Rework de anulaciones y devoluciones `ACORDADO`
+### C1 — Rework de anulaciones y devoluciones `HECHO`
 
 **El problema.** Un solo botón "Anular" asume siempre el mismo caso —el
 cliente devolvió la mercadería y sale plata del cajón— y obliga a llenar un
@@ -227,6 +227,25 @@ arranca preguntando **"¿qué pasó?"**:
 
 Es una decisión en lugar de un formulario, y es la decisión que ya se está
 tomando en la cabeza antes de apretar.
+
+Lo que apareció al aplicarlo:
+
+- **El cambio de verdad no está en la pantalla sino en el arqueo.** Una venta
+  registrada por error tenía que salir también del **cobrado**, no solo
+  quedarse sin devolución: mientras siguiera sumando, el efectivo esperado
+  incluía plata que nadie entregó y al contar aparecía un faltante inventado.
+  `resumenTurno` ahora separa las anuladas en `devueltas` y `correcciones`, y
+  las correcciones quedan fuera de todos los totales — incluida la base de la
+  comisión de tarjeta, porque ahí no se pasó ninguna tarjeta.
+- **La tercera situación no necesitó una tercera opción.** "La venta ocurrió
+  pero con un error" se resuelve con las dos que hay: se devuelve y se vuelve
+  a cobrar bien. Una opción más habría vuelto a convertir la pregunta en un
+  formulario.
+- Las ventas anuladas antes de este cambio no tienen el campo, y **todas eran
+  devoluciones** —era lo único que el formulario permitía—, así que la falta
+  del dato se lee como devolución y ningún evento pasado cambia de número.
+- El chip de la lista y del informe dice cuál de las dos fue (*Por error* /
+  *Devuelta*), y la línea "Devuelto: …" aparece solo cuando hubo plata.
 
 ### C2 — Confirmación al abrir el evento `ACORDADO`
 

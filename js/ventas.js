@@ -15,7 +15,7 @@
       (db.guardarVenta): o entra todo, o no entra nada.
 
    También vive acá la anulación de una venta (anularVenta), que devuelve
-   el stock y registra con qué medios se devolvió la plata.
+   el stock y —según qué haya pasado— con qué medios se devolvió la plata.
 
    Los nombres de campo de SaleItem calcan los de OrderItem de la
    tienda (productName, variantDescription, bandName, quantity,
@@ -50,6 +50,48 @@ export function etiquetaPago(valor) {
    venta se haya pagado con tarjeta, la plata vuelve en efectivo o por
    transferencia. Se deriva de PAGOS para que no se desincronicen. */
 export const DEVOLUCIONES = PAGOS.filter((p) => p.valor !== TARJETA);
+
+/* ------------------------------------------------------------
+   Por qué se anula una venta
+   ------------------------------------------------------------
+   Anular se usa para dos cosas que no se parecen en nada:
+
+     ERROR   — se registró algo que nunca pasó (un doble click, un
+               tipeo). No hay plata que mover: nunca entró. La venta
+               no entra en ningún total y queda aparte, como una
+               corrección del registro.
+     REFUND  — el cliente devolvió la mercadería. La plata entró y
+               ahora sale, con los medios que se declaren.
+
+   Antes había un solo botón que asumía siempre el segundo caso y
+   obligaba a declarar una devolución que sumara el total. Con eso, un
+   doble click quedaba registrado como una venta MÁS una devolución de
+   plata que jamás salió del cajón: la aritmética cuadraba y el registro
+   mentía. La pregunta "¿qué pasó?" es la que ya se estaba respondiendo
+   en la cabeza antes de apretar.
+
+   Las ventas anuladas antes de este cambio no tienen el campo, y todas
+   eran devoluciones —era lo único que el formulario permitía—, así que
+   la falta del dato se lee como REFUND (ver motivoAnulacion). */
+export const ERROR_DE_REGISTRO = 'ERROR';
+export const DEVOLUCION = 'REFUND';
+
+export const MOTIVOS_ANULACION = [
+  { valor: ERROR_DE_REGISTRO, etiqueta: 'Se registró por error', detalle: 'La venta nunca ocurrió. No se mueve plata.' },
+  { valor: DEVOLUCION,        etiqueta: 'El cliente devolvió',   detalle: 'Vuelve la mercadería y sale plata del cajón.' },
+];
+
+export function motivoAnulacion(venta) {
+  if (!venta?.voidedAt) return null;
+  return venta.voidReason ?? DEVOLUCION;
+}
+
+/* Una venta que nunca ocurrió. Lo consultan el resumen del turno y el
+   informe para dejarla fuera de todos los totales: si sumara al cobrado,
+   el arqueo esperaría plata que nadie recibió. */
+export function esErrorDeRegistro(venta) {
+  return motivoAnulacion(venta) === ERROR_DE_REGISTRO;
+}
 
 /* Cuánto de esta venta se cobró con tarjeta.
    Casi siempre es 0 o el total, pero un pago mixto (parte efectivo,
@@ -175,6 +217,7 @@ export async function registrarVenta({ lineas, payments, shiftId }) {
     // Se llenan si la venta se anula (ver anularVenta). Los dejamos
     // explícitos en null para que el registro sea legible tal cual.
     voidedAt: null,
+    voidReason: null,
     refunds: [],
   };
 
@@ -185,24 +228,38 @@ export async function registrarVenta({ lineas, payments, shiftId }) {
 /* ------------------------------------------------------------
    anularVenta
    ------------------------------------------------------------
-   Anula una venta completa: devuelve el stock al inventario y registra
-   con qué medios se devolvió la plata.
+   Anula una venta completa: siempre devuelve el stock al inventario, y
+   según el motivo (ver MOTIVOS_ANULACION) registra o no una devolución
+   de plata.
 
-   La venta NO se borra: queda marcada con voidedAt y sus refunds. Así el
-   informe puede mostrar que existió y que se anuló, en vez de que la
-   venta simplemente desaparezca del historial.
+     reason: 'ERROR'  — no lleva refunds. La plata nunca entró.
+     reason: 'REFUND' — refunds obligatorios, tienen que sumar el total.
+
+   La venta NO se borra: queda marcada con voidedAt, su motivo y sus
+   refunds. Así el informe puede mostrar que existió y que se anuló, en
+   vez de que la venta simplemente desaparezca del historial.
 
    Las devoluciones pueden mezclarse igual que los pagos (parte en
    efectivo, parte por transferencia), y no tienen por qué usar el mismo
    medio con que se pagó: se puede cobrar con tarjeta y devolver por
    transferencia. Lo único obligatorio es que sumen el total de la venta.
    ------------------------------------------------------------ */
-export async function anularVenta({ saleId, refunds }) {
+export async function anularVenta({ saleId, reason, refunds }) {
+  if (!MOTIVOS_ANULACION.some((m) => m.valor === reason)) {
+    throw new Error('Falta indicar qué pasó con la venta.');
+  }
+
   const venta = await db.obtener(STORES.VENTAS, saleId);
   if (!venta) throw new Error('La venta ya no existe.');
   if (venta.voidedAt) throw new Error('Esta venta ya estaba anulada.');
 
-  const devoluciones = normalizarDevoluciones(refunds, venta.total);
+  /* Una corrección no mueve plata, así que no hay devolución que
+     declarar. Y si viniera una, se descarta a propósito: registrar los
+     dos datos juntos sería volver a la contradicción que este motivo
+     existe para evitar. */
+  const devoluciones = reason === ERROR_DE_REGISTRO
+    ? []
+    : normalizarDevoluciones(refunds, venta.total);
 
   /* Devolvemos al stock lo que se había descontado. Mismos deltas que al
      vender pero con el signo al revés — y, como allá, la lectura del stock
@@ -218,7 +275,12 @@ export async function anularVenta({ saleId, refunds }) {
       nombre: item.productName,
     }));
 
-  const anulada = { ...venta, voidedAt: new Date().toISOString(), refunds: devoluciones };
+  const anulada = {
+    ...venta,
+    voidedAt: new Date().toISOString(),
+    voidReason: reason,
+    refunds: devoluciones,
+  };
 
   // Misma transacción atómica que al vender: la marca de anulada y la
   // devolución del stock entran juntas o no entran. (No pasamos ítems:

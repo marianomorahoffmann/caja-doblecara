@@ -1075,6 +1075,28 @@ body {
 .anulacion-titulo { margin: 0 0 var(--space-1); font-weight: 600; font-size: 0.95rem; }
 .atajos { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; }
 
+/* Las dos respuestas a "¿qué pasó?". Botones altos y de dos renglones:
+   son una decisión, no un par de opciones en una fila de acciones. */
+.motivos { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-3) 0; }
+.motivo-opcion {
+  flex: 1 1 14rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: var(--space-3);
+  text-align: left;
+  white-space: normal;   /* el detalle puede necesitar dos renglones */
+  /* El fondo del recuadro de anulación es el mismo que el de un .btn, así
+     que con los estilos de botón sueltos estas dos opciones se leían como
+     párrafos. Se invierte el par: fondo de tarjeta y borde marcado. */
+  background: var(--surface);
+  border-color: var(--border-soft);
+}
+.motivo-opcion:hover { border-color: var(--accent); }
+.motivo-titulo { font-weight: 600; }
+
 /* ============================================================
    PANEL DE CONFIGURACIÓN — respaldos (js/vista-datos.js)
    ============================================================ */

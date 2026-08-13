@@ -55,8 +55,10 @@ export function montarVistaVentas(contenedor) {
     ].filter(Boolean));
   }
 
-  function anular(saleId, refunds) {
-    ventas.anularVenta({ saleId, refunds })
+  // La lista manda qué pasó con la venta (ver ventas.MOTIVOS_ANULACION);
+  // una corrección viene sin devoluciones porque no movió plata.
+  function anular(saleId, { reason, refunds }) {
+    ventas.anularVenta({ saleId, reason, refunds })
       .then(() => { estado.error = null; return refrescar(); })
       .catch((err) => { estado.error = err.message; return refrescar(); });
   }

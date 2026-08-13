@@ -202,17 +202,35 @@ Diferencias respecto de la tienda:
   una venta puede pagarse mezclando medios (parte efectivo, parte tarjeta). La
   regla es que los montos sumen el total. Con un solo medio, el arreglo trae un
   elemento.
-- Anular una venta **no la borra**: se marca con `voidedAt` y se guardan sus
-  `refunds` (mismo formato que `payments`, y también pueden mezclarse). El
-  informe necesita ver que la venta existió y se anuló. **No se puede devolver
-  con tarjeta** —esa devolución no se hace desde la caja—, así que una venta
-  cobrada con tarjeta se devuelve en efectivo o por transferencia.
+- Anular una venta **no la borra**: se marca con `voidedAt`, el motivo
+  (`voidReason`) y, si corresponde, sus `refunds` (mismo formato que
+  `payments`, y también pueden mezclarse). El informe necesita ver que la
+  venta existió y se anuló. **No se puede devolver con tarjeta** —esa
+  devolución no se hace desde la caja—, así que una venta cobrada con
+  tarjeta se devuelve en efectivo o por transferencia.
+- **Anular pregunta primero qué pasó**, porque son dos hechos distintos:
+  - `REFUND` — el cliente devolvió. La plata entró y ahora sale: la venta
+    suma al cobrado y la devolución se descuenta, como siempre.
+  - `ERROR` — se registró algo que nunca pasó (doble click, tipeo). **No
+    hay plata que mover** y va sin `refunds`: la venta queda fuera de
+    todos los totales, del arqueo y de la comisión de tarjeta. Solo vuelve
+    el stock.
+
+  Con un solo botón, una venta fantasma quedaba registrada como una venta
+  *más* una devolución de plata que jamás salió del cajón: la aritmética
+  cuadraba y el registro mentía. La pregunta es la decisión que ya se
+  estaba tomando antes de apretar, así que no cuesta un paso, lo mueve.
+  - Las ventas anuladas antes de este cambio no tienen `voidReason`, y
+    todas eran devoluciones porque era lo único que el formulario
+    permitía: la falta del dato se lee como `REFUND`
+    (`ventas.motivoAnulacion`).
 - `Shift` guarda `openingFloat` (efectivo declarado al abrir), `bandOrder`
   (ver abajo), y al cerrar `countedCash`, `difference` y `cardFeePct` (ver
   comisión de tarjeta). El efectivo esperado es
   `inicial + cobrado en efectivo − devuelto en efectivo`: se suman los cobros
-  de **todas** las ventas (incluidas las anuladas, porque esa plata sí entró) y
-  se descuenta solo lo devuelto en efectivo. Por eso cobrar en efectivo y
+  de todas las ventas **que ocurrieron** (incluidas las devueltas, porque esa
+  plata sí entró; nunca las registradas por error, que no entró) y se
+  descuenta solo lo devuelto en efectivo. Por eso cobrar en efectivo y
   devolver por transferencia deja la plata en el cajón y el arqueo igual cuadra.
 
 **Comisión de tarjeta (`js/ajustes.js`).** El porcentaje que se queda el
@@ -231,11 +249,12 @@ el panel de configuración, y el informe del evento lo descuenta.
   según lo que pesa cada una en el total de la venta. Cualquier otra
   cosa sería inventar un dato que no se registró.
 - **La hoja de arqueo la calcula sobre lo COBRADO con tarjeta, incluidas
-  las anuladas**: una venta con tarjeta se devuelve en efectivo o por
+  las devueltas**: una venta con tarjeta se devuelve en efectivo o por
   transferencia, así que el cargo se hizo y la comisión se paga igual.
+  Las registradas por error no entran: ahí no se pasó ninguna tarjeta.
   Las hojas por banda solo reparten la de las ventas vigentes, y por eso
   la suma de las bandas es menor que el total del arqueo cuando hubo
-  anulaciones con tarjeta.
+  devoluciones con tarjeta.
 - **El porcentaje se fotografía en el evento al cerrarlo**
   (`Shift.cardFeePct`), como los snapshots de las ventas: las tasas
   cambian, y sin la foto actualizar el ajuste reescribiría los informes

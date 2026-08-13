@@ -323,8 +323,21 @@ export async function resumenTurno(turno) {
     items: await db.itemsDeVenta(venta.id),
   })));
 
-  const anuladas = todas.filter((v) => v.voidedAt);
   const activas = todas.filter((v) => !v.voidedAt);
+  const anuladas = todas.filter((v) => v.voidedAt);
+
+  /* Las anuladas son de dos clases y no se pueden sumar juntas (ver
+     ventas.MOTIVOS_ANULACION):
+
+       devueltas   — pasaron: la plata entró y volvió a salir.
+       correcciones — nunca pasaron: se registraron por error.
+
+     Una corrección queda fuera de TODOS los totales de plata. Si sumara
+     al cobrado, el arqueo esperaría en el cajón un billete que nadie
+     entregó, y al contar aparecería un faltante inventado. */
+  const correcciones = anuladas.filter((v) => dominioVentas.esErrorDeRegistro(v));
+  const devueltas = anuladas.filter((v) => !dominioVentas.esErrorDeRegistro(v));
+  const ocurridas = todas.filter((v) => !dominioVentas.esErrorDeRegistro(v));
 
   const porMedio = {};
   const sumar = (metodo, campo, monto) => {
@@ -332,12 +345,13 @@ export async function resumenTurno(turno) {
     porMedio[metodo][campo] += monto;
   };
 
-  // Cobrado: de TODAS las ventas (la plata entró, aunque después se anule).
-  for (const venta of todas) {
+  // Cobrado: de todas las ventas que ocurrieron, incluidas las que
+  // después se devolvieron (esa plata sí entró al cajón).
+  for (const venta of ocurridas) {
     for (const pago of venta.payments ?? []) sumar(pago.method, 'cobrado', pago.amount);
   }
-  // Devuelto: solo de las anuladas, según el medio de cada devolución.
-  for (const venta of anuladas) {
+  // Devuelto: según el medio de cada devolución. Una corrección no tiene.
+  for (const venta of devueltas) {
     for (const dev of venta.refunds ?? []) sumar(dev.method, 'devuelto', dev.amount);
   }
   for (const metodo of Object.keys(porMedio)) {
@@ -374,12 +388,17 @@ export async function resumenTurno(turno) {
   }
   const porBanda = [...bandas.values()].sort((a, b) => b.total - a.total);
 
+  const sumaDe = (lista) => lista.reduce((s, v) => s + v.total, 0);
+
   return {
     ventas: activas,
     anuladas,
+    devueltas,
+    correcciones,
     todas,
-    totalVendido: activas.reduce((s, v) => s + v.total, 0),
-    totalAnulado: anuladas.reduce((s, v) => s + v.total, 0),
+    totalVendido: sumaDe(activas),
+    totalDevuelto: sumaDe(devueltas),
+    totalCorregido: sumaDe(correcciones),
     porMedio,
     porBanda,
     efectivoCobrado: efectivo.cobrado,
