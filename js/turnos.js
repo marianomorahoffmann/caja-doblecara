@@ -33,6 +33,38 @@ const STORE = db.STORES.TURNOS;
    Apertura y cierre
    ------------------------------------------------------------ */
 
+/* Orden en que van a aparecer las bandas en la caja: la que más unidades
+   vendió en todos los eventos anteriores, primero.
+
+   Se fotografía al ABRIR y no se recalcula durante el evento, aunque
+   alguna banda despegue en las primeras ventas. La memoria muscular se
+   arma en los primeros veinte minutos: si el catálogo se reordena solo,
+   el dedo va a donde estaba el producto y aprieta el de otra banda. Un
+   orden estable vale más que un orden óptimo.
+
+   Se cuenta por UNIDADES y no por plata: lo que decide qué conviene
+   tener a mano es cuántas veces hay que tocar esa banda, no cuánto sale
+   lo suyo. Solo las ventas vigentes; una anulada no se vendió.
+
+   Van los ids y no los nombres: un id no cambia si la banda se renombra
+   a mitad de temporada. Una banda sin historial —o creada durante el
+   evento— no está en la lista y cae al final, ordenada por nombre. */
+async function ordenHistoricoDeBandas() {
+  const items = await db.obtenerTodos(db.STORES.ITEMS);
+  const ventas = await db.obtenerTodos(db.STORES.VENTAS);
+  const anuladas = new Set(ventas.filter((v) => v.voidedAt).map((v) => v.id));
+
+  const unidades = new Map();
+  for (const item of items) {
+    if (!item.bandId || anuladas.has(item.saleId)) continue;
+    unidades.set(item.bandId, (unidades.get(item.bandId) ?? 0) + item.quantity);
+  }
+
+  return [...unidades.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([bandId]) => bandId);
+}
+
 /* Abre un evento: declara el efectivo inicial y FOTOGRAFÍA el stock.
 
    La foto (openingStock) es el punto de partida contra el que se compara
@@ -54,6 +86,7 @@ export async function abrirTurno({ openingFloat = 0, title = '' } = {}) {
   }
 
   const inventario = await catalogo.variantesPlanas();
+  const bandOrder = await ordenHistoricoDeBandas();
 
   const turno = {
     id: db.crearId(),
@@ -61,6 +94,8 @@ export async function abrirTurno({ openingFloat = 0, title = '' } = {}) {
     closedAt: null,        // null = abierto
     title: title.trim() || null,
     openingFloat: monto,
+    // El orden de las bandas en la caja, congelado acá (ver arriba).
+    bandOrder,
     countedCash: null,     // efectivo contado al cerrar
     difference: null,      // contado − esperado
     /* Comisión de tarjeta de ESTE evento. null = todavía no se decidió,

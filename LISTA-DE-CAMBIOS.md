@@ -157,15 +157,22 @@ Dos cosas que aparecieron al aplicarlo:
   16 px dos discos concéntricos son el mismo dibujo: lo que se distingue de
   lejos es la silueta, no el detalle interno.
 
-### B4 — Ordenar las bandas por volumen en la caja `ACORDADO` · orden `ABIERTO`
+### B4 — Ordenar las bandas por volumen en la caja `HECHO`
 
 Las que más venden arriba. Combina bien con el color: la banda que más vende
 siempre arriba y siempre del mismo tono, y se ubica sin leer.
 
-**Falta decidir** si el orden se calcula con el histórico y se **congela al
-abrir el evento**, o se recalcula en vivo. Recomiendo congelarlo: la memoria
-muscular se arma en los primeros veinte minutos, y un producto que se mueve
-bajo el dedo es un click errado.
+**Decidido: congelado al abrir** (`Shift.bandOrder`). La memoria muscular se
+arma en los primeros veinte minutos, y un producto que se mueve bajo el dedo
+es un click errado.
+
+Dos cosas que aparecieron al aplicarlo:
+
+- Se cuenta por **unidades** y no por plata: lo que decide qué conviene tener
+  a mano es cuántas veces hay que tocar esa banda, no cuánto sale lo suyo.
+- Guarda **ids** y no nombres, para que renombrar una banda no le cambie el
+  puesto. Las que no tienen historial —o se crearon durante el evento— caen
+  al final, entre ellas por nombre.
 
 ### B5 — El diagnóstico se va a Configuración `ACORDADO`
 
@@ -352,8 +359,8 @@ Con el motivo, para no volver sobre ellas.
 
 ## Preguntas abiertas
 
-1. **B4** — ¿El orden de las bandas se congela al abrir el evento o se
-   recalcula en vivo? (Recomendado: congelado.)
+1. ~~**B4** — ¿El orden de las bandas se congela al abrir el evento o se
+   recalcula en vivo?~~ **Congelado**, ver B4.
 2. **C7** — ¿El descuento por venta puede aplicarse al total del carrito, o
    alcanza con la línea?
 

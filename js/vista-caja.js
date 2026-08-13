@@ -40,7 +40,10 @@ export function montarVistaCaja(contenedor) {
   let porVariante = new Map(); // variantId -> { variante, producto, banda }
 
   async function refrescar() {
-    arbol = await catalogo.arbol();
+    arbol = ordenarPorVolumen(
+      await catalogo.arbol(),
+      (await turnos.turnoAbierto())?.bandOrder,
+    );
     // Índice plano para buscar los datos de una variante al vuelo (carrito).
     porVariante = catalogo.indexarPorVariante(arbol);
 
@@ -80,6 +83,25 @@ export function montarVistaCaja(contenedor) {
   }
 
   /* ---------- Catálogo ---------- */
+
+  /* Las bandas que más vendieron, arriba. El orden viene congelado desde
+     la apertura del evento (turnos.abrirTurno): acá solo se aplica.
+
+     La caja es la única pantalla que ordena así. El inventario y el
+     cierre siguen alfabéticos, que es como se busca algo puntual; en la
+     caja lo que importa es tener a mano lo que más se toca.
+
+     Sin lista —un evento viejo, o el primero de todos— queda el orden
+     alfabético del catálogo, que es de donde viene el árbol. Las bandas
+     que no están en la lista van al final, entre ellas por nombre: si
+     una se creó durante el evento, todavía no vendió nada. */
+  function ordenarPorVolumen(bandas, orden) {
+    if (!orden?.length) return bandas;
+    const puesto = new Map(orden.map((bandId, i) => [bandId, i]));
+    const alFinal = puesto.size;
+    return [...bandas].sort((a, b) =>
+      (puesto.get(a.id) ?? alFinal) - (puesto.get(b.id) ?? alFinal));
+  }
 
   function catalogoNodo() {
     // Solo mostramos bandas que tengan algún producto con variantes.

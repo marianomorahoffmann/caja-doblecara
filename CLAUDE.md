@@ -189,8 +189,9 @@ Diferencias respecto de la tienda:
   informe necesita ver que la venta existió y se anuló. **No se puede devolver
   con tarjeta** —esa devolución no se hace desde la caja—, así que una venta
   cobrada con tarjeta se devuelve en efectivo o por transferencia.
-- `Shift` guarda `openingFloat` (efectivo declarado al abrir), y al cerrar
-  `countedCash`, `difference` y `cardFeePct` (ver comisión de tarjeta). El efectivo esperado es
+- `Shift` guarda `openingFloat` (efectivo declarado al abrir), `bandOrder`
+  (ver abajo), y al cerrar `countedCash`, `difference` y `cardFeePct` (ver
+  comisión de tarjeta). El efectivo esperado es
   `inicial + cobrado en efectivo − devuelto en efectivo`: se suman los cobros
   de **todas** las ventas (incluidas las anuladas, porque esa plata sí entró) y
   se descuenta solo lo devuelto en efectivo. Por eso cobrar en efectivo y
@@ -241,6 +242,24 @@ el panel de configuración, y el informe del evento lo descuenta.
   evento como las hojas del PDF. El informe solo agrega el detalle línea
   por línea. Cuando cada uno prorrateaba por su cuenta, la misma banda
   podía dar dos números según dónde se la mirara.
+
+**El orden de las bandas en la caja (`Shift.bandOrder`).** La que más
+unidades vendió en los eventos anteriores va arriba: es lo que más se va a
+tocar. Se calcula al abrir el evento y **se congela ahí**.
+- **No se recalcula durante el evento**, aunque una banda despegue en las
+  primeras ventas. La memoria muscular se arma en los primeros veinte
+  minutos; si el catálogo se reordena solo, el dedo va a donde estaba el
+  producto y aprieta el de otra banda. Un orden estable vale más que uno
+  óptimo.
+- Se cuenta por **unidades** y no por plata: lo que decide qué conviene
+  tener a mano es cuántas veces hay que tocar esa banda. Solo las ventas
+  vigentes.
+- Guarda **ids**, no nombres: renombrar una banda no le cambia el puesto.
+  Una banda sin historial —o creada durante el evento— cae al final, entre
+  las suyas por nombre.
+- **Solo la caja ordena así.** El inventario y el cierre siguen alfabéticos,
+  que es como se busca algo puntual. Es también la razón por la que el tono
+  de banda no puede salir de la posición en pantalla (ver más abajo).
 
 **Movimientos: la bitácora del catálogo (`js/movimientos.js`).** Editar
 stock o precio **pisa** el dato anterior. Sin registro, un faltante se
