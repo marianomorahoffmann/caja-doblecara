@@ -93,7 +93,6 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
     return [
       el('div', { class: 'seccion-encabezado' }, [
         el('h2', { text: 'Eventos' }),
-        el('p', { class: 'muted', text: 'Abre un evento para empezar a vender. Abajo están los anteriores, para consultarlos.' }),
       ]),
       llamadaInstalar(),
       llamadaApertura(),
@@ -111,9 +110,9 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
   function llamadaInstalar() {
     if (!instalar.disponible()) return null;
 
+    // El título sería el mismo texto del botón; queda solo el porqué.
     return el('div', { class: 'tarjeta bloque' }, [
-      el('h3', { class: 'form-titulo', text: 'Instalar la aplicación' }),
-      el('p', { class: 'ayuda', text: 'Instálala en este equipo para que funcione sin internet y se abra como una aplicación, sin barra del navegador. Hazlo ahora, con señal: en el evento puede no haber.' }),
+      el('p', { class: 'ayuda', text: 'Hazlo ahora, con señal: en el evento puede no haber.' }),
       el('div', { class: 'form-acciones' }, [
         el('button', {
           class: 'btn btn-primary',
@@ -128,9 +127,9 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
      efectivo y revisar el stock. Por eso lleva a su propia pantalla, en
      vez de resolverse con un campo suelto acá. */
   function llamadaApertura() {
+    // Sin título: el botón dice lo mismo y es lo único que hay en la
+    // tarjeta. Dos veces "Abrir un evento" no informa dos veces.
     return el('div', { class: 'tarjeta bloque' }, [
-      el('h3', { class: 'form-titulo', text: 'Abrir un evento' }),
-      el('p', { class: 'ayuda', text: 'Vas a declarar el efectivo con el que arrancas y a revisar el stock de cada producto. Eso queda como punto de partida para el cierre.' }),
       el('div', { class: 'form-acciones' }, [
         el('button', {
           class: 'btn btn-primary btn-abrir-evento',
@@ -228,9 +227,6 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
           turno.closedAt ? null : el('span', { class: 'chip chip-abierto', text: 'Abierto' }),
         ].filter(Boolean)),
         turno.title ? el('p', { class: 'fila-sub', text: fecha }) : null,
-        el('p', { class: 'muted', text: turno.closedAt
-          ? 'Evento cerrado. Se muestra tal como quedó. Si te cerraste de más, podés reabrirlo para seguir vendiendo.'
-          : 'Este evento sigue abierto.' }),
         el('div', { class: 'form-acciones' }, [
           el('button', {
             class: 'btn btn-primary', text: 'Informe (PDF)',
@@ -289,8 +285,6 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
         el('h3', { class: 'form-titulo', text: 'Comisión de tarjeta' }),
         el('span', { class: 'chip', text: propia ? 'Propia del evento' : 'Del ajuste general' }),
       ]),
-      el('p', { class: 'ayuda', text: 'Lo que se queda el proveedor de la tarjeta. Si la liquidación llegó con otro porcentaje, corrígelo acá: cambia lo que el informe le descuenta a cada banda, y no toca las ventas ni el arqueo de efectivo.' }),
-
       el('div', { class: 'linea-calculo' }, [
         el('span', { text: 'Cobrado con tarjeta' }),
         el('span', { class: 'precio', text: formatearCLP(cobradoTarjeta) }),
@@ -314,11 +308,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
           }),
         ]),
       ]),
-
-      propia
-        ? null
-        : el('p', { class: 'ayuda', text: 'Todavía usa el valor general. Al guardar, este evento pasa a tener el suyo y deja de moverse si el general cambia.' }),
-    ].filter(Boolean));
+    ]);
   }
 
   /* Guarda de re-entrada como toda escritura de la app. Después de guardar

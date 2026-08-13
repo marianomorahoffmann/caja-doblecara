@@ -41,7 +41,7 @@ export function bloqueMovimientos(lista) {
       el('h3', { class: 'form-titulo', text: 'Movimientos del evento' }),
       el('span', { class: 'chip', text: `${lista.length} cambio${lista.length === 1 ? '' : 's'}` }),
     ]),
-    el('p', { class: 'ayuda', text: 'Cambios de stock y de precio hechos con el evento abierto. Quedan registrados para que una diferencia al cerrar no se pueda tapar corrigiendo el inventario.' }),
+    el('p', { class: 'ayuda', text: 'Cambios de stock y de precio hechos con el evento abierto.' }),
     el('ul', { class: 'lista-movimientos' }, lista.map(filaMovimiento)),
   ]);
 }
@@ -148,15 +148,14 @@ export function bloquePorBanda(resumen, { pctComision = 0 } = {}) {
       el('h3', { class: 'form-titulo', text: 'Ventas por banda' }),
       el('span', { class: 'chip', text: `${bandas.length} banda${bandas.length === 1 ? '' : 's'}` }),
     ]),
-    el('p', { class: 'ayuda', text: conComision
-      ? `Vendido de la merch de cada banda, menos la comisión de tarjeta (${ajustes.formatearPorcentaje(pctComision)}) sobre lo suyo que se pagó con ella. Es lo mismo que dice el informe. El reparto según el trato se hace aparte.`
-      : 'Bruto vendido de la merch de cada banda. El reparto según el trato se hace aparte.' }),
     el('table', { class: 'tabla-medios' }, [
       el('thead', {}, el('tr', {}, [
         el('th', { text: 'Banda' }),
         el('th', { class: 'num', text: 'Unidades' }),
         el('th', { class: 'num', text: conComision ? 'Bruto' : 'Total' }),
-        conComision ? el('th', { class: 'num', text: 'Comisión' }) : null,
+        // El porcentaje va en el encabezado: es la explicación entera de
+        // la columna, y ahí se lee sin un párrafo aparte.
+        conComision ? el('th', { class: 'num', text: `Comisión (${ajustes.formatearPorcentaje(pctComision)})` }) : null,
         conComision ? el('th', { class: 'num', text: 'A repartir' }) : null,
       ].filter(Boolean))),
       el('tbody', {}, filas.map((b) => el('tr', {}, [
@@ -383,7 +382,7 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
     return [
       el('div', { class: 'anulacion' }, [
         el('p', { class: 'anulacion-titulo', text: `Anular venta de ${formatearCLP(venta.total)} — ¿cómo se devuelve?` }),
-        el('p', { class: 'ayuda', text: 'La tarjeta no aparece: esa devolución no se hace desde la caja. Se puede repartir entre efectivo y transferencia.' }),
+        el('p', { class: 'ayuda', text: 'La devolución a tarjeta no se hace desde la caja.' }),
         atajos,
         ...filas,
         el('div', { class: 'mixto-estado' }, [

@@ -381,5 +381,15 @@ marca/                  assets originales de marca (no los usa la app)
 - Español en interfaz, comentarios y nombres de variables de dominio.
 - Comentarios que expliquen **por qué**, no qué. Este proyecto se está
   usando también para aprender desarrollo web.
+- **El texto en pantalla dice qué está pasando ahora; el que explica cómo
+  funciona la app va acá o al comentario del archivo.** Un párrafo que
+  describe la pantalla que tenés delante se lee una vez y estorba las
+  otras cincuenta: la disposición, un título, un chip o un encabezado de
+  columna (`Comisión (2,95%)`) hacen ese trabajo sin ocupar renglones.
+  Se quedan los textos que son **estado**: cuántas tallas cuadraron, que
+  falta permiso sobre la carpeta, que todavía no hay productos cargados.
+  Y se quedan las advertencias antes de un paso irreversible,
+  recortadas a la frase que importa ("No se puede cambiar una vez
+  abierto").
 - Sin dependencias externas en runtime. Cualquier librería (ej. una de PDF)
   se empaqueta localmente, nunca por CDN: rompería el modo offline.

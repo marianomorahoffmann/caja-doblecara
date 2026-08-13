@@ -63,7 +63,6 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
       el('div', { class: 'seccion-encabezado' }, [
         el('button', { class: 'enlace-volver', text: '‹ Volver a eventos', onclick: () => alCancelar?.() }),
         el('h2', { text: 'Abrir un evento' }),
-        el('p', { class: 'muted', text: 'Declara el efectivo con el que arrancas y revisa el stock. Con eso queda montado el punto de partida.' }),
       ]),
 
       el('div', { class: 'tarjeta bloque' }, [
@@ -80,13 +79,13 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
           el('label', { for: 'apertura-monto', text: 'Con cuánto arrancas' }),
           input,
         ]),
-        el('p', { class: 'ayuda', text: 'Es la plata para dar vuelto. Una vez abierto el evento, ya no se puede cambiar.' }),
+        el('p', { class: 'ayuda', text: 'No se puede cambiar una vez abierto.' }),
       ]),
 
       // La advertencia del stock heredado.
       el('div', { class: 'aviso-atencion' }, [
         el('strong', { text: 'Revisa el stock antes de abrir.' }),
-        el('span', { text: ' Las cantidades de abajo vienen del cierre del evento anterior. Cuéntalas y corrige lo que no cuadre: es el punto de partida contra el que se va a comparar al cerrar.' }),
+        el('span', { text: ' Estas cantidades vienen del cierre anterior.' }),
       ]),
 
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,

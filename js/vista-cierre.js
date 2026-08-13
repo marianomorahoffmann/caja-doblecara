@@ -98,14 +98,13 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
       el('div', { class: 'seccion-encabezado' }, [
         el('button', { class: 'enlace-volver', text: '‹ Volver a la caja', onclick: () => alCancelar?.() }),
         el('h2', { text: 'Cerrar el evento' }),
-        el('p', { class: 'muted', text: 'Cuenta la plata y el inventario, y anótalos. Las diferencias aparecen al confirmar.' }),
       ]),
 
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
 
       el('div', { class: 'aviso-atencion' }, [
         el('strong', { text: 'Cuenta antes de escribir.' }),
-        el('span', { text: ' A propósito no mostramos lo que esperamos encontrar: si lo vieras, no contarías. Que haya diferencias es normal y lo importante es que queden registradas.' }),
+        el('span', { text: ' Que haya diferencias es normal.' }),
       ]),
 
       el('div', { class: 'tarjeta bloque' }, [
@@ -157,7 +156,7 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
 
     return el('div', { class: 'tarjeta bloque' }, [
       el('h3', { class: 'form-titulo', text: 'Inventario contado' }),
-      el('p', { class: 'ayuda', text: 'Escribe cuántas unidades hay de cada talla, incluidas las que estén en cero.' }),
+      el('p', { class: 'ayuda', text: 'Incluidas las que estén en cero.' }),
       ...grupos,
     ]);
   }
@@ -194,7 +193,6 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
     return [
       el('div', { class: 'seccion-encabezado' }, [
         el('h2', { text: 'Evento cerrado' }),
-        el('p', { class: 'muted', text: 'Queda todo registrado y se puede consultar desde la lista de eventos.' }),
       ]),
 
       // --- Caja ---

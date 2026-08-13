@@ -43,7 +43,6 @@ export function montarVistaVentas(contenedor) {
     contenedor.replaceChildren(...[
       el('div', { class: 'seccion-encabezado' }, [
         el('h2', { text: 'Ventas del evento' }),
-        el('p', { class: 'muted', text: 'Lo vendido hasta ahora. Toca una venta para ver qué se llevó, o anúlala si hubo un error.' }),
       ]),
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
       bloqueResumen(turno, resumen),

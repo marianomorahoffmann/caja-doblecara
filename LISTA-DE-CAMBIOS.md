@@ -39,7 +39,7 @@ El texto es lo que se escribe cuando la disposición no está haciendo el
 trabajo. Una tabla bien titulada, un icono y un color por banda explican más
 rápido que un párrafo, y no hay que volver a leerlos en cada evento.
 
-### B1 — Sacar 18 párrafos, recortar 9 `ACORDADO`
+### B1 — Sacar 18 párrafos, recortar 9 `HECHO`
 
 De los 38 párrafos explicativos (27 de clase `ayuda`, 11 `muted`):
 **18 se van enteros, 9 se recortan, 11 se quedan** porque son estado dinámico
@@ -53,6 +53,15 @@ Dos hallazgos del inventario:
   (`vista-datos.js:161` y `vista-eventos.js:311`).
 - Cuatro de los 18 son redundantes con un chip que ya está en pantalla dos
   líneas más arriba.
+
+Dos cosas que aparecieron al aplicarlo:
+
+- Dos entradas de "se van enteros" eran en realidad recortes —su columna
+  decía qué quedaba— y se aplicaron como tales: `vista-cierre.js:161`
+  ("Incluidas las que estén en cero") y `vista-eventos.js:117`.
+- Sin el párrafo, las tarjetas *Instalar la aplicación* y *Abrir un
+  evento* quedaban con el título repitiendo palabra por palabra el texto
+  de su único botón. Se fue el título.
 
 ### B2 — Color: seis tonos, solo para bandas `ACORDADO`
 

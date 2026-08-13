@@ -82,16 +82,17 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
   }
 
   function encabezado() {
+    /* El chip avisa ANTES de tocar nada, no después: la sorpresa de que
+       apareciera un campo obligatorio recién al guardar sería peor. */
     return el('div', { class: 'seccion-encabezado' }, [
-      el('h2', { text: 'Inventario' }),
-      el('p', {
-        class: 'muted',
-        text: 'Todo el catálogo en una pantalla, agrupado por banda. Carga el stock inicial rápido: la banda, el producto con su precio, y las cantidades por talla.',
-      }),
-      /* Se avisa ANTES de tocar nada, no después: la sorpresa de que
-         apareciera un campo obligatorio recién al guardar sería peor. */
-      evento ? el('p', { class: 'ayuda', text: 'Hay un evento abierto: cada cambio de stock o de precio queda anotado con su motivo en los movimientos del evento.' }) : null,
-    ].filter(Boolean));
+      el('div', { class: 'detalle-titulo' }, [
+        el('h2', { text: 'Inventario' }),
+        evento ? el('span', {
+          class: 'chip', text: 'Registrando cambios',
+          title: 'Con un evento abierto, cada cambio de stock o de precio queda anotado con su motivo.',
+        }) : null,
+      ].filter(Boolean)),
+    ]);
   }
 
   /* ---------- Agregar banda (arriba) ---------- */
@@ -279,7 +280,6 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
       ]),
       el('div', { class: 'campo' }, [
         el('label', { text: editando ? 'Stock por talla' : 'Stock por talla (obligatorio)' }),
-        el('p', { class: 'ayuda', text: 'Escribe la cantidad en las tallas que tengas; deja en blanco las que no. Para algo sin talla (CD, sticker), usa “Única”.' }),
         grilla.nodo,
       ]),
       campoMotivo?.nodo ?? null,
@@ -299,6 +299,10 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
         type: 'number', class: 'qty', min: 0, step: 1,
         value: valores[t.valor] ?? '',
         'aria-label': `Stock talla ${t.valor || 'Única'}`,
+        /* Lo que no lleva talla (un CD, un sticker) va en la casilla
+           "Única": el dato se muestra donde se usa, en vez de en un
+           párrafo arriba de la grilla. */
+        placeholder: t.valor ? null : 'CD…',
       });
       input.dataset.size = t.valor;
       return { valor: t.valor, input };

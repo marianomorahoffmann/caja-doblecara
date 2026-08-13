@@ -69,7 +69,6 @@ export function montarVistaCaja(contenedor) {
   function encabezado() {
     return el('div', { class: 'seccion-encabezado' }, [
       el('h2', { text: 'Caja' }),
-      el('p', { class: 'muted', text: 'Toca una talla para sumarla a la venta. Revisa el total a la derecha y cobra.' }),
     ]);
   }
 

@@ -81,7 +81,6 @@ export function montarVistaDatos(contenedor) {
   function encabezado() {
     return el('div', { class: 'seccion-encabezado' }, [
       el('h2', { text: 'Configuración' }),
-      el('p', { class: 'muted', text: 'Ajustes de la caja y respaldos, para no perder nada. El informe de cada evento se descarga desde el evento.' }),
     ]);
   }
 
@@ -158,8 +157,6 @@ export function montarVistaDatos(contenedor) {
 
     return el('div', { class: 'tarjeta bloque' }, [
       el('h3', { class: 'form-titulo', text: 'Comisión de tarjeta' }),
-      el('p', { class: 'ayuda', text: 'Lo que se queda el proveedor de la tarjeta de cada cobro. En el informe del evento se le descuenta a cada banda, sobre lo suyo que se haya pagado con tarjeta. No afecta el arqueo de efectivo ni lo que se cobra en la caja.' }),
-
       el('div', { class: 'form-fila' }, [
         el('div', { class: 'campo' }, [
           el('label', { for: 'comision-tarjeta', text: 'Porcentaje (%)' }),
@@ -169,8 +166,6 @@ export function montarVistaDatos(contenedor) {
           el('button', { class: 'btn btn-primary', text: 'Guardar comisión', onclick: guardar }),
         ]),
       ]),
-
-      el('p', { class: 'ayuda', text: 'Los eventos ya cerrados guardan el porcentaje que regía ese día, así que cambiarlo acá no altera sus informes.' }),
     ]);
   }
 
@@ -190,7 +185,7 @@ export function montarVistaDatos(contenedor) {
 
     if (auto.modo === 'sin-carpeta') {
       contenido.push(
-        el('p', { class: 'ayuda', text: 'Elige una carpeta y la app guardará ahí una copia cada 15 minutos, sola. Es la forma de no depender de acordarse de apretar un botón.' }),
+        el('p', { class: 'ayuda', text: 'Una copia cada 15 minutos en la carpeta que elijas.' }),
         el('button', { class: 'btn btn-primary', text: 'Elegir carpeta…', onclick: elegirCarpeta }),
       );
       return el('div', { class: 'tarjeta bloque' }, contenido);
@@ -217,7 +212,7 @@ export function montarVistaDatos(contenedor) {
 
     if (auto.modo === 'sin-permiso') {
       contenido.push(
-        el('p', { class: 'ayuda', text: 'El navegador pide confirmar el acceso a la carpeta después de reiniciar. Es un click y vuelve a andar solo.' }),
+        el('p', { class: 'ayuda', text: 'Falta confirmar el acceso a la carpeta.' }),
         el('div', { class: 'form-acciones' }, [
           el('button', { class: 'btn btn-primary', text: 'Reactivar', onclick: reactivar }),
           el('button', { class: 'btn', text: 'Elegir otra carpeta…', onclick: elegirCarpeta }),
@@ -305,8 +300,6 @@ export function montarVistaDatos(contenedor) {
 
     return el('div', { class: 'tarjeta bloque' }, [
       el('h3', { class: 'form-titulo', text: 'Respaldo' }),
-      el('p', { class: 'ayuda', text: 'El respaldo guarda todo: bandas, productos, stock, turnos y ventas. Si el notebook falla, con este archivo se recupera el evento completo.' }),
-
       el('div', { class: 'form-acciones' }, [
         el('button', { class: 'btn btn-primary', text: 'Descargar respaldo (.json)', onclick: descargarRespaldo }),
         el('button', { class: 'btn', text: 'Restaurar desde archivo…', onclick: () => inputArchivo.click() }),
