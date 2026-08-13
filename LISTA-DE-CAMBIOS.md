@@ -63,7 +63,7 @@ Dos cosas que aparecieron al aplicarlo:
   evento* quedaban con el título repitiendo palabra por palabra el texto
   de su único botón. Se fue el título.
 
-### B2 — Color: seis tonos, solo para bandas `ACORDADO`
+### B2 — Color: seis tonos, solo para bandas `HECHO`
 
 **Principio: tono para identificar, intensidad para alertar.** Muchos tonos a
 baja saturación no compiten con un rojo pleno.
@@ -99,6 +99,16 @@ Las clases `chip-mov-{tipo}` ya existen en `css/app.css` sin color asignado.
 **Hay que reescribir la máxima de `css/tokens.css` y `CLAUDE.md`**, que hoy
 dice que el color se reserva únicamente para estados. Pasa a ser: tono libre
 para identidad, saturación alta reservada para estados.
+
+Dos cosas que aparecieron al aplicarlo:
+
+- **Qué tono le toca a cada banda** no estaba decidido. Se reparten por
+  **orden de creación** (`bandas.tonosPorNombre`) y no por la posición en
+  pantalla: las pantallas ordenan por nombre o por lo vendido, y esos
+  órdenes cambian solos. Con la séptima banda, el tono vuelve al primero.
+- El chip BAJA **nunca se vio del color que decía tener**: `.chip` define el
+  gris de todos los chips y está más abajo en `app.css`, así que con una
+  sola clase le ganaba por orden. Va con doble clase.
 
 ### B3 — Iconos por tipo de producto `ACORDADO`
 

@@ -13,6 +13,7 @@ import { el } from './ui.js';
 import * as turnos from './turnos.js';
 import * as ventas from './ventas.js';
 import * as movimientos from './movimientos.js';
+import * as bandas from './bandas.js';
 import { bloqueResumen, bloqueEfectivo, bloqueMovimientos, crearListaVentas } from './piezas-evento.js';
 
 export function montarVistaVentas(contenedor) {
@@ -21,6 +22,7 @@ export function montarVistaVentas(contenedor) {
   let turno = null;
   let resumen = null;
   let movs = [];
+  let tonos = new Map();   // nombre de banda -> su color, igual que en la caja
 
   const listaVentas = crearListaVentas({
     alAnular: anular,
@@ -31,6 +33,7 @@ export function montarVistaVentas(contenedor) {
     turno = await turnos.turnoAbierto();
     resumen = turno ? await turnos.resumenTurno(turno) : null;
     movs = turno ? await movimientos.listarDeTurno(turno.id) : [];
+    tonos = bandas.tonosPorNombre(await bandas.listarBandas());
     pintar();
   }
 
@@ -48,7 +51,7 @@ export function montarVistaVentas(contenedor) {
       bloqueResumen(turno, resumen),
       bloqueEfectivo(turno, resumen),
       listaVentas.nodo(resumen),
-      bloqueMovimientos(movs),
+      bloqueMovimientos(movs, { tonos }),
     ].filter(Boolean));
   }
 

@@ -16,11 +16,18 @@ import * as variantes from './variantes.js';
 
 /* Árbol completo: bandas, con sus productos, con sus variantes.
    Las consultas de cada nivel van en paralelo (Promise.all): son
-   locales y por índice, así que sale barato. */
+   locales y por índice, así que sale barato.
+
+   Cada banda viaja con su 'tono' (1..6): el color con el que se la
+   identifica en pantalla. Se calcula acá, una vez, porque depende de
+   TODAS las bandas —es un reparto, no una propiedad de cada una— y
+   las tres pantallas que consumen el árbol lo necesitan igual. */
 export async function arbol() {
   const lista = await bandas.listarBandas();
+  const tonos = bandas.tonosPorNombre(lista);
   return Promise.all(lista.map(async (banda) => ({
     ...banda,
+    tono: tonos.get(banda.name),
     productos: await Promise.all(
       (await productos.listarProductosDeBanda(banda.id)).map(async (producto) => ({
         ...producto,

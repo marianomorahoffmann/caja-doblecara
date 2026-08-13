@@ -148,7 +148,7 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
       ? formProducto({ modo: 'nuevo', banda })
       : el('button', { class: 'btn btn-sm btn-agregar', onclick: () => abrirNuevoProducto(banda.id), text: '+ Agregar producto' });
 
-    return el('section', { class: 'grupo-banda' }, [cabecera, cuerpoProductos, pieAgregar]);
+    return el('section', { class: `grupo-banda tono-${banda.tono}` }, [cabecera, cuerpoProductos, pieAgregar]);
   }
 
   function cabeceraBanda(banda) {

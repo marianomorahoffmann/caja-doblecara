@@ -22,10 +22,11 @@ import { el, formatearCLP } from './ui.js';
 import * as turnos from './turnos.js';
 import * as informe from './informe.js';
 import * as movimientos from './movimientos.js';
+import * as bandas from './bandas.js';
 import * as instalar from './instalar.js';
 import * as ventasDom from './ventas.js';
 import * as ajustes from './ajustes.js';
-import { bloqueResumen, bloquePorBanda, bloqueEfectivo, bloqueMovimientos, crearListaVentas } from './piezas-evento.js';
+import { bloqueResumen, bloquePorBanda, bloqueEfectivo, bloqueMovimientos, crearListaVentas, claseTono } from './piezas-evento.js';
 
 export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}) {
   const estado = {
@@ -73,6 +74,10 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
             // La comisión que rige para este evento: la suya, o el ajuste
             // general si todavía no se decidió ninguna.
             pctComision: await turnos.comisionDeTurno(turno),
+            // Los tonos salen del catálogo de HOY, no del evento: una
+            // banda que sigue existiendo se ve del mismo color acá que
+            // en la caja, y una borrada se queda sin tono.
+            tonos: bandas.tonosPorNombre(await bandas.listarBandas()),
           }
         : null;
       if (!detalle) estado.viendoId = null;
@@ -244,12 +249,12 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
       estado.aviso ? el('p', { class: 'ayuda ayuda-ok', role: 'status', text: estado.aviso }) : null,
       bloqueResumen(turno, resumen),
-      bloquePorBanda(resumen, { pctComision: detalle.pctComision }),
+      bloquePorBanda(resumen, { pctComision: detalle.pctComision, tonos: detalle.tonos }),
       bloqueComision(turno, resumen),
       bloqueEfectivo(turno, resumen),
       bloqueInventario(turno),
       listaVentas.nodo(resumen),
-      bloqueMovimientos(detalle.movimientos),
+      bloqueMovimientos(detalle.movimientos, { tonos: detalle.tonos }),
     ];
   }
 
@@ -350,7 +355,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
             el('ul', { class: 'lista-descuadres' }, descuadres.map((s) => el('li', { class: 'descuadre' }, [
               el('div', { class: 'descuadre-datos' }, [
                 el('span', { class: 'descuadre-nombre', text: `${s.productName} · ${s.talla}` }),
-                el('span', { class: 'fila-sub', text: s.bandName ?? '' }),
+                el('span', { class: 'fila-sub banda-nombre' + claseTono(detalle.tonos, s.bandName), text: s.bandName ?? '' }),
               ]),
               el('span', { class: 'descuadre-num', text: `esperado ${s.esperado}` }),
               el('span', { class: 'descuadre-num', text: `contado ${s.contado}` }),

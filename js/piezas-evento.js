@@ -18,6 +18,16 @@ import * as ventas from './ventas.js';
 import * as movimientos from './movimientos.js';
 import * as ajustes from './ajustes.js';
 
+/* Clase con el tono de una banda, para pintarla del mismo color que en
+   la caja. Estos bloques trabajan sobre snapshots —una venta o un
+   movimiento guardan el NOMBRE de la banda—, así que el tono se busca
+   por nombre. Una banda borrada del catálogo ya no tiene tono y se
+   queda sin clase: el nombre se ve como antes. */
+export function claseTono(tonos, nombre) {
+  const tono = tonos.get(nombre);
+  return tono ? ` tono-${tono}` : '';
+}
+
 /* ------------------------------------------------------------
    Movimientos: qué se tocó del catálogo durante el evento
    ------------------------------------------------------------
@@ -28,7 +38,7 @@ import * as ajustes from './ajustes.js';
    Se muestra igual en el evento en curso y en uno pasado: es un
    registro, no un formulario. Nunca se edita ni se borra.
    ------------------------------------------------------------ */
-export function bloqueMovimientos(lista) {
+export function bloqueMovimientos(lista, { tonos = new Map() } = {}) {
   if (lista.length === 0) {
     return el('div', { class: 'tarjeta bloque' }, [
       el('h3', { class: 'form-titulo', text: 'Movimientos del evento' }),
@@ -42,11 +52,11 @@ export function bloqueMovimientos(lista) {
       el('span', { class: 'chip', text: `${lista.length} cambio${lista.length === 1 ? '' : 's'}` }),
     ]),
     el('p', { class: 'ayuda', text: 'Cambios de stock y de precio hechos con el evento abierto.' }),
-    el('ul', { class: 'lista-movimientos' }, lista.map(filaMovimiento)),
+    el('ul', { class: 'lista-movimientos' }, lista.map((m) => filaMovimiento(m, tonos))),
   ]);
 }
 
-function filaMovimiento(m) {
+function filaMovimiento(m, tonos) {
   const hora = new Date(m.createdAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
   const esPrecio = m.tipo === 'PRECIO';
 
@@ -65,7 +75,7 @@ function filaMovimiento(m) {
     el('span', { class: `chip chip-mov chip-mov-${m.tipo.toLowerCase()}`, text: movimientos.etiquetaTipo(m.tipo) }),
     el('div', { class: 'movimiento-datos' }, [
       el('span', { class: 'movimiento-nombre', text: nombre }),
-      m.bandName ? el('span', { class: 'fila-sub', text: m.bandName }) : null,
+      m.bandName ? el('span', { class: 'fila-sub banda-nombre' + claseTono(tonos, m.bandName), text: m.bandName }) : null,
     ].filter(Boolean)),
     el('span', { class: 'movimiento-cambio', text: cambio }),
     el('span', { class: 'movimiento-motivo', text: m.motivo || '—' }),
@@ -132,7 +142,7 @@ export function bloqueResumen(turno, resumen, { titulo } = {}) {
    ninguna venta con tarjeta— la tabla queda igual que antes: banda,
    unidades y total, sin dos columnas de ceros.
    ------------------------------------------------------------ */
-export function bloquePorBanda(resumen, { pctComision = 0 } = {}) {
+export function bloquePorBanda(resumen, { pctComision = 0, tonos = new Map() } = {}) {
   const bandas = resumen.porBanda ?? [];
   // Sin ventas activas no hay nada que liquidar: el bloque no se dibuja.
   if (bandas.length === 0) return null;
@@ -159,7 +169,8 @@ export function bloquePorBanda(resumen, { pctComision = 0 } = {}) {
         conComision ? el('th', { class: 'num', text: 'A repartir' }) : null,
       ].filter(Boolean))),
       el('tbody', {}, filas.map((b) => el('tr', {}, [
-        el('td', { text: b.bandName }),
+        // Mismo tono que en la caja: la fila se encuentra sin leerla.
+        el('td', { class: 'banda-nombre' + claseTono(tonos, b.bandName), text: b.bandName }),
         el('td', { class: 'num', text: String(b.unidades) }),
         el('td', { class: 'num' + (conComision ? '' : ' fuerte'), text: formatearCLP(b.total) }),
         conComision ? el('td', { class: 'num', text: b.comision > 0 ? '−' + formatearCLP(b.comision) : '—' }) : null,

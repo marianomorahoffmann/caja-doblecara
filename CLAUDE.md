@@ -310,9 +310,31 @@ Monocroma, replicando la tienda (`../pagina_merch/app/globals.css`):
 - Fondo `#0a0a0a`, texto `#fafafa`, grises de la escala `neutral` de Tailwind
 - **El acento es blanco**, no un color. La marca es estrictamente blanco y
   negro (el sello es negro puro o blanco puro).
-- El color queda reservado **solo para estados** (verde/ámbar/rojo). Si algo
-  aparece coloreado en pantalla, significa "mírame". En una caja durante un
-  evento eso es una ventaja operativa, no una decisión estética.
+- **Tono para identificar, saturación para alertar.** El verde, el ámbar y
+  el rojo **plenos** siguen queriendo decir "mírame", y nada más los usa.
+  Debajo de esa saturación hay lugar para el color que solo identifica.
+
+**Una sola familia recibe tono propio: las bandas** (`--banda-1..6`). Si los
+medios de pago y los tipos de producto también tuvieran color, la caja sería
+un arcoíris y "color = banda" dejaría de significar nada.
+- Son **seis y no ocho**: con ocho la separación cae a 21° y en la zona del
+  azul el ojo no los distingue; con seis sube a ~29°. Los seis viven en el
+  arco 185°–330°, el único que no pisa los estados.
+- **El reparto es por orden de creación** (`bandas.tonosPorNombre`), no por
+  la posición en pantalla. Las pantallas ordenan por nombre o por lo que se
+  vendió, y esos órdenes cambian solos: si el tono saliera de ahí, el color
+  de una banda cambiaría solo, que es lo contrario de lo que un color de
+  identidad tiene que hacer.
+- El mapa va **por nombre** y no por id porque también lo consultan las
+  pantallas que solo tienen el snapshot de una venta o de un movimiento.
+  Una banda borrada se queda sin tono, que es lo correcto.
+- Una clase `tono-N` en el nodo de la banda define `--tono`, y cada bloque
+  decide qué pinta con él (el borde del grupo, el título, el nombre en una
+  tabla). El informe en papel no lo usa: ahí la paleta se invierte.
+- `--ok-dim` y `--error-dim` son la versión atenuada de dos estados, para
+  los chips ALTA y BAJA de la bitácora: son una **dirección**, no una
+  alarma. Con el verde y el rojo plenos, cada alta parecía un éxito y cada
+  baja un problema.
 
 Todos los colores y medidas viven en `css/tokens.css`. Ningún otro archivo
 escribe un color literal: siempre `var(--nombre)`.

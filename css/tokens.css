@@ -14,9 +14,15 @@
 
    Esa ultima decision es la clave de la identidad: la marca es
    monocroma (el sello es negro puro o blanco puro), asi que el
-   color se reserva unicamente para señales de estado —
-   verde/ambar/rojo. Cuando algo aparece coloreado en pantalla,
-   significa que hay que mirarlo.
+   acento nunca es un color.
+
+   La regla del color, entonces, no es "solo estados" sino:
+   TONO para IDENTIFICAR, SATURACION para ALERTAR. Una sola familia
+   recibe tono propio —las bandas—, a baja saturacion, y no compite
+   con el verde/ambar/rojo plenos que siguen queriendo decir "mirame".
+   Si los medios de pago y los tipos de producto tambien tuvieran
+   color, la caja seria un arcoiris y "color = banda" dejaria de
+   significar nada.
    ============================================================ */
 
 :root {
@@ -41,11 +47,33 @@
   --accent-text:  #0a0a0a;  /* texto que va encima del acento */
 
   /* ---- Estados semanticos ----
-     Los unicos colores del sistema. Desaturados para que convivan
-     con el monocromo sin gritar. */
+     Los colores plenos del sistema: los unicos que gritan. */
   --ok:    #4ade80;
   --warn:  #fbbf24;
   --error: #f87171;
+
+  /* Version atenuada de dos de ellos, para chips que solo indican
+     DIRECCION y no son una alarma: entro stock (ALTA) o salio (BAJA)
+     en la bitacora. Con el verde y el rojo plenos, cada alta parecia
+     un exito y cada baja un problema; a esta saturacion se leen como
+     lo que son, un signo mas y un signo menos. */
+  --ok-dim:    #6ea882;
+  --error-dim: #c98080;
+
+  /* ---- Tonos de banda ----
+     Identidad, no estado: sirven para encontrar una banda sin leer.
+     Son SEIS y no ocho a proposito: con ocho la separacion cae a 21°
+     y en la zona del azul el ojo no los distingue; con seis sube a
+     ~29°, y se agranda mas donde hace falta. Los seis viven en el
+     arco 185°–330°, el unico que no pisa el verde, el ambar ni el
+     rojo de los estados. Si alguna vez tocan siete bandas, se agrega
+     un token (y la septima, por ahora, repite el primero). */
+  --banda-1: #75C5CC;  /* turquesa */
+  --banda-2: #7592CC;  /* azul     */
+  --banda-3: #8475CC;  /* indigo   */
+  --banda-4: #A875CC;  /* violeta  */
+  --banda-5: #CC75CC;  /* magenta  */
+  --banda-6: #CC75A1;  /* rosa     */
 
   /* Color del texto/icono que va ENCIMA de cada color de estado.
      Los tres de arriba son claros, asi que sobre verde y ambar el

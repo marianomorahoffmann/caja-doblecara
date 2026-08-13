@@ -94,7 +94,7 @@ export function montarVistaCaja(contenedor) {
 
   function grupoBanda(banda) {
     const conVariantes = banda.productos.filter((p) => p.variantes.length > 0);
-    return el('section', { class: 'grupo-banda' }, [
+    return el('section', { class: `grupo-banda tono-${banda.tono}` }, [
       el('div', { class: 'grupo-cabecera' }, [el('div', { class: 'grupo-titulo' }, [el('h3', { text: banda.name })])]),
       el('ul', { class: 'lista-productos' }, conVariantes.map((p) => el('li', {}, productoNodo(p)))),
     ]);

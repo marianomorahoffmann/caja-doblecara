@@ -17,6 +17,7 @@ import { el, formatearCLP } from './ui.js';
 import * as turnos from './turnos.js';
 import * as catalogo from './catalogo.js';
 import * as informe from './informe.js';
+import { claseTono } from './piezas-evento.js';
 
 export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
   const estado = {
@@ -130,7 +131,7 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
 
     const grupos = arbol
       .filter((banda) => banda.productos.some((p) => p.variantes.length > 0))
-      .map((banda) => el('div', { class: 'conteo-banda' }, [
+      .map((banda) => el('div', { class: `conteo-banda tono-${banda.tono}` }, [
         el('h4', { class: 'conteo-banda-titulo', text: banda.name }),
         ...banda.productos
           .filter((p) => p.variantes.length > 0)
@@ -189,6 +190,9 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
     const stock = t.closingStock ?? [];
     const descuadres = stock.filter((s) => s.diferencia !== 0);
     const cuadran = stock.length - descuadres.length;
+    // Los tonos ya vienen repartidos en el árbol; acá solo se indexan por
+    // nombre, que es lo que guarda el conteo del cierre.
+    const tonos = new Map(arbol.map((b) => [b.name, b.tono]));
 
     return [
       el('div', { class: 'seccion-encabezado' }, [
@@ -216,7 +220,7 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
           ? el('p', { class: 'ayuda ayuda-ok', text: `Las ${stock.length} tallas contadas cuadran con lo esperado.` })
           : el('div', {}, [
               el('p', { class: 'ayuda', text: `${cuadran} de ${stock.length} tallas cuadran. Estas no:` }),
-              el('ul', { class: 'lista-descuadres' }, descuadres.map(filaDescuadre)),
+              el('ul', { class: 'lista-descuadres' }, descuadres.map((s) => filaDescuadre(s, tonos))),
             ]),
       ]) : null,
 
@@ -242,12 +246,12 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
       .catch((err) => { estado.error = err.message; pintar(); });
   }
 
-  function filaDescuadre(s) {
+  function filaDescuadre(s, tonos) {
     const falta = s.diferencia < 0;
     return el('li', { class: 'descuadre' }, [
       el('div', { class: 'descuadre-datos' }, [
         el('span', { class: 'descuadre-nombre', text: `${s.productName} · ${s.talla}` }),
-        el('span', { class: 'fila-sub', text: s.bandName ?? '' }),
+        el('span', { class: 'fila-sub banda-nombre' + claseTono(tonos, s.bandName), text: s.bandName ?? '' }),
       ]),
       el('span', { class: 'descuadre-num', text: `esperado ${s.esperado}` }),
       el('span', { class: 'descuadre-num', text: `contado ${s.contado}` }),

@@ -32,6 +32,33 @@ export async function listarBandas() {
 }
 
 /* ------------------------------------------------------------
+   TONOS — el color con el que se identifica cada banda
+   ------------------------------------------------------------
+   Hay seis tonos (--banda-1..6 en tokens.css) y se reparten por
+   ORDEN DE CREACION, no por el orden en que se muestran.
+
+   La diferencia importa: las pantallas ordenan las bandas por nombre
+   o por lo que vendieron, y esos dos ordenes cambian —una banda vende
+   mas y sube, se agrega otra que empieza con A—. Si el tono saliera de
+   la posicion en pantalla, el color de una banda cambiaria sola, que es
+   exactamente lo contrario de lo que un color de identidad tiene que
+   hacer. Por orden de creacion, una banda conserva su tono para
+   siempre y la que se agrega toma el siguiente.
+
+   El mapa va por NOMBRE y no por id porque tambien lo consultan las
+   pantallas que solo tienen el snapshot de una venta o de un
+   movimiento, donde la banda quedo guardada por su nombre. Una banda
+   borrada no esta en el mapa: se queda sin tono, que es lo correcto —
+   ya no es una banda del catalogo.
+   ------------------------------------------------------------ */
+const TONOS = 6;
+
+export function tonosPorNombre(lista) {
+  const porCreacion = [...lista].sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''));
+  return new Map(porCreacion.map((banda, i) => [banda.name, (i % TONOS) + 1]));
+}
+
+/* ------------------------------------------------------------
    Validacion compartida por crear y actualizar.
    Devuelve el nombre limpio o lanza un error con un mensaje que se
    puede mostrar tal cual al usuario.

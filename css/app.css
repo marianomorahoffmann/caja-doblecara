@@ -263,7 +263,7 @@ body {
 .conteo-banda-titulo {
   margin: 0 0 var(--space-2);
   font-size: 0.92rem;
-  color: var(--text-muted);
+  color: var(--tono, var(--text-muted));
   border-bottom: 1px solid var(--border);
   padding-bottom: var(--space-2);
 }
@@ -324,10 +324,44 @@ body {
   flex-basis: 100%;
 }
 
-/* El tipo de movimiento: el color solo distingue el precio (que no mueve
-   unidades) de todo lo demás. Sigue la regla de la marca: color = estado. */
+/* El tipo de movimiento. Solo se colorean los dos que mueven unidades, y
+   con los tonos atenuados: una alta y una baja son una dirección, no una
+   alarma. Con el verde y el rojo plenos, cada alta parecía un éxito y
+   cada baja un problema. STOCK, PRECIO y NOMBRE quedan sin color.
+
+   Van con la doble clase porque .chip —que define el gris de todos los
+   chips— está más abajo en este archivo: con una sola clase le ganaba
+   por orden, y por eso la BAJA nunca se vio del color que decía tener. */
 .chip-mov { font-family: var(--font-ui); letter-spacing: 0.02em; }
-.chip-mov-baja { color: var(--error); border-color: var(--error); }
+.chip.chip-mov-alta { color: var(--ok-dim); border-color: var(--ok-dim); }
+.chip.chip-mov-baja { color: var(--error-dim); border-color: var(--error-dim); }
+
+/* ---------- Tono de banda ---------- */
+
+/* Estas clases solo ELIGEN el tono; qué se pinta con él —un borde, un
+   título, un nombre en una tabla— lo decide cada bloque leyendo
+   var(--tono). Así el color se pide una vez, en el nodo que representa a
+   la banda, y baja por herencia a todo lo suyo.
+
+   El reparto de tonos lo hace bandas.tonosPorNombre(), por orden de
+   creación: ver el porqué allá. */
+.tono-1 { --tono: var(--banda-1); }
+.tono-2 { --tono: var(--banda-2); }
+.tono-3 { --tono: var(--banda-3); }
+.tono-4 { --tono: var(--banda-4); }
+.tono-5 { --tono: var(--banda-5); }
+.tono-6 { --tono: var(--banda-6); }
+
+/* El nombre de una banda donde aparece suelto: una fila de tabla, la
+   línea de un movimiento. Sin tono (una banda borrada) hereda el color
+   que le toque, que es como se veía antes.
+
+   El segundo selector no es redundante: en la bitácora el nombre es
+   además un .fila-sub, que define su propio color más abajo en este
+   archivo y con una sola clase le ganaría por orden. Con las dos
+   clases el tono manda donde tiene que mandar. */
+.banda-nombre,
+.fila-sub.banda-nombre { color: var(--tono, inherit); }
 
 /* Motivo pedido al confirmar un borrado: va en la misma fila que los
    botones, así que necesita un ancho propio para no empujarlos. */
@@ -612,10 +646,13 @@ body {
 
 .lista-grupos { display: flex; flex-direction: column; gap: var(--space-4); }
 
-/* Cada banda es un bloque con sus productos adentro. */
+/* Cada banda es un bloque con sus productos adentro. El borde izquierdo
+   lleva su tono: es lo que se busca de reojo en la caja, y una franja
+   vertical se encuentra más rápido que un nombre. */
 .grupo-banda {
   background: var(--surface);
   border: 1px solid var(--border);
+  border-left: 3px solid var(--tono, var(--border));
   border-radius: var(--radius);
   padding: var(--space-4) var(--space-5);
 }
@@ -631,7 +668,7 @@ body {
 }
 
 .grupo-titulo { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.grupo-titulo h3 { margin: 0; font-size: 1.1rem; }
+.grupo-titulo h3 { margin: 0; font-size: 1.1rem; color: var(--tono, inherit); }
 
 /* ---------- Productos dentro de una banda ---------- */
 
