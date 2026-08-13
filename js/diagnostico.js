@@ -1,0 +1,256 @@
+/* ============================================================
+   DIAGNOSTICO.JS — ¿puede esta app funcionar sin internet?
+   ------------------------------------------------------------
+   Seis chequeos que confirman que la app va a aguantar un evento
+   sin señal: el origen, el service worker, la base de datos, la
+   proteccion contra borrado, el espacio y la escritura a carpeta.
+
+   Vive en el panel de Configuracion, junto a los respaldos: es lo
+   que se revisa ANTES de salir, no mientras se vende. Antes ocupaba
+   un boton permanente en el encabezado, en la barra que compite por
+   el alto de la pantalla donde se cobra.
+
+   Pero se CORRE al arrancar, no al abrir el panel. Dos razones:
+   registrar el service worker es uno de los chequeos (o sea, es lo
+   que enciende el modo offline), y si algo falla queremos saberlo
+   sin que nadie tenga que ir a buscarlo.
+
+   El registro del service worker no vive aca: lo hace app.js, que
+   ademas maneja el aviso de version nueva. Llega como dependencia
+   (registrarServiceWorker) para no partir esa logica en dos.
+   ============================================================ */
+
+// La capa de datos. El diagnostico la usa para confirmar que la base
+// abre y su esquema se construye antes de un evento.
+import { abrir } from './db.js';
+import { el } from './ui.js';
+import * as instalar from './instalar.js';
+
+/* ------------------------------------------------------------
+   1. LOS CHEQUEOS
+   ------------------------------------------------------------
+   Cada uno es una funcion async independiente que devuelve
+     { estado, titulo, detalle }   con estado: 'ok' | 'warn' | 'error'
+   o bien null, si el chequeo no aplica en este navegador y no vale
+   la pena ocupar una linea de la pantalla con el.
+
+   Que sean funciones sueltas (en vez de un bloque largo) es lo que
+   permite que un error en una no arrastre a las demas. Ver el punto 2.
+   ------------------------------------------------------------ */
+
+// Desde file:// varias APIs directamente no existen. Vale la pena
+// distinguirlo porque el mensaje util es distinto: no esta "roto",
+// esta abierto de la forma equivocada.
+const esArchivoLocal = () => location.protocol === 'file:';
+
+async function verificarOrigen() {
+  if (esArchivoLocal()) {
+    return {
+      estado: 'warn',
+      titulo: 'Modo archivo local (file://)',
+      detalle: 'Funciona, pero sin instalación ni garantía offline. Para el modo completo, publica la carpeta en una URL https y ábrela desde ahí.',
+    };
+  }
+
+  // isSecureContext es true en https:// y tambien en localhost, que es
+  // la excepcion que hace posible desarrollar sin certificados.
+  if (window.isSecureContext) {
+    return { estado: 'ok', titulo: 'Origen seguro', detalle: location.origin };
+  }
+
+  return {
+    estado: 'error',
+    titulo: 'Origen no seguro',
+    detalle: 'Se necesita https para que funcione el modo offline.',
+  };
+}
+
+async function verificarOffline(registrarServiceWorker) {
+  if (esArchivoLocal()) {
+    return {
+      estado: 'warn',
+      titulo: 'Modo offline no garantizado',
+      detalle: 'Los service workers no funcionan desde file://.',
+    };
+  }
+
+  const sw = await registrarServiceWorker();
+
+  return sw.ok
+    ? { estado: 'ok', titulo: 'Modo offline activo', detalle: 'Los archivos están copiados localmente. Puedes desconectar internet.' }
+    : { estado: 'error', titulo: 'Modo offline no disponible', detalle: sw.motivo };
+}
+
+// IndexedDB es donde viven bandas, productos y ventas.
+// No basta con que la API exista: la abrimos de verdad, porque abrir
+// es lo que dispara la construccion del esquema (los 6 almacenes). Si
+// el esquema estuviera roto, es aca donde queremos enterarnos —en la
+// pantalla de diagnostico— y no a mitad de una venta.
+async function verificarBaseDeDatos() {
+  if (!('indexedDB' in window)) {
+    return { estado: 'error', titulo: 'Sin base de datos local', detalle: 'IndexedDB no disponible. Suele pasar en modo incógnito o al abrir desde file:// en Chrome.' };
+  }
+
+  try {
+    const db = await abrir();
+    const almacenes = db.objectStoreNames.length;
+    return {
+      estado: 'ok',
+      titulo: 'Base de datos local lista',
+      detalle: `Esquema abierto: ${almacenes} almacenes (${db.name} v${db.version}).`,
+    };
+  } catch (err) {
+    return { estado: 'error', titulo: 'No se pudo abrir la base de datos', detalle: err.message };
+  }
+}
+
+/* Por defecto el navegador puede borrar los datos de un sitio si necesita
+   espacio ("best effort"). persist() le pide que los trate como permanentes.
+   Chrome normalmente lo concede sin preguntar si la PWA esta instalada. */
+async function verificarPersistencia() {
+  if (!navigator.storage?.persist) {
+    return {
+      estado: 'warn',
+      titulo: 'Datos sin protección reforzada',
+      detalle: 'La API de persistencia no está disponible en este contexto. Los datos igual persisten, pero el navegador podría borrarlos si se queda sin espacio.',
+    };
+  }
+
+  // Si ya fue concedido antes, no volvemos a pedirlo.
+  if (await navigator.storage.persisted()) {
+    return { estado: 'ok', titulo: 'Datos protegidos contra borrado automático', detalle: 'Permiso ya concedido anteriormente.' };
+  }
+
+  return await navigator.storage.persist()
+    ? { estado: 'ok', titulo: 'Datos protegidos contra borrado automático', detalle: 'Permiso concedido.' }
+    : { estado: 'warn', titulo: 'Datos sin protección reforzada', detalle: 'El navegador no lo concedió. Los datos igual persisten, pero podría borrarlos si se queda sin espacio.' };
+}
+
+async function verificarEspacio() {
+  // Devolver null hace que este chequeo no aparezca en la lista. Es
+  // preferible a mostrar "no se pudo medir": no es un problema que el
+  // usuario pueda accionar, solo ruido en una pantalla de diagnostico.
+  if (!navigator.storage?.estimate) return null;
+
+  const { usage = 0, quota = 0 } = await navigator.storage.estimate();
+  const usadoMB = (usage / 1024 / 1024).toFixed(1);
+  const totalMB = (quota / 1024 / 1024).toFixed(0);
+
+  // Una cuota sospechosamente chica suele delatar modo incognito, y ahi
+  // los datos se pierden al cerrar la ventana. Barato de detectar y caro
+  // de descubrir tarde.
+  const posibleIncognito = quota > 0 && quota < 150 * 1024 * 1024;
+
+  return posibleIncognito
+    ? { estado: 'warn', titulo: '¿Ventana de incógnito?', detalle: `Solo hay ${totalMB} MB disponibles. En incógnito los datos se borran al cerrar. Abre la app en una ventana normal.` }
+    : { estado: 'ok', titulo: 'Espacio de almacenamiento', detalle: `${usadoMB} MB usados de ${totalMB} MB disponibles.` };
+}
+
+async function verificarEscrituraArchivos() {
+  return 'showDirectoryPicker' in window
+    ? { estado: 'ok', titulo: 'Puede escribir archivos en una carpeta', detalle: 'Elige una carpeta más abajo y la app guardará ahí un respaldo cada 15 minutos.' }
+    : { estado: 'warn', titulo: 'Sin escritura directa a carpeta', detalle: 'Este navegador no soporta File System Access. Los respaldos irán a la carpeta Descargas.' };
+}
+
+/* ------------------------------------------------------------
+   2. ORQUESTACION
+   ------------------------------------------------------------
+   La lista de pasos, en el orden en que se muestran. El titulo de acá
+   es el que se ve mientras el chequeo esta corriendo y el que se usa
+   si el chequeo explota; el resultado trae su propio titulo definitivo,
+   que suele ser mas especifico ("¿Ventana de incógnito?").
+   ------------------------------------------------------------ */
+
+const PASOS = [
+  { titulo: 'Origen de la aplicación',     ejecutar: verificarOrigen },
+  { titulo: 'Modo offline',                ejecutar: verificarOffline },
+  { titulo: 'Base de datos local',         ejecutar: verificarBaseDeDatos },
+  { titulo: 'Protección de los datos',     ejecutar: verificarPersistencia },
+  { titulo: 'Espacio de almacenamiento',   ejecutar: verificarEspacio },
+  { titulo: 'Escritura de archivos',       ejecutar: verificarEscrituraArchivos },
+];
+
+/* alAvanzar se llama despues de cada paso con la lista completa. Sin
+   eso, quien tenga el panel abierto no ve nada hasta que termina el
+   ultimo chequeo — y el de modo offline puede tardar hasta 3 segundos.
+   Con eso, la lista arranca entera en "Comprobando…" y se va
+   completando a la vista. */
+export async function correr({ registrarServiceWorker, alAvanzar } = {}) {
+  const resultados = PASOS.map((paso) => ({
+    estado: 'pending',
+    titulo: paso.titulo,
+    detalle: 'Comprobando…',
+  }));
+  alAvanzar?.(resultados);
+
+  for (const [i, paso] of PASOS.entries()) {
+    /* Cada chequeo va dentro de su propio try/catch, y esa es la parte
+       importante de esta funcion.
+
+       Varias de estas APIs pueden lanzar excepciones por motivos que no
+       controlamos: politicas de empresa, perfiles restringidos,
+       implementaciones distintas entre navegadores. Si una sola de ellas
+       explotara sin red de contencion, la promesa se rechazaria, nunca
+       se pintaria la lista, y el usuario se quedaria mirando una tarjeta
+       vacia.
+
+       Ese es el peor final posible para esta pantalla: la unica cuyo
+       trabajo es avisarte que algo anda mal, callandose justo cuando
+       algo anda mal. Aislando cada paso, un chequeo roto se reporta
+       como un chequeo roto y los otros cinco siguen funcionando. */
+    try {
+      resultados[i] = await paso.ejecutar(registrarServiceWorker);
+    } catch (err) {
+      resultados[i] = {
+        estado: 'error',
+        titulo: paso.titulo,
+        detalle: `No se pudo comprobar: ${err.message}`,
+      };
+    }
+
+    alAvanzar?.(resultados);
+  }
+
+  return resultados;
+}
+
+// Los chequeos que devolvieron null no aplican en este navegador.
+export function hayError(resultados) {
+  return (resultados ?? []).filter(Boolean).some((c) => c.estado === 'error');
+}
+
+/* ------------------------------------------------------------
+   3. EL BLOQUE EN PANTALLA
+   ------------------------------------------------------------ */
+
+const ICONOS = { ok: '✓', warn: '!', error: '✕', pending: '·' };
+
+/* El boton de instalar va con el diagnostico porque es de la misma
+   familia: cosas que se hacen una vez, antes de empezar a usar la app.
+   La oferta principal esta en la vista de Eventos, que es lo primero
+   que se ve; este es el segundo lugar donde buscarla.
+
+   Toda la mecanica (el evento guardado, el prompt) vive en
+   js/instalar.js, porque la comparten las dos pantallas. */
+export function bloque(resultados) {
+  const lista = el('ul', { class: 'checks' }, (resultados ?? []).filter(Boolean).map((check) =>
+    el('li', { class: 'check', 'data-state': check.estado }, [
+      el('span', { class: 'check-icon', text: ICONOS[check.estado] }),
+      el('div', { class: 'check-body' }, [
+        /* text (o sea textContent) y no HTML: varios detalles incluyen
+           mensajes de error del navegador, que no controlamos. */
+        el('div', { class: 'check-title', text: check.titulo }),
+        el('div', { class: 'check-detail', text: check.detalle }),
+      ]),
+    ])));
+
+  return el('div', { class: 'tarjeta bloque' }, [
+    el('h3', { class: 'form-titulo', text: 'Estado de la aplicación' }),
+    lista,
+    instalar.disponible()
+      ? el('div', { class: 'form-acciones' }, [
+          el('button', { class: 'btn btn-primary', text: 'Instalar aplicación', onclick: () => instalar.pedir() }),
+        ])
+      : null,
+  ]);
+}

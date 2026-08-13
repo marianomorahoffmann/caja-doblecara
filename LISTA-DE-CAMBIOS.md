@@ -174,12 +174,31 @@ Dos cosas que aparecieron al aplicarlo:
   puesto. Las que no tienen historial —o se crearon durante el evento— caen
   al final, entre ellas por nombre.
 
-### B5 — El diagnóstico se va a Configuración `ACORDADO`
+### B5 — El diagnóstico se va a Configuración `HECHO`
 
 Los seis chequeos se conservan tal cual — **no se achican**. Lo que se va es
 el botón permanente y el panel desplegable del encabezado (`index.html:81-85`
 y `115-130`). El semáforo deja de ocupar la barra superior en la pantalla
 donde el alto vertical importa.
+
+Lo que apareció al aplicarlo:
+
+- El diagnóstico se **mira** en Configuración pero se **corre** al arrancar,
+  porque uno de los chequeos es el que registra el service worker: si
+  esperara a que alguien abra el panel, el modo offline no se encendería
+  nunca. Por eso los chequeos se fueron a `js/diagnostico.js` y el registro
+  del service worker se quedó en `app.js` (que también maneja el aviso de
+  versión nueva) y llega como dependencia — memoizado, o cada apertura del
+  panel engancharía otro listener y el aviso saldría duplicado.
+- Sin semáforo, un **error** no tenía dónde aparecer: el router lo usaba
+  para avisar que una pantalla no cargó, y el arranque para avisar que
+  falló. Va a una franja arriba de todo, que aparece solo cuando pasa algo.
+  Las advertencias no: se leen en el panel, que es donde se resuelven.
+- El botón "Instalar aplicación" viajó con el diagnóstico, que es de donde
+  colgaba. La oferta principal sigue en la vista de Eventos.
+- El encabezado **no bajó de alto**: lo que lo define es el lockup, no la
+  píldora. Lo que se ganó es que la barra superior dejó de tener un cartel
+  que casi siempre dice "todo bien".
 
 ---
 

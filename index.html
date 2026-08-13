@@ -69,21 +69,13 @@
       <p class="brand-sub">Punto de venta para eventos</p>
     </div>
 
-    <!-- Acciones del encabezado: estado de la app y configuracion. Las dos
-         son cosas que hay que tener a mano pero que NO son parte del trabajo
-         de vender, asi que viven acá arriba y se despliegan, en vez de
-         ocupar una pestaña al mismo nivel que la caja. -->
+    <!-- La configuracion hay que tenerla a mano, pero NO es parte del
+         trabajo de vender: por eso vive acá arriba y se despliega, en vez
+         de ocupar una pestaña al mismo nivel que la caja. El diagnostico
+         de la app tambien esta ahi adentro; el semaforo permanente que
+         ocupaba esta barra se fue, porque el alto de la pantalla donde se
+         cobra vale mas que un cartel que casi siempre dice "todo bien". -->
     <div class="header-acciones">
-      <!-- El indicador de estado ahora es un boton: al tocarlo despliega el
-           diagnostico completo. data-state lo pinta segun ok/warn/error.
-           aria-live en el texto hace que un lector de pantalla anuncie el
-           cambio cuando pasa de "Iniciando…" a "Listo para operar". -->
-      <button class="status" id="status" data-state="loading"
-              aria-expanded="false" aria-controls="panel-estado">
-        <span class="status-dot"></span>
-        <span class="status-text" id="status-text" aria-live="polite">Iniciando…</span>
-      </button>
-
       <button class="btn-icono" id="btn-config" aria-expanded="false"
               aria-controls="panel-config" aria-label="Configuración" title="Configuración">
         <!-- Engranaje dibujado en SVG: sin archivos externos ni fuentes de
@@ -106,30 +98,15 @@
     <button class="btn btn-sm btn-primary" id="btn-actualizar">Actualizar ahora</button>
   </div>
 
-  <!-- ============================================================
-       PANELES DEL ENCABEZADO
-       Se despliegan desde los botones de arriba. No son parte del flujo
-       de trabajo: son cosas que se consultan de vez en cuando.
-       ============================================================ -->
-
-  <div class="panel-desplegable" id="panel-estado" hidden>
-    <h2>Estado de la aplicación</h2>
-    <p class="muted">
-      Confirma que la app puede funcionar sin internet. Revisa que todo esté
-      en verde antes de salir a un evento.
-    </p>
-
-    <!-- Lista de chequeos. JS la rellena en tiempo de ejecucion: primero con
-         marcadores "comprobando", y despues los va reemplazando por el
-         resultado real de cada uno. -->
-    <ul class="checks" id="checks"></ul>
-
-    <div class="actions">
-      <button class="btn btn-primary" id="btn-install" hidden>Instalar aplicación</button>
-    </div>
+  <!-- Algo anda mal de verdad: el diagnostico encontro un error, o una
+       pantalla no pudo cargar sus datos. Es lo unico que interrumpe, y
+       aparece recien cuando pasa. El detalle vive en Configuración. -->
+  <div class="banner banner-alerta" id="banner-error" role="alert" hidden>
+    <span class="banner-text" id="banner-error-text"></span>
   </div>
 
-  <!-- Configuración: respaldos y exportación. La llena js/vista-datos.js. -->
+  <!-- Configuración: estado de la app, comisión y respaldos. Se despliega
+       desde el engranaje y la llena js/vista-datos.js. -->
   <div class="panel-desplegable" id="panel-config" hidden></div>
 
   <!-- ============================================================

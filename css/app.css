@@ -63,30 +63,9 @@ body {
 }
 .footer-logo:hover { opacity: 0.6; }
 
-/* ---------- Indicador de estado ---------- */
+/* ---------- Acciones del encabezado ---------- */
 
-/* Acciones del encabezado: estado y configuración, lado a lado. */
 .header-acciones { display: flex; align-items: center; gap: var(--space-2); }
-
-/* El estado ahora es un botón que despliega el diagnóstico. Hereda la
-   tipografía porque un <button> por defecto usa la del sistema. */
-.status {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--radius-full);
-  background: var(--surface-alt);
-  color: var(--text);
-  font: inherit;
-  font-size: 0.85rem;
-  white-space: nowrap;  /* "Funcional con advertencias" no debe partirse en dos */
-  cursor: pointer;
-  transition: border-color var(--t);
-}
-.status:hover { border-color: var(--border-soft); }
-.status.is-active { border-color: var(--accent); }
 
 /* Botón de icono (el engranaje). Cuadrado y con zona táctil cómoda. */
 .btn-icono {
@@ -104,35 +83,20 @@ body {
 .btn-icono:hover { color: var(--text); border-color: var(--border-soft); }
 .btn-icono.is-active { color: var(--text); border-color: var(--accent); }
 
-/* ---------- Paneles desplegables del encabezado ---------- */
+/* ---------- Panel desplegable del encabezado ---------- */
 
 .panel-desplegable {
   padding: var(--space-5);
   background: var(--surface);
   border-bottom: 1px solid var(--border-soft);
 }
-.panel-desplegable > h2 { margin: 0 0 var(--space-2); font-size: 1.1rem; }
 
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: var(--text-muted);   /* gris mientras el diagnostico corre */
-}
+/* ---------- Franjas de aviso ---------- */
 
-/* Selector de atributo: aplica solo cuando data-state vale exactamente esto.
-   Asi el color lo decide el dato, no una clase que haya que recordar cambiar. */
-.status[data-state="ok"]    .status-dot { background: var(--ok); }
-.status[data-state="warn"]  .status-dot { background: var(--warn); }
-.status[data-state="error"] .status-dot { background: var(--error); }
-
-/* ---------- Banner de actualizacion ---------- */
-
-/* Aparece cuando hay una version nueva esperando. Va en ambar y no en
-   blanco a proposito: segun la regla del proyecto, el color significa
-   "mirame". Esto no es urgente como un error, pero si requiere una
-   decision del usuario, y por eso no puede pasar desapercibido. */
+/* Aparecen arriba de todo y solo cuando pasa algo. La de actualizacion va
+   en ambar y no en blanco a proposito: segun la regla del proyecto, el
+   color significa "mirame". Esto no es urgente como un error, pero si
+   requiere una decision del usuario. */
 .banner {
   display: flex;
   align-items: center;
@@ -145,6 +109,9 @@ body {
 }
 
 .banner-text { font-size: 0.9rem; }
+
+/* Un problema de verdad: el rojo pleno, que es lo unico que lo dice. */
+.banner-alerta { border-bottom-color: var(--error); }
 
 /* ---------- Navegacion ---------- */
 
@@ -459,8 +426,6 @@ body {
 .check[data-state="pending"] { opacity: 0.55; }
 
 /* ---------- Botones ---------- */
-
-.actions { display: flex; gap: var(--space-3); margin-top: var(--space-5); }
 
 .btn {
   min-height: var(--touch);

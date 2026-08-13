@@ -1,7 +1,12 @@
 /* ============================================================
    VISTA-DATOS.JS — Panel de configuración
    ------------------------------------------------------------
-   Dos cosas conviven acá.
+   Tres cosas conviven acá.
+
+   El ESTADO DE LA APLICACIÓN: los seis chequeos que confirman que va
+   a aguantar un evento sin señal (js/diagnostico.js). Se revisa antes
+   de salir, igual que los respaldos, y por eso vive acá y ya no en un
+   botón permanente del encabezado.
 
    El único AJUSTE con peso propio, la comisión de tarjeta: el
    porcentaje que se queda el proveedor del posnet de cada cobro, y que
@@ -25,6 +30,8 @@ import { el, descargarArchivo } from './ui.js';
 import * as exportar from './exportar.js';
 import * as respaldoAuto from './respaldo-auto.js';
 import * as ajustes from './ajustes.js';
+import * as diagnostico from './diagnostico.js';
+import * as instalar from './instalar.js';
 
 // Nombres legibles de cada almacén, para el resumen.
 const ETIQUETAS = {
@@ -37,7 +44,7 @@ const ETIQUETAS = {
   movements: 'Movimientos',
 };
 
-export function montarVistaDatos(contenedor) {
+export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
   const estado = {
     mensaje: null,        // { tipo: 'ok' | 'error', texto }
     archivoPendiente: null, // respaldo leído, esperando confirmación
@@ -53,12 +60,32 @@ export function montarVistaDatos(contenedor) {
      — justo al rebotar un valor inválido, que es cuando uno necesita ver
      qué escribió. */
   let comisionTexto = null;
+  // Resultado de los chequeos; null mientras no hayan corrido nunca.
+  let checks = null;
 
   async function refrescar() {
     conteo = await exportar.resumenDatos();
     auto = await respaldoAuto.estado();
     comisionTarjeta = await ajustes.leerComisionTarjeta();
     pintar();
+    // Al final y sin bloquear lo demás: el chequeo de modo offline puede
+    // tardar, y el resto del panel no tiene por qué esperarlo.
+    await diagnosticar();
+  }
+
+  /* Los chequeos se rehacen cada vez que se abre el panel, no una sola vez
+     al arrancar: el espacio libre, el permiso de la carpeta y hasta el modo
+     incógnito cambian mientras la app está abierta, y un diagnóstico de
+     hace tres horas no sirve para decidir si salir a un evento. */
+  async function diagnosticar() {
+    checks = await diagnostico.correr({
+      registrarServiceWorker,
+      // Repinta a medida que avanza, en vez de dejar la lista en blanco
+      // hasta que termina el último.
+      alAvanzar: (parcial) => { checks = parcial; pintar(); },
+    });
+    pintar();
+    return checks;
   }
 
   // El respaldo automático avisa cuando escribe o cambia de estado, para
@@ -67,10 +94,15 @@ export function montarVistaDatos(contenedor) {
     respaldoAuto.estado().then((nuevo) => { auto = nuevo; pintar(); });
   });
 
+  // Lo mismo con la oferta de instalar: Chrome la habilita cuando quiere,
+  // y el botón vive dentro del bloque de estado.
+  instalar.alCambiar(pintar);
+
   function pintar() {
     contenedor.replaceChildren(...[
       encabezado(),
       estado.mensaje ? bloqueMensaje() : null,
+      diagnostico.bloque(checks),
       bloqueResumen(),
       bloqueComision(),
       bloqueAutomatico(),
@@ -351,6 +383,10 @@ export function montarVistaDatos(contenedor) {
 
   /* Los datos los pide app.js cada vez que se ABRE el panel, no al
      arrancar la app: así los conteos son los de ese momento y no los de
-     cuando se cargó la página hace tres horas. */
-  return { refrescar };
+     cuando se cargó la página hace tres horas.
+
+     diagnosticar() se expone aparte porque es lo único de este panel que
+     sí corre al arrancar, con el panel cerrado: uno de los chequeos es el
+     que registra el service worker. */
+  return { refrescar, diagnosticar };
 }

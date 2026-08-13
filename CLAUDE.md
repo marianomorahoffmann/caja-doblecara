@@ -68,6 +68,24 @@ vieja.
 **Persistencia de datos.** IndexedDB como almacén vivo, más respaldo a
 `.json` (pantalla "Datos", `js/exportar.js`).
 
+**El diagnóstico se revisa en Configuración, pero corre al arrancar.**
+Los seis chequeos (`js/diagnostico.js`) son lo que se mira *antes* de
+salir a un evento, así que viven en el panel de configuración junto a los
+respaldos, y no en un botón permanente del encabezado: un cartel que casi
+siempre dice "todo bien" no justifica una barra en la pantalla donde se
+cobra. Pero **corren al arrancar igual**, con el panel cerrado, porque uno
+de los chequeos es el que registra el service worker — o sea, el que
+enciende el modo offline. Se rehacen cada vez que se abre el panel: el
+espacio libre y el permiso de la carpeta cambian mientras la app está
+abierta.
+- El registro del service worker no vive ahí sino en `app.js`, que además
+  maneja el aviso de versión nueva; llega como dependencia. Y está
+  **memoizado**: sin eso, cada apertura del panel engancharía otro
+  listener de `updatefound` y el aviso saldría duplicado.
+- Sin semáforo permanente, un **error** se anuncia en una franja arriba de
+  todo (`#banner-error`). Solo errores: las advertencias se leen en el
+  panel, que es donde se pueden resolver.
+
 **Quién carga los datos: el router, y solo el router.** Cada
 `montarVistaX` arma su estructura y devuelve `{ refrescar }`, pero **no**
 lee nada; los datos llegan cuando la pantalla se muestra. La excepción es
@@ -432,14 +450,15 @@ js/exportar.js          salida de datos: respaldo .json y restauración
 js/informe.js           informe del evento en PDF (window.print), por destinatario
 js/respaldo-auto.js     copia automática a una carpeta real, cada 15 minutos
 js/piezas-evento.js     bloques compartidos: resumen, efectivo, ventas, movimientos
+js/diagnostico.js       los seis chequeos de "¿funciona sin internet?"
 js/vista-eventos.js     FASE 1 — lista de eventos y detalle de uno pasado
 js/vista-apertura.js    FASE 1b — efectivo inicial y revisión del stock
 js/vista-caja.js        FASE 2 — catálogo + carrito, cobro y descuento de stock
 js/vista-ventas.js      FASE 2 — historial del evento en curso y anulaciones
 js/vista-productos.js   FASE 2 — "Inventario": todo el catálogo en una página
 js/vista-cierre.js      FASE 3 — conteo a ciegas, arqueo y cierre
-js/vista-datos.js       panel de configuración: comisión, respaldar y restaurar
-js/app.js               diagnóstico, router de fases y punto de entrada
+js/vista-datos.js       panel de configuración: estado, comisión, respaldos
+js/app.js               service worker, router de fases y punto de entrada
 img/                    assets usados por la app
 icons/                  íconos PWA generados desde el logo
 marca/                  assets originales de marca (no los usa la app)
