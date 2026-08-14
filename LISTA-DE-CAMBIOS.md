@@ -242,6 +242,16 @@ Lo que apareció:
   números caen alineados.
 - **La franja de error** era más discreta que el aviso de versión nueva que
   tiene al lado, y desde B5 es el único lugar donde un error se anuncia.
+- **El formulario de anulación**, en un segundo repaso. Reemplazaba a la
+  venta en la lista, así que la fila desaparecía justo cuando hay que
+  mirarla —la hora y los medios son lo que confirma que es esa y no la de
+  al lado— y quedaba solo el monto repetido en el título. Ahora cuelga
+  debajo de su venta, sangrado, y el título ya no repite el monto. Los
+  medios dejaron de estirarse (en el carrito ocupar todo el ancho está
+  bien, en una tarjeta que cruza la pantalla cada botón medía media
+  pantalla para decir "Efectivo"), y *Confirmar anulación* y *Cancelar*
+  dejaron de ser dos botones del mismo porte: la jerarquía la da el
+  tamaño, porque el color ya lo tiene tomado el rojo de "destructivo".
 
 ---
 

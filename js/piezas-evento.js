@@ -284,13 +284,18 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
       .map((p) => `${ventas.etiquetaPago(p.method)} ${formatearCLP(p.amount)}`)
       .join(' · ');
 
-    if (estado.anulandoId === venta.id) return el('li', { class: 'venta-item' }, formAnulacion(venta));
+    /* Anulando: el formulario va DEBAJO de su venta, no en lugar de ella.
+       Cuando la reemplazaba, la fila desaparecía de la lista justo cuando
+       hay que mirarla —la hora y los medios son lo que confirma que es
+       esa y no la de al lado—, y solo quedaba el monto repetido en el
+       título del formulario. */
+    const anulando = estado.anulandoId === venta.id;
 
     const abierta = estado.expandidas.has(venta.id);
 
     const esError = ventas.esErrorDeRegistro(venta);
 
-    return el('li', { class: `venta-item${venta.voidedAt ? ' anulada' : ''}` }, [
+    return el('li', { class: `venta-item${venta.voidedAt ? ' anulada' : ''}${anulando ? ' anulando' : ''}` }, [
       el('div', { class: 'venta-fila' }, [
         el('button', {
           class: 'venta-toggle', 'aria-expanded': String(abierta),
@@ -321,12 +326,13 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
            que la venta nunca ocurrió. */
         venta.voidedAt
           ? el('span', { class: 'chip chip-anulada', text: esError ? 'Por error' : 'Devuelta' })
-          : (soloLectura ? null : el('button', {
+          : (soloLectura || anulando ? null : el('button', {
               class: 'btn btn-sm', text: 'Anular',
               onclick: () => { reiniciar(); estado.anulandoId = venta.id; alCambiar(); },
             })),
       ]),
       abierta ? detalle(venta) : null,
+      ...(anulando ? formAnulacion(venta) : []),
     ].filter(Boolean));
   }
 
@@ -402,9 +408,11 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
       return boton;
     });
 
+    /* El título ya no repite el monto: la venta quedó justo arriba, con su
+       hora y sus medios, que es más de lo que el monto solo decía. */
     return [
       el('div', { class: 'anulacion' }, [
-        el('p', { class: 'anulacion-titulo', text: `Anular la venta de ${formatearCLP(venta.total)} — ¿qué pasó?` }),
+        el('p', { class: 'anulacion-titulo', text: '¿Qué pasó con esta venta?' }),
         el('div', { class: 'motivos' }, botones),
         el('div', { class: 'form-acciones' }, [
           el('button', { class: 'btn btn-sm', type: 'button', text: 'Cancelar', onclick: cancelar }),
@@ -429,8 +437,13 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
     /* El botón va antes que el resto porque el modo dividido lo habilita
        y lo deshabilita en vivo mientras se tipea, sin repintar (repintar
        le sacaría el foco al input). */
+    /* Sin btn-sm, a diferencia de Cancelar: son la acción y la salida, no
+       dos botones iguales. La jerarquía la da el tamaño, porque el color
+       ya está tomado —el rojo dice "esto es destructivo", no "esto es lo
+       principal"— y dos rojos del mismo porte se leen como una elección
+       entre dos cosas parecidas. */
     const confirmar = el('button', {
-      class: 'btn btn-sm btn-peligro', type: 'button', text: 'Confirmar anulación',
+      class: 'btn btn-peligro', type: 'button', text: 'Confirmar anulación',
       onclick: () => {
         /* Se apaga en el acto y no se vuelve a encender: la anulación
            reemplaza este formulario por la lista repintada, así que este
@@ -452,7 +465,7 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
 
     return [
       el('div', { class: 'anulacion' }, [
-        el('p', { class: 'anulacion-titulo', text: `El cliente devolvió ${formatearCLP(venta.total)} — ¿cómo se le paga?` }),
+        el('p', { class: 'anulacion-titulo', text: `¿Cómo se le devuelven los ${formatearCLP(venta.total)}?` }),
         mixto ? devolucionDividida(venta, confirmar, sumaMixta) : devolucionSimple(),
         el('div', { class: 'form-acciones' }, [
           confirmar,

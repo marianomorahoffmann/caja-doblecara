@@ -1108,8 +1108,11 @@ body {
 
 /* ---------- Formulario de anulación ---------- */
 
+/* El formulario cuelga DEBAJO de la venta que se está anulando (ver
+   piezas-evento.js), así que arranca con una sangría: se lee como algo
+   que pertenece a esa fila y no como el próximo ítem de la lista. */
 .anulacion {
-  width: 100%;
+  margin: var(--space-3) 0 var(--space-1) var(--space-4);
   padding: var(--space-3);
   border-left: 3px solid var(--warn);
   background: var(--surface-alt);
@@ -1117,11 +1120,29 @@ body {
 }
 .anulacion-titulo { margin: 0 0 var(--space-1); font-weight: 600; font-size: 0.95rem; }
 
+/* La venta en sí se destaca mientras se decide qué hacer con ella: es lo
+   que hay que mirar para confirmar que es esa y no la de al lado. */
+.venta-item.anulando .venta-monto { color: var(--warn); }
+
+/* Los medios NO se estiran acá dentro. En el carrito ocupar todo el ancho
+   está bien porque la columna es angosta; en esta tarjeta, que cruza la
+   pantalla, cada botón terminaba midiendo la mitad de una pantalla para
+   decir "Efectivo". */
+.anulacion .pagos { flex-wrap: wrap; }
+.anulacion .pago { flex: 0 0 auto; min-width: 9rem; }
+
+/* Y la fila de acciones alinea al centro: Confirmar es más alto que
+   Cancelar a propósito, y sin esto el chico quedaba colgado arriba. */
+.anulacion .form-acciones { align-items: center; }
+
 /* Las dos respuestas a "¿qué pasó?". Botones altos y de dos renglones:
-   son una decisión, no un par de opciones en una fila de acciones. */
+   son una decisión, no un par de opciones en una fila de acciones.
+   El 0 1 —y no 1 1— es lo que les impide estirarse hasta el borde: dos
+   frases cortas en una tarjeta de 18rem se leen de un vistazo; repartidas
+   entre media pantalla cada una, hay que barrerlas. */
 .motivos { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-3) 0; }
 .motivo-opcion {
-  flex: 1 1 14rem;
+  flex: 0 1 18rem;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
