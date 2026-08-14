@@ -325,7 +325,7 @@ Lo que apareció al aplicarlo:
 - `turnoActual()` se eliminó entera. Era la única función de la app que abría
   un evento sin que nadie lo pidiera.
 
-### C5 — La comisión, solo por evento `ACORDADO`
+### C5 — La comisión, solo por evento `HECHO`
 
 Se **elimina el ajuste general** del panel de Configuración. La comisión vive
 únicamente en el evento, y el campo llega precargado con el último valor
@@ -335,6 +335,21 @@ El porcentaje real siempre se sabe después, cuando llega la liquidación del
 proveedor, así que un valor global nunca fue más que un default. `config` pasa
 de guardar *"el ajuste"* a guardar *"lo último que usaste"*; `cerrarTurno`
 sigue fotografiando el porcentaje al cerrar, igual que hoy.
+
+Lo que apareció al aplicarlo:
+
+- **Quien escribe el precargado es `turnos.fijarComisionTarjeta`**, después de
+  guardar el evento y en ese orden: si se perdiera el precargado se vuelve a
+  escribir, pero un evento sin su porcentaje deja el informe mintiendo.
+- **`ajustes.recordarComision` recibe el valor ya normalizado.** Validar de
+  nuevo ahí serían dos copias de la misma regla esperando a discrepar; el
+  único lugar que valida es el que escribe la comisión del evento.
+- El chip del bloque decía *Del ajuste general*, que ya no existe: ahora es
+  **Último valor usado** frente a **Fijada para este evento**.
+- **`config` fuera del respaldo deja de ser una deuda.** Antes había que
+  reconfigurar el porcentaje en un equipo nuevo; ahora lo único que se pierde
+  es el valor precargado del próximo evento, y el de cada evento cerrado viaja
+  fotografiado adentro.
 
 ### C6 — Movimientos de efectivo `FUTURO` · prioridad baja
 

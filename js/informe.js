@@ -483,10 +483,9 @@ export async function abrirInformeDeEvento(turno) {
   const resumen = await turnos.resumenTurno(turno);
 
   /* Qué porcentaje de comisión rige para ESTE informe. Un evento con el
-     suyo decidido —fotografiado al cerrar, o fijado a mano después— manda
-     sobre el ajuste general: si la tasa cambió, el informe del evento
-     pasado no se reescribe solo. Uno abierto todavía no lo tiene y usa el
-     ajuste actual. */
+     suyo decidido —fotografiado al cerrar, o fijado a mano después— manda:
+     si la tasa cambió, el informe del evento pasado no se reescribe solo.
+     Uno abierto todavía no lo tiene y usa la última comisión usada. */
   const pctComision = await turnos.comisionDeTurno(turno);
 
   const raiz = obtenerRaiz();

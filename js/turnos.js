@@ -122,10 +122,10 @@ export async function abrirTurno({ openingFloat = 0, title = '' } = {}) {
     countedCash: null,     // efectivo contado al cerrar
     difference: null,      // contado − esperado
     /* Comisión de tarjeta de ESTE evento. null = todavía no se decidió,
-       o sea "usá el ajuste general". Se fotografía al CERRAR, no acá: si
-       se guardara al abrir, configurar el porcentaje con el evento ya
-       empezado —el caso de la primera vez— dejaría el informe en 0%.
-       También se puede fijar a mano después (fijarComisionTarjeta). */
+       o sea "usá la última que se haya usado". Se fotografía al CERRAR,
+       no acá: el porcentaje real llega con la liquidación del proveedor,
+       después del evento, y hasta entonces cualquier número es provisorio.
+       Se fija a mano en el detalle del evento (fijarComisionTarjeta). */
     cardFeePct: null,
     openingStock: inventario.map((v) => ({
       variantId: v.variantId,
@@ -219,7 +219,7 @@ export async function cerrarTurno(id, { countedCash, conteoFinal = [] }) {
     if (variante) variantesActualizadas.push({ ...variante, stock: unidades });
   }
 
-  const comisionTarjeta = await ajustes.leerComisionTarjeta();
+  const comisionTarjeta = await ajustes.leerUltimaComision();
 
   const cerrado = {
     ...turno,
@@ -228,15 +228,15 @@ export async function cerrarTurno(id, { countedCash, conteoFinal = [] }) {
     difference: contado - resumen.efectivoEsperado,
     closingStock,
     /* El porcentaje queda congelado con el resto del cierre. Las tasas
-       cambian; sin esta foto, actualizar el ajuste el año que viene
+       cambian; sin esta foto, usar otro porcentaje el año que viene
        reescribiría los informes de todos los eventos pasados. Es el
        mismo criterio que los snapshots de nombre y precio en cada
        SaleItem. Y como los eventos SÍ entran al respaldo, el número
-       viaja con el evento aunque el ajuste no.
+       viaja con el evento aunque 'config' no.
 
        El ?? es lo que respeta una comisión ya fijada a mano para este
        evento (fijarComisionTarjeta): si alguien la corrigió, cerrar de
-       nuevo no puede pisarla con el valor general. */
+       nuevo no puede pisarla con el último valor usado. */
     cardFeePct: turno.cardFeePct ?? comisionTarjeta,
   };
 
@@ -284,12 +284,11 @@ export async function reabrirTurno(id) {
 
 /* Fija la comisión de tarjeta de UN evento, incluso ya cerrado.
    ------------------------------------------------------------
-   El ajuste general (ajustes.js) es el valor por defecto, y sirve mientras
-   la tasa sea la misma para todos. Pero las tasas cambian, se contratan
-   promociones, y sobre todo: uno se entera del porcentaje real cuando llega
-   la liquidación del proveedor, que es DESPUÉS del evento. Sin esto, el
-   informe de ese evento quedaba con un número que ya se sabe equivocado, y
-   la única salida era corregir a mano cada hoja.
+   Este es el ÚNICO lugar de la app donde se escribe una comisión, y es a
+   propósito. Uno se entera del porcentaje real cuando llega la liquidación
+   del proveedor, que es DESPUÉS del evento: un valor configurado antes, para
+   todos los eventos, no era más que una adivinanza que había que corregir
+   acá de todos modos.
 
    Cambiar esto no toca ninguna venta ni el arqueo: la comisión nunca salió
    del cajón (ver ajustes.js). Solo cambia lo que el informe le descuenta a
@@ -307,15 +306,23 @@ export async function fijarComisionTarjeta(id, valor) {
 
   const actualizado = { ...turno, cardFeePct: pct };
   await db.guardar(STORE, actualizado);
+
+  /* Y queda como el valor con el que llega precargado el próximo evento.
+     La tasa suele ser la misma varios eventos seguidos, así que escribirla
+     una vez es suficiente; el que se acuerde de esto es la app y no quien
+     está cerrando la caja. Va DESPUÉS de guardar el evento: si el precargado
+     se perdiera, se vuelve a escribir; si se perdiera el del evento, el
+     informe queda mintiendo. */
+  await ajustes.recordarComision(pct);
   return actualizado;
 }
 
-/* Qué comisión rige para un evento: la suya si ya se decidió, y si no, el
-   ajuste general. El ?? y no un || es a propósito: un 0 guardado significa
-   "sin comisión", no "falta el dato". Lo comparten el informe y la pantalla
-   de detalle, para que no puedan discrepar. */
+/* Qué comisión rige para un evento: la suya si ya se decidió, y si no, la
+   última que se usó (ajustes.js). El ?? y no un || es a propósito: un 0
+   guardado significa "sin comisión", no "falta el dato". Lo comparten el
+   informe y la pantalla de detalle, para que no puedan discrepar. */
 export async function comisionDeTurno(turno) {
-  return turno.cardFeePct ?? await ajustes.leerComisionTarjeta();
+  return turno.cardFeePct ?? await ajustes.leerUltimaComision();
 }
 
 /* ------------------------------------------------------------

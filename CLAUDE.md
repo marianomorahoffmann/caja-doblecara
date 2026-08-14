@@ -239,8 +239,18 @@ Diferencias respecto de la tienda:
   devolver por transferencia deja el dinero en el cajón y el arqueo igual cuadra.
 
 **Comisión de tarjeta (`js/ajustes.js`).** El porcentaje que se queda el
-proveedor del posnet de cada cobro con tarjeta. Se configura una vez, en
-el panel de configuración, y el informe del evento lo descuenta.
+proveedor del posnet de cada cobro con tarjeta. El informe del evento lo
+descuenta.
+- **Vive en el evento y en ningún otro lado.** Hubo un campo en el panel
+  de configuración para dejarlo fijo de una vez, y se eliminó: el número
+  real llega con la liquidación del proveedor, o sea *después* del
+  evento, así que configurarlo antes era adivinar y había que corregirlo
+  igual, evento por evento. Se escribe en el detalle del evento
+  (`turnos.fijarComisionTarjeta`) y nada más.
+- Lo que queda en `config` es **lo último que se usó**, no un ajuste: el
+  valor con el que llega precargado el próximo evento
+  (`ajustes.leerUltimaComision` / `recordarComision`). La tasa suele
+  repetirse varios eventos seguidos, y el que se acuerda es la app.
 - **No contradice lo de "no hay comisiones".** Aquello son las comisiones
   *de banda*, que son un reparto y se siguen haciendo a mano. Esto es un
   **costo del medio de pago**: ese dinero nunca llegó a la caja, así que
@@ -262,11 +272,12 @@ el panel de configuración, y el informe del evento lo descuenta.
   devoluciones con tarjeta.
 - **El porcentaje se fotografía en el evento al cerrarlo**
   (`Shift.cardFeePct`), como los snapshots de las ventas: las tasas
-  cambian, y sin la foto actualizar el ajuste reescribiría los informes
+  cambian, y sin la foto usar otro porcentaje reescribiría los informes
   de todos los eventos pasados. Un evento abierto todavía no tiene foto y
-  usa el ajuste actual (`turnos.comisionDeTurno`). De paso resuelve que
-  `config` no entre al respaldo: el número viaja dentro del evento.
-- **Se puede corregir después, evento por evento**
+  usa la última comisión usada (`turnos.comisionDeTurno`). De paso
+  resuelve que `config` no entre al respaldo: el número viaja dentro del
+  evento.
+- **Se corrige después, evento por evento**
   (`turnos.fijarComisionTarjeta`, y el bloque editable en el detalle del
   evento). No es una excepción caprichosa a "un cierre es un hecho
   consumado": el porcentaje real se sabe cuando llega la liquidación del
@@ -275,7 +286,7 @@ el panel de configuración, y el informe del evento lo descuenta.
   descuenta a cada banda; alcanza con reimprimirlo. Lo consumado es lo que
   se vendió y lo que se contó, no lo que terminó cobrando el banco.
   - Una vez fijada a mano, **manda**: `cerrarTurno` la respeta (`??`) en
-    lugar de pisarla con el valor general, y reabrir **no** la descarta.
+    lugar de pisarla con el último valor usado, y reabrir **no** la descarta.
     Lo que se descarta al reabrir es el *conteo*, que hay que rehacer; la
     comisión no se contó.
 - **La pantalla y el informe parten del mismo número.**
@@ -468,7 +479,7 @@ js/catalogo.js          arma el árbol bandas → productos → variantes (lo co
 js/turnos.js            dominio de turnos: apertura, resumen, arqueo y cierre
 js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
 js/movimientos.js       bitácora: qué se tocó del catálogo durante un evento
-js/ajustes.js           ajustes de la app: hoy, la comisión de tarjeta
+js/ajustes.js           ajustes de la app: hoy, la última comisión usada
 js/instalar.js          la oferta de instalar la PWA, compartida por dos pantallas
 js/exportar.js          salida de datos: respaldo .json y restauración
 js/informe.js           informe del evento en PDF (window.print), por destinatario
@@ -481,7 +492,7 @@ js/vista-caja.js        FASE 2 — catálogo + carrito, cobro y descuento de sto
 js/vista-ventas.js      FASE 2 — historial del evento en curso y anulaciones
 js/vista-productos.js   FASE 2 — "Inventario": todo el catálogo en una página
 js/vista-cierre.js      FASE 3 — conteo a ciegas, arqueo y cierre
-js/vista-datos.js       panel de configuración: estado, comisión, respaldos
+js/vista-datos.js       panel de configuración: estado de la app y respaldos
 js/app.js               service worker, router de fases y punto de entrada
 img/                    assets usados por la app
 icons/                  íconos PWA generados desde el logo

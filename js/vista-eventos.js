@@ -71,8 +71,8 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
             turno,
             resumen: await turnos.resumenTurno(turno),
             movimientos: await movimientos.listarDeTurno(turno.id),
-            // La comisión que rige para este evento: la suya, o el ajuste
-            // general si todavía no se decidió ninguna.
+            // La comisión que rige para este evento: la suya, o la última
+            // que se usó si todavía no se decidió ninguna.
             pctComision: await turnos.comisionDeTurno(turno),
             // Los tonos salen del catálogo de HOY, no del evento: una
             // banda que sigue existiendo se ve del mismo color acá que
@@ -254,12 +254,16 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
   }
 
   /* ---------- Comisión de tarjeta de este evento ----------
-     El único campo editable del detalle, y es a propósito: el porcentaje
-     real se sabe cuando llega la liquidación del proveedor, o sea después
-     del evento. Corregirlo acá no toca ninguna venta ni el arqueo —ese
-     dinero nunca estuvo en el cajón—, solo cambia lo que el informe le
-     descuenta a cada banda. Lo consumado de un cierre es lo que se vendió
-     y lo que se contó, no lo que terminó cobrando el banco.
+     El único campo editable del detalle, y también el único lugar de la
+     app donde se escribe una comisión. Las dos cosas por la misma razón:
+     el porcentaje real se sabe cuando llega la liquidación del proveedor,
+     o sea después del evento. Corregirlo acá no toca ninguna venta ni el
+     arqueo —ese dinero nunca estuvo en el cajón—, solo cambia lo que el
+     informe le descuenta a cada banda. Lo consumado de un cierre es lo que
+     se vendió y lo que se contó, no lo que terminó cobrando el banco.
+
+     Llega precargado con lo último que se usó, que es lo que suele
+     repetirse evento tras evento (ver ajustes.js).
 
      Si no hubo ni un peso cobrado con tarjeta el bloque no se dibuja: no
      hay nada sobre qué aplicar un porcentaje. */
@@ -269,7 +273,8 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
 
     const pct = detalle.pctComision;
     const comision = ajustes.comisionSobre(cobradoTarjeta, pct);
-    // null = nunca se decidió para este evento; se está usando el general.
+    // null = nunca se decidió para este evento; se está mostrando el
+    // último porcentaje que se usó, a la espera de que lo confirmen.
     const propia = turno.cardFeePct != null;
 
     const input = el('input', {
@@ -283,7 +288,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
     return el('div', { class: 'tarjeta bloque' }, [
       el('div', { class: 'bloque-cabecera' }, [
         el('h3', { class: 'form-titulo', text: 'Comisión de tarjeta' }),
-        el('span', { class: 'chip', text: propia ? 'Propia del evento' : 'Del ajuste general' }),
+        el('span', { class: 'chip', text: propia ? 'Fijada para este evento' : 'Último valor usado' }),
       ]),
       el('div', { class: 'linea-calculo' }, [
         el('span', { text: 'Cobrado con tarjeta' }),

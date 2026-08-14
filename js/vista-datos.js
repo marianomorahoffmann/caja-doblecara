@@ -1,18 +1,12 @@
 /* ============================================================
    VISTA-DATOS.JS — Panel de configuración
    ------------------------------------------------------------
-   Tres cosas conviven acá.
+   Dos cosas conviven acá.
 
    El ESTADO DE LA APLICACIÓN: los seis chequeos que confirman que va
    a aguantar un evento sin señal (js/diagnostico.js). Se revisa antes
    de salir, igual que los respaldos, y por eso vive acá y ya no en un
    botón permanente del encabezado.
-
-   El único AJUSTE con peso propio, la comisión de tarjeta: el
-   porcentaje que se queda el proveedor del posnet de cada cobro, y que
-   el informe del evento descuenta a cada banda (ver ajustes.js). Vive
-   en este panel y no en la pantalla de un evento porque se configura
-   una vez y vale para todos.
 
    Y la red de seguridad de los datos:
 
@@ -23,13 +17,16 @@
 
    El informe del evento NO vive acá: es un resultado de un evento, no
    un ajuste de la app. Se ofrece al cerrar el evento y en el detalle de
-   cada evento de la lista, que es donde uno lo busca.
+   cada evento de la lista, que es donde uno lo busca. La comisión de
+   tarjeta tampoco, por lo mismo: hubo un campo para dejarla fija de una
+   vez y se eliminó (ver LISTA-DE-CAMBIOS.md, C5). El porcentaje real
+   llega con la liquidación del proveedor, o sea después del evento, así
+   que se escribe en el evento y ese es el único lugar.
    ============================================================ */
 
 import { el, descargarArchivo } from './ui.js';
 import * as exportar from './exportar.js';
 import * as respaldoAuto from './respaldo-auto.js';
-import * as ajustes from './ajustes.js';
 import * as diagnostico from './diagnostico.js';
 import * as instalar from './instalar.js';
 
@@ -52,21 +49,12 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
 
   let conteo = {};
   let auto = { modo: 'no-soportado' };
-  let comisionTarjeta = ajustes.COMISION_POR_DEFECTO;
-  /* Lo que se está tecleando en el campo de comisión; null = mostrar lo
-     guardado. El panel se repinta entero ante cualquier cambio (incluido
-     el aviso del respaldo automático, que llega solo cada 15 minutos), y
-     sin esto el campo volvería al valor guardado en medio de la edición
-     — justo al rebotar un valor inválido, que es cuando uno necesita ver
-     qué escribió. */
-  let comisionTexto = null;
   // Resultado de los chequeos; null mientras no hayan corrido nunca.
   let checks = null;
 
   async function refrescar() {
     conteo = await exportar.resumenDatos();
     auto = await respaldoAuto.estado();
-    comisionTarjeta = await ajustes.leerComisionTarjeta();
     pintar();
     // Al final y sin bloquear lo demás: el chequeo de modo offline puede
     // tardar, y el resto del panel no tiene por qué esperarlo.
@@ -104,7 +92,6 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
       estado.mensaje ? bloqueMensaje() : null,
       diagnostico.bloque(checks),
       bloqueResumen(),
-      bloqueComision(),
       bloqueAutomatico(),
       bloqueRespaldo(),
     ].filter(Boolean));
@@ -134,70 +121,6 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
           el('span', { class: 'conteo-num', text: String(conteo[store] ?? 0) }),
           el('span', { class: 'conteo-label', text: etiqueta }),
         ]))),
-    ]);
-  }
-
-  /* ---------- Comisión de tarjeta ---------- */
-
-  /* El porcentaje que cobra el proveedor del posnet. Se configura una vez
-     y el informe de cada evento lo descuenta a la banda que vendió, sobre
-     la parte que se pagó con tarjeta (ver ajustes.js e informe.js). */
-  function bloqueComision() {
-    const input = el('input', {
-      class: 'input input-num',
-      id: 'comision-tarjeta',
-      type: 'number',
-      min: '0',
-      max: '100',
-      step: '0.01',
-      // El teclado numérico del celular con punto decimal; en el notebook
-      // no cambia nada, pero la app es instalable en los dos.
-      inputmode: 'decimal',
-      value: comisionTexto ?? String(comisionTarjeta),
-      oninput: (evento) => { comisionTexto = evento.currentTarget.value; },
-    });
-
-    function guardar(evento) {
-      // Guarda de re-entrada, como toda escritura de la app. Acá el daño de
-      // un doble click sería nulo (escribe dos veces el mismo número), pero
-      // el patrón vale igual: si algo escribe en la base, un click de más
-      // no puede significar dos operaciones.
-      const boton = evento.currentTarget;
-      boton.disabled = true;
-
-      ajustes.guardarComisionTarjeta(input.value)
-        .then((pct) => {
-          estado.mensaje = {
-            tipo: 'ok',
-            texto: pct > 0
-              ? `Comisión de tarjeta guardada: ${ajustes.formatearPorcentaje(pct)}.`
-              : 'Comisión de tarjeta en 0%: el informe no va a descontar nada.',
-          };
-          // Guardado: el campo vuelve a mostrar lo que hay en la base, ya
-          // normalizado ("2,95" escrito con coma se ve como 2.95).
-          comisionTexto = null;
-          // refrescar() vuelve a pintar el bloque entero, así que el botón
-          // se recrea habilitado; no hace falta soltarlo a mano.
-          return refrescar();
-        })
-        .catch((err) => {
-          boton.disabled = false;
-          estado.mensaje = { tipo: 'error', texto: err.message };
-          pintar();
-        });
-    }
-
-    return el('div', { class: 'tarjeta bloque' }, [
-      el('h3', { class: 'form-titulo', text: 'Comisión de tarjeta' }),
-      el('div', { class: 'form-fila' }, [
-        el('div', { class: 'campo' }, [
-          el('label', { for: 'comision-tarjeta', text: 'Porcentaje (%)' }),
-          input,
-        ]),
-        el('div', { class: 'campo campo-boton' }, [
-          el('button', { class: 'btn btn-primary', text: 'Guardar comisión', onclick: guardar }),
-        ]),
-      ]),
     ]);
   }
 

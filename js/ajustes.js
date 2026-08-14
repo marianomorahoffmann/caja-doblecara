@@ -2,7 +2,7 @@
    AJUSTES.JS — Ajustes de la app (no datos del evento)
    ------------------------------------------------------------
    Vive en el almacén 'config' de db.js: clave/valor, aparte de las
-   ventas. Hoy hay un solo ajuste con peso propio, la COMISIÓN DE
+   ventas. Hoy hay un solo valor con peso propio, la COMISIÓN DE
    TARJETA.
 
    Ojo con qué es y qué no es. La caja NO lleva comisiones de banda:
@@ -13,26 +13,34 @@
    antes de repartir — ese dinero nunca llegó a la caja, así que
    liquidarle a la banda el bruto sería pagarle con dinero que no entró.
 
-   El porcentaje se guarda una sola vez y vale para todos los eventos.
+   LO QUE SE GUARDA ACÁ NO ES "EL AJUSTE", ES "LO ÚLTIMO QUE USASTE".
+   La distinción importa. Hubo un campo en el panel de configuración
+   para dejar el porcentaje fijo de una vez, y no servía: el número
+   real se sabe cuando llega la liquidación del proveedor, o sea
+   después del evento. Configurarlo antes era adivinar, y corregirlo
+   había que hacerlo igual, evento por evento. Así que la comisión vive
+   en el evento (Shift.cardFeePct) y esto es solo el valor con el que
+   llega precargado el siguiente: se escribe cuando alguien la fija en
+   un evento (ver turnos.fijarComisionTarjeta), nunca a mano.
+
    Dos consecuencias que conviene tener presentes:
 
-   1. 'config' no entra al respaldo (ver db.ALMACENES_DATOS), así que
-      este número se configura una vez POR EQUIPO. Restaurar un
-      respaldo en otro notebook no lo trae.
+   1. 'config' no entra al respaldo (ver db.ALMACENES_DATOS). No es
+      pérdida: lo que vale es lo que quedó fotografiado en cada evento,
+      y eso sí viaja. Restaurar en otro notebook solo pierde el valor
+      precargado del próximo evento.
    2. Las tasas cambian. Para que el informe de un evento pasado no se
-      reescriba solo cuando alguien actualiza el porcentaje, el valor
-      vigente se FOTOGRAFÍA en el evento al cerrarlo (Shift.cardFeePct,
-      ver turnos.js) — el mismo criterio de los snapshots de las
-      ventas. Eso además lo mete al respaldo, que resuelve el punto 1
-      para los eventos ya cerrados.
+      reescriba solo cuando alguien usa otro porcentaje, el valor se
+      FOTOGRAFÍA en el evento al cerrarlo (Shift.cardFeePct, ver
+      turnos.js) — el mismo criterio de los snapshots de las ventas.
    ============================================================ */
 
 import * as db from './db.js';
 
 const CLAVE_COMISION = 'comisionTarjeta';
 
-/* Sin configurar, la caja se comporta exactamente como antes de que
-   existiera esto: 0% y el informe ni menciona la comisión. */
+/* Sin ninguna comisión usada todavía, la caja se comporta como antes de
+   que existiera esto: 0% y el informe ni menciona la comisión. */
 export const COMISION_POR_DEFECTO = 0;
 
 /* Valida y normaliza un porcentaje escrito a mano.
@@ -54,14 +62,18 @@ export function normalizarComision(valor) {
   return Math.round(pct * 100) / 100;
 }
 
-export async function leerComisionTarjeta() {
+/* El último porcentaje que se usó en un evento, para precargar el
+   siguiente. Nunca se usó ninguno, o quedó algo ilegible: 0 y seguimos. */
+export async function leerUltimaComision() {
   const valor = await db.leerConfig(CLAVE_COMISION);
-  // Nunca se configuró, o quedó algo ilegible: 0 y seguimos.
   return Number.isFinite(valor) ? valor : COMISION_POR_DEFECTO;
 }
 
-export async function guardarComisionTarjeta(valor) {
-  const pct = normalizarComision(valor);
+/* Recibe un porcentaje YA normalizado: lo llama turnos.fijarComisionTarjeta
+   después de guardarlo en el evento, que es el único lugar donde alguien
+   escribe una comisión. Si acá se validara de nuevo, habría dos versiones
+   de la misma regla esperando a discrepar. */
+export async function recordarComision(pct) {
   await db.guardarConfig(CLAVE_COMISION, pct);
   return pct;
 }

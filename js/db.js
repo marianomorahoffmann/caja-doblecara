@@ -35,8 +35,9 @@ const DB_NOMBRE = 'caja-doblecara';
    (ver la funcion migrar mas abajo).
      v1 — los seis almacenes de datos.
      v2 — se suma 'config' (clave/valor) para guardar la carpeta del
-          respaldo automatico (y hoy tambien la comision de tarjeta;
-          al ser clave/valor, un ajuste nuevo no pide migracion).
+          respaldo automatico (y hoy tambien la ultima comision de
+          tarjeta usada; al ser clave/valor, un dato nuevo no pide
+          migracion).
      v3 — se suma 'movements': la bitacora de cambios de stock y precio
           hechos durante un evento. */
 const DB_VERSION = 3;
@@ -64,11 +65,12 @@ export const STORES = {
    —peor— restaurar acá borraria la carpeta ya configurada. Ademas un
    handle de carpeta no se puede convertir a JSON.
 
-   El precio de dejarlo afuera es que ningun ajuste se respalda: la
-   comision de tarjeta (ajustes.js) hay que volver a configurarla en un
-   equipo nuevo. Por eso el porcentaje se fotografia en cada evento al
-   cerrarlo (Shift.cardFeePct), que SI entra al respaldo: lo que no se
-   puede perder es el informe de un evento ya cerrado, no el ajuste. */
+   El precio de dejarlo afuera es que en un equipo nuevo se pierde la
+   ultima comision de tarjeta usada (ajustes.js), o sea el valor con el
+   que llega precargado el proximo evento. No es grave: el porcentaje de
+   cada evento se fotografia al cerrarlo (Shift.cardFeePct) y eso SI
+   entra al respaldo. Lo que no se puede perder es el informe de un
+   evento ya cerrado, no un valor por defecto. */
 export const ALMACENES_DATOS = [
   STORES.BANDAS, STORES.PRODUCTOS, STORES.VARIANTES,
   STORES.TURNOS, STORES.VENTAS, STORES.ITEMS, STORES.MOVIMIENTOS,
