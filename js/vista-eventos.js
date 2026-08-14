@@ -132,17 +132,16 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
      efectivo y revisar el stock. Por eso lleva a su propia pantalla, en
      vez de resolverse con un campo suelto acá. */
   function llamadaApertura() {
-    // Sin título: el botón dice lo mismo y es lo único que hay en la
-    // tarjeta. Dos veces "Abrir un evento" no informa dos veces.
-    return el('div', { class: 'tarjeta bloque' }, [
-      el('div', { class: 'form-acciones' }, [
-        el('button', {
-          class: 'btn btn-primary btn-abrir-evento',
-          text: 'Abrir un evento',
-          onclick: () => alIrAApertura?.(),
-        }),
-      ]),
-    ]);
+    /* El botón suelto, sin tarjeta alrededor. Cuando la tarjeta explicaba
+       algo, envolverlo tenía sentido; vaciada de texto quedaba un recuadro
+       grande con un botón chico arriba a la izquierda y mucho aire al
+       lado, que se lee como algo a medio cargar. Es la acción principal de
+       la pantalla: que ocupe el ancho y se note. */
+    return el('button', {
+      class: 'btn btn-primary btn-abrir-evento',
+      text: 'Abrir un evento',
+      onclick: () => alIrAApertura?.(),
+    });
   }
 
   function listaEventos() {
@@ -171,11 +170,14 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
           el('span', { class: 'evento-cabeza' }, [
             el('span', { class: 'evento-fecha', text: turnos.tituloDe(turno) }),
             abierto ? el('span', { class: 'chip chip-abierto', text: 'Abierto' }) : null,
-            // El total, a la derecha de la fila: es el dato que más se busca.
-            el('span', { class: 'evento-monto', text: formatearCLP(breve.totalVendido) }),
           ].filter(Boolean)),
           el('span', { class: 'fila-sub', text: sub }),
         ]),
+        /* El total es su propia columna a la derecha, y no la última cosa
+           de la primera línea: ahí quedaba a la altura del título mientras
+           el chevron se centraba entre las dos líneas, y los dos elementos
+           del extremo derecho se leían escalonados. */
+        el('span', { class: 'evento-monto', text: formatearCLP(breve.totalVendido) }),
         el('span', { class: 'venta-chevron', 'aria-hidden': 'true', text: '›' }),
       ]),
     ]);

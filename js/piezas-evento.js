@@ -126,10 +126,14 @@ export function bloqueResumen(turno, resumen, { titulo } = {}) {
        dinero y la otra no, y juntarlas en un solo número era exactamente
        lo que hacía ilegible el registro. */
     resumen.devueltas.length
-      ? el('p', { class: 'ayuda', text: `${resumen.devueltas.length} devolución(es) por ${formatearCLP(resumen.totalDevuelto)}.` })
+      ? el('p', { class: 'ayuda', text: resumen.devueltas.length === 1
+          ? `1 devolución por ${formatearCLP(resumen.totalDevuelto)}.`
+          : `${resumen.devueltas.length} devoluciones por ${formatearCLP(resumen.totalDevuelto)}.` })
       : null,
     resumen.correcciones.length
-      ? el('p', { class: 'ayuda', text: `${resumen.correcciones.length} venta(s) registrada(s) por error, por ${formatearCLP(resumen.totalCorregido)}. No suman a ningún total.` })
+      ? el('p', { class: 'ayuda', text: resumen.correcciones.length === 1
+          ? `1 venta registrada por error, por ${formatearCLP(resumen.totalCorregido)}. No suma a ningún total.`
+          : `${resumen.correcciones.length} ventas registradas por error, por ${formatearCLP(resumen.totalCorregido)}. No suman a ningún total.` })
       : null,
   ]);
 }
@@ -265,8 +269,11 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
         el('p', { class: 'ayuda', text: 'Todavía no hay ventas en este evento.' }),
       ]);
     }
+    /* "Registro de ventas" y no "Ventas del evento": en la pantalla de
+       Ventas ese es el título de la página entera, y la tarjeta repetía
+       palabra por palabra el encabezado que tenía tres centímetros arriba. */
     return el('div', { class: 'tarjeta bloque' }, [
-      el('h3', { class: 'form-titulo', text: 'Ventas del evento' }),
+      el('h3', { class: 'form-titulo', text: 'Registro de ventas' }),
       el('ul', { class: 'lista-ventas' }, resumen.todas.map(fila)),
     ]);
   }
@@ -298,11 +305,6 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
             el('span', { class: 'venta-cabeza' }, [
               el('span', { class: 'venta-hora', text: hora }),
               el('span', { class: 'precio venta-monto', text: formatearCLP(venta.total) }),
-              // El chip dice cuál de las dos anulaciones fue: una movió
-              // dinero y la otra dice que la venta nunca ocurrió.
-              venta.voidedAt
-                ? el('span', { class: 'chip chip-anulada', text: esError ? 'Por error' : 'Devuelta' })
-                : null,
             ]),
             el('span', { class: 'fila-sub', text: medios }),
             (venta.refunds ?? []).length
@@ -310,12 +312,19 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
               : null,
           ]),
         ]),
-        (soloLectura || venta.voidedAt)
-          ? null
-          : el('button', {
+        /* A la derecha de cada fila va una sola cosa: el estado si la venta
+           está anulada, o el botón para anularla si no. Antes el chip vivía
+           adentro, pegado al monto, y en una lista de anuladas —el detalle
+           de un evento, que no tiene botón— la columna derecha quedaba
+           entera vacía con los chips flotando por la mitad. El chip dice
+           cuál de las dos anulaciones fue: una movió dinero y la otra dice
+           que la venta nunca ocurrió. */
+        venta.voidedAt
+          ? el('span', { class: 'chip chip-anulada', text: esError ? 'Por error' : 'Devuelta' })
+          : (soloLectura ? null : el('button', {
               class: 'btn btn-sm', text: 'Anular',
               onclick: () => { reiniciar(); estado.anulandoId = venta.id; alCambiar(); },
-            }),
+            })),
       ]),
       abierta ? detalle(venta) : null,
     ].filter(Boolean));
@@ -491,8 +500,8 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
         'aria-label': `Devolver en ${p.etiqueta}`,
       });
       input.addEventListener('input', () => { estado.montosDevolucion[p.valor] = input.value; refrescarFalta(); });
-      return el('div', { class: 'mixto-fila' }, [
-        el('span', { class: 'mixto-metodo', text: p.etiqueta }),
+      return el('div', { class: 'fila-monto' }, [
+        el('span', { text: p.etiqueta }),
         input,
       ]);
     });

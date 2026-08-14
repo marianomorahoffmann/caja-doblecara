@@ -91,7 +91,13 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
 
       el('div', { class: 'tarjeta bloque' }, [
         el('h3', { class: 'form-titulo', text: 'Efectivo en la caja' }),
-        el('div', { class: 'linea-calculo' }, [
+        /* Un 'campo' —etiqueta arriba, campo abajo— y no una 'linea-calculo'.
+           Aquella es para mostrar un resultado y por eso manda el número al
+           extremo opuesto de la tarjeta; usada para PEDIR un dato dejaba la
+           etiqueta y su casilla a media pantalla de distancia, y al lado de
+           la tarjeta del nombre (que sí es un campo) las dos no parecían
+           hermanas. */
+        el('div', { class: 'campo' }, [
           el('label', { for: 'apertura-monto', text: 'Con cuánto arrancas' }),
           input,
         ]),

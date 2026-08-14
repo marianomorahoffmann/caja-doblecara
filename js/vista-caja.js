@@ -247,8 +247,8 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
         refrescarFalta();
         actualizarCobrar();
       });
-      return el('div', { class: 'mixto-fila' }, [
-        el('span', { class: 'mixto-metodo', text: p.etiqueta }),
+      return el('div', { class: 'fila-monto' }, [
+        el('span', { text: p.etiqueta }),
         input,
       ]);
     });
@@ -320,8 +320,11 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
       etiquetaVuelto.classList.toggle('vuelto-negativo', input.value !== '' && r < total);
     });
 
+    /* "Recibí" va como fila de monto, igual que los medios del pago
+       mixto: es la misma pregunta y así el campo cae donde el ojo ya lo
+       está esperando (ver .fila-monto). */
     return el('div', { class: 'vuelto' }, [
-      el('label', { class: 'campo' }, [el('span', { class: 'vuelto-label', text: 'Recibí' }), input]),
+      el('label', { class: 'fila-monto' }, [el('span', { text: 'Recibí' }), input]),
       el('div', { class: 'vuelto-resultado' }, [el('span', { text: 'Vuelto' }), etiquetaVuelto]),
     ]);
   }

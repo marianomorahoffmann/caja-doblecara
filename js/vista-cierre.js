@@ -110,7 +110,9 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
 
       el('div', { class: 'tarjeta bloque' }, [
         el('h3', { class: 'form-titulo', text: 'Efectivo contado' }),
-        el('div', { class: 'linea-calculo' }, [
+        // Etiqueta arriba y campo abajo, como en la apertura: una
+        // 'linea-calculo' es para mostrar un resultado, no para pedir uno.
+        el('div', { class: 'campo' }, [
           el('label', { for: 'conteo-monto', text: 'Cuánto hay en la caja' }),
           inputEfectivo,
         ]),

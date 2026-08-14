@@ -200,6 +200,49 @@ Lo que apareció al aplicarlo:
   píldora. Lo que se ganó es que la barra superior dejó de tener un cartel
   que casi siempre dice "todo bien".
 
+### B6 — Repaso visual de toda la app `HECHO`
+
+Sacar texto deja huecos: una tarjeta pensada para un párrafo y un botón se
+queda con el botón solo, y lo que era una explicación pasa a ser aire. Repaso
+pantalla por pantalla, con la app corriendo, después de aplicar A, B y C.
+
+Lo que apareció:
+
+- **Un botón invisible.** El relleno de `.btn` (`--surface-alt`) es el mismo
+  color que su borde (`--border`): sobre una tarjeta se lee, pero apoyado en
+  un panel de ese tono —el formulario de anulación— el botón desaparecía
+  entero y quedaba como texto suelto. *Transferencia* y *Cancelar* no
+  parecían botones. El borde pasa a `--border-soft`: un botón no puede
+  depender de lo que tenga detrás.
+- **Una línea de cálculo no sirve para pedir un dato.** `.linea-calculo`
+  manda el número al extremo opuesto de la tarjeta, que es lo correcto para
+  un resultado; usada en la apertura y en el cierre dejaba la etiqueta y su
+  casilla a media pantalla de distancia. Y en la apertura quedaba al lado de
+  la tarjeta del nombre, que sí es un campo: dos tarjetas hermanas con dos
+  maquetas distintas. Las dos pasan a `campo`.
+- **El "Recibí" de la caja** tenía maqueta propia mientras el pago mixto, dos
+  líneas más arriba, ya tenía la buena. Ahora comparten `.fila-monto`.
+- **La tarjeta de "Abrir un evento"** se quedó sin su párrafo (B1) y era un
+  recuadro grande con un botón chico en una esquina. Se va la tarjeta: el
+  botón, ancho completo, es la acción principal de la pantalla.
+- **El total de cada evento y el chevron** se leían escalonados: el monto
+  estaba al final de la primera línea y el chevron centrado entre las dos.
+  El monto pasa a ser su propia columna.
+- **Los chips de anulación** vivían pegados al monto, adentro de la fila. En
+  el detalle de un evento —que no tiene botón *Anular*— la columna derecha
+  quedaba vacía con los chips flotando por la mitad. Ahora a la derecha va
+  una sola cosa: el estado, o la acción.
+- **"Ventas del evento" dos veces** en la misma pantalla, como título de la
+  página y de la tarjeta. La tarjeta pasa a *Registro de ventas*.
+- **`1 devolución(es)`, `1 venta(s) registrada(s)`.** El paréntesis-plural,
+  además de feo, era el único lugar de la app que lo usaba: el chip de al
+  lado ya decía "1 venta" bien.
+- **Los conteos del panel** se apiñaban a la izquierda porque cada columna
+  medía lo que su texto ("Líneas vendidas" contra "Tallas"). Grilla, y los
+  números caen alineados.
+- **La franja de error** era más discreta que el aviso de versión nueva que
+  tiene al lado, y desde B5 es el único lugar donde un error se anuncia.
+
 ---
 
 ## C · El proceso del evento

@@ -382,8 +382,8 @@ nunca la toca directo. Decisiones clave:
   - **v2** — se suma `config` (clave/valor) para recordar la carpeta del
     respaldo automático. Quien venía de v1 entra por `case 1` y conserva sus
     datos; quien instala de cero pasa por `case 0` y sigue de largo. Hoy
-    guarda también la comisión de tarjeta; como es clave/valor, un ajuste
-    nuevo no necesita migración.
+    guarda también la última comisión de tarjeta usada; como es
+    clave/valor, un dato nuevo no necesita migración.
   - **v3** — se suma `movements` (bitácora), con índice por `shiftId`.
     Sí entra al respaldo: es dato del evento, no ajuste de la app.
 
@@ -459,6 +459,24 @@ El sistema es de **tres roles**, y la separación es deliberada:
   precios, un `8` que se lee `0` cuesta dinero.
 
 Los archivos todavía no están empaquetados: ver `fonts/README.md`.
+
+**Tres maquetas para una etiqueta y un número, y no son intercambiables.**
+Confundirlas es lo que dejó formularios desbalanceados cuando se sacaron los
+párrafos explicativos (ver B6 en `LISTA-DE-CAMBIOS.md`).
+- `.linea-calculo` — **mostrar** un resultado. Manda el número al extremo
+  opuesto de la tarjeta, que es lo que alinea una columna de cifras.
+- `.campo` — **pedir** un dato en una tarjeta ancha. Etiqueta arriba,
+  casilla abajo y angosta (`.input-num` mide 7rem: un precio no necesita
+  ancho). Con la maqueta de cálculo, la etiqueta y su casilla terminaban a
+  media pantalla una de otra.
+- `.fila-monto` — **pedir** un dato en una columna angosta, como el carrito.
+  Ahí sí caben etiqueta y casilla en la misma línea. La comparten el pago
+  mixto, el "Recibí" del vuelto y la devolución dividida.
+
+**Un botón tiene que leerse como botón sobre cualquier fondo.** El relleno de
+`.btn` (`--surface-alt`) es el mismo color que `--border`, así que un borde
+`--border` lo hacía desaparecer sobre cualquier panel de ese tono. El borde
+es `--border-soft`: no puede depender de lo que haya detrás.
 
 ## Estructura
 

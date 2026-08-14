@@ -110,8 +110,16 @@ body {
 
 .banner-text { font-size: 0.9rem; }
 
-/* Un problema de verdad: el rojo pleno, que es lo unico que lo dice. */
-.banner-alerta { border-bottom-color: var(--error); }
+/* Un problema de verdad: el rojo pleno, que es lo unico que lo dice.
+   Desde que no hay semaforo permanente en el encabezado, esta franja es
+   el unico lugar donde un error se anuncia, asi que no puede ser mas
+   discreta que el aviso de version nueva que tiene al lado: el borde va
+   mas grueso y el texto toma el color. */
+.banner-alerta {
+  border-bottom: 2px solid var(--error);
+  color: var(--error);
+}
+.banner-alerta .banner-text { font-weight: 600; }
 
 /* ---------- Navegacion ---------- */
 
@@ -192,9 +200,10 @@ body {
 .evento-datos { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .evento-cabeza { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .evento-fecha { font-weight: 600; transition: color var(--t); }
-/* El total del evento, empujado al extremo derecho de la fila. Mono para
-   que las cifras de eventos distintos queden alineadas en columna. */
-.evento-monto { margin-left: auto; font-family: var(--font-mono); font-weight: 600; }
+/* El total del evento, contra el chevron y centrado en el alto de la fila.
+   Mono para que las cifras de eventos distintos queden alineadas en
+   columna, que es lo que deja comparar dos eventos de un vistazo. */
+.evento-monto { font-family: var(--font-mono); font-weight: 600; white-space: nowrap; }
 
 /* Un evento todavía abierto se marca: es el que está en curso. */
 .chip-abierto { border-color: var(--ok); color: var(--ok); }
@@ -220,7 +229,13 @@ body {
   gap: var(--space-2);
   margin-top: var(--space-5);
 }
-.btn-abrir-evento { min-height: 52px; font-size: 1.02rem; font-weight: 600; }
+.btn-abrir-evento {
+  width: 100%;
+  min-height: 52px;
+  margin-bottom: var(--space-4);
+  font-size: 1.02rem;
+  font-weight: 600;
+}
 
 /* El resumen de lo que se está por congelar. El borde de atención es el
    mismo que usa el aviso del stock heredado: es el último momento para
@@ -435,10 +450,17 @@ body {
 
 /* ---------- Botones ---------- */
 
+/* El borde es --border-soft y no --border a proposito. El relleno del
+   boton es --surface-alt, que resulta ser el MISMO color que --border:
+   sobre una tarjeta oscura se lee igual, pero apoyado en un panel de ese
+   tono —el formulario de anulacion, por ejemplo— el boton desaparecia
+   entero y quedaba como texto suelto. Un boton tiene que leerse como
+   boton sobre cualquier fondo, asi que el borde no puede depender de lo
+   que haya detras. */
 .btn {
   min-height: var(--touch);
   padding: 0 var(--space-5);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-soft);
   border-radius: var(--radius-sm);
   background: var(--surface-alt);
   color: var(--text);
@@ -885,9 +907,23 @@ body {
   color: var(--accent-text);
 }
 
+/* Fila de monto: la etiqueta a la izquierda, el campo a la derecha.
+   La comparten el pago mixto y el "Recibí" del vuelto porque son el mismo
+   gesto —poner un número al lado de su nombre—, y cuando cada uno tenía
+   su maqueta el campo del vuelto quedaba suelto abajo a la izquierda
+   mientras los del pago mixto se alineaban en columna. */
+.fila-monto {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+.fila-monto > span { font-size: 0.9rem; }
+.fila-monto .input-num { width: 8rem; }
+
 /* Vuelto (solo efectivo). */
 .vuelto { margin-bottom: var(--space-3); }
-.vuelto-label { font-size: 0.85rem; color: var(--text-muted); }
 .vuelto-resultado {
   display: flex; justify-content: space-between; align-items: baseline;
   margin-top: var(--space-2); font-size: 0.9rem;
@@ -916,15 +952,6 @@ body {
 /* ---------- Pago mixto (dividido) ---------- */
 
 .mixto { margin-bottom: var(--space-3); }
-.mixto-fila {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-2);
-}
-.mixto-metodo { font-size: 0.9rem; }
-.mixto-fila .input-num { width: 8rem; }
 
 /* Estado del reparto: total a la izquierda, cuánto falta a la derecha. */
 .mixto-estado {
@@ -994,7 +1021,11 @@ body {
 .tabla-medios th.num { text-align: right; }
 .fuerte { font-weight: 600; }
 
-/* Líneas de un cálculo (inicial + cobrado − devuelto = esperado). */
+/* Líneas de un cálculo (inicial + cobrado − devuelto = esperado).
+   Es para MOSTRAR un resultado, y por eso manda el número al extremo
+   opuesto de la tarjeta. Para PEDIR un dato va 'campo' (etiqueta arriba,
+   casilla abajo) o '.fila-monto' si la columna es angosta: acá la
+   etiqueta y su casilla terminaban a media pantalla una de otra. */
 .linea-calculo {
   display: flex; justify-content: space-between; align-items: center;
   gap: var(--space-3);
@@ -1114,7 +1145,16 @@ body {
 
 /* Contadores de lo guardado: número grande arriba, etiqueta abajo.
    Se acomodan solos en la fila y bajan si no caben. */
-.conteos { display: flex; flex-wrap: wrap; gap: var(--space-5); }
+/* Grilla y no una fila que envuelve: son siete cifras del mismo tipo, y
+   con flex cada una ocupaba el ancho de su texto ("Líneas vendidas" tres
+   veces más que "Tallas"), así que quedaban apiñadas a la izquierda y sin
+   ninguna columna en común. Con auto-fit se reparten el ancho y los
+   números caen alineados, que es lo que permite compararlos. */
+.conteos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+  gap: var(--space-4);
+}
 .conteo { display: flex; flex-direction: column; }
 .conteo-num { font-family: var(--font-mono); font-size: 1.5rem; font-weight: 700; }
 .conteo-label { font-size: 0.78rem; color: var(--text-muted); }
