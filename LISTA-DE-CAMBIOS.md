@@ -271,7 +271,7 @@ Lo que apareció al aplicarlo:
   veces el alto de la ventana —el inventario va en el medio—, así que un aviso
   en la cabecera le queda fuera de la vista a quien acaba de apretar Abrir.
 
-### C3 — El título del evento nunca nulo `ACORDADO`
+### C3 — El título del evento nunca nulo `HECHO`
 
 Hoy es opcional, y esa opcionalidad se paga con una rama en cada lectura:
 `vista-eventos.js:158-161`, `vista-eventos.js:241,244` y `exportar.js:202`.
@@ -280,6 +280,19 @@ El campo llega **precargado** con un nombre por fecha ("Evento del 13 de
 agosto") y editable. El dato nunca es nulo, las tres ramas desaparecen, y la
 lista se lee mejor — hoy los eventos sin título muestran la fecha como
 encabezado *y* como subtítulo.
+
+Lo que apareció al aplicarlo:
+
+- **El valor por defecto se calcula al leer, no se migra.** Una migración
+  habría dejado el campo lleno en la base, pero restaurar un respaldo viejo
+  escribe los almacenes tal cual y los nulos volverían — con las ramas ya
+  borradas, esos eventos quedarían sin encabezado. `turnos.tituloDe` es el
+  único lugar que conoce el valor por defecto, y las pantallas no vuelven a
+  preguntar.
+- `exportar.js:202` ya no existía: esa rama se fue con el ZIP en A1.
+- El nombre propuesto también entra en la confirmación de C2, entre comillas
+  angulares: sin ellas, "Abres Evento del 14 de agosto con $30.000…" se lee
+  corrido.
 
 ### C4 — El evento fantasma `ACORDADO`
 

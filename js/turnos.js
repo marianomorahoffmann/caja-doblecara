@@ -65,6 +65,28 @@ async function ordenHistoricoDeBandas() {
     .map(([bandId]) => bandId);
 }
 
+/* El nombre con que llega propuesto un evento nuevo: "Evento del 13 de
+   agosto". Sin año, que ya está en la fecha completa de cada pantalla.
+
+   Existe para que el título NUNCA sea nulo. Cuando era opcional, cada
+   lectura tenía que preguntarse si había uno y armar la pantalla distinto
+   según la respuesta: la lista mostraba la fecha como encabezado Y como
+   subtítulo, que es la misma información dos veces. Un nombre propuesto y
+   editable resuelve las dos cosas — el que quiera ponerle "Feria de
+   invierno" lo escribe encima. */
+export function tituloPorFecha(fecha = new Date()) {
+  const d = fecha instanceof Date ? fecha : new Date(fecha);
+  return `Evento del ${d.toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })}`;
+}
+
+/* El título de un evento, siempre. Los eventos abiertos antes de este
+   cambio tienen title en null, y además un respaldo viejo puede volver a
+   traerlos —restaurar escribe los almacenes tal cual—, así que el valor
+   por defecto se calcula al leer y no una sola vez en la base. */
+export function tituloDe(turno) {
+  return turno.title || tituloPorFecha(turno.openedAt);
+}
+
 /* Abre un evento: declara el efectivo inicial y FOTOGRAFÍA el stock.
 
    La foto (openingStock) es el punto de partida contra el que se compara
@@ -76,9 +98,9 @@ async function ordenHistoricoDeBandas() {
    se borra un producto, el evento pasado tiene que seguir siendo legible.
    Es el mismo criterio de los snapshots de las ventas.
 
-   El título es opcional: sin él, la lista de eventos cae de vuelta a la
-   fecha para identificarlo. Es solo una etiqueta para ubicarse ("Feria
-   de invierno"); no participa en ningún cálculo. */
+   El título es solo una etiqueta para ubicarse ("Feria de invierno"); no
+   participa en ningún cálculo. Nunca queda vacío: si no se escribe uno,
+   entra el nombre por fecha (ver tituloPorFecha). */
 export async function abrirTurno({ openingFloat = 0, title = '' } = {}) {
   const monto = Number(openingFloat);
   if (!Number.isFinite(monto) || monto < 0) {
@@ -87,12 +109,13 @@ export async function abrirTurno({ openingFloat = 0, title = '' } = {}) {
 
   const inventario = await catalogo.variantesPlanas();
   const bandOrder = await ordenHistoricoDeBandas();
+  const openedAt = new Date();
 
   const turno = {
     id: db.crearId(),
-    openedAt: new Date().toISOString(),
+    openedAt: openedAt.toISOString(),
     closedAt: null,        // null = abierto
-    title: title.trim() || null,
+    title: title.trim() || tituloPorFecha(openedAt),
     openingFloat: monto,
     // El orden de las bandas en la caja, congelado acá (ver arriba).
     bandOrder,

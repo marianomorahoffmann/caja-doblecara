@@ -157,13 +157,8 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
     const hora = new Date(turno.openedAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
     const abierto = !turno.closedAt;
 
-    // Sin título, la fecha hace ese trabajo y pasa a la línea de arriba.
-    const encabezado = turno.title || fecha;
-    const cuando = turno.title
-      ? `${fecha} · ${abierto ? `Desde las ${hora}` : hora}`
-      : (abierto ? `Desde las ${hora}` : hora);
-
     const breve = breves.get(turno.id) ?? { totalVendido: 0, nVentas: 0 };
+    const cuando = `${fecha} · ${abierto ? `Desde las ${hora}` : hora}`;
     const sub = `${cuando} · ${breve.nVentas} venta${breve.nVentas === 1 ? '' : 's'}`;
 
     return el('li', { class: 'evento-item' }, [
@@ -174,7 +169,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
         // span y no div: dentro de un <button> solo va contenido de texto.
         el('span', { class: 'evento-datos' }, [
           el('span', { class: 'evento-cabeza' }, [
-            el('span', { class: 'evento-fecha', text: encabezado }),
+            el('span', { class: 'evento-fecha', text: turnos.tituloDe(turno) }),
             abierto ? el('span', { class: 'chip chip-abierto', text: 'Abierto' }) : null,
             // El total, a la derecha de la fila: es el dato que más se busca.
             el('span', { class: 'evento-monto', text: formatearCLP(breve.totalVendido) }),
@@ -228,10 +223,10 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
           onclick: () => { estado.viendoId = null; limpiarEdicion(); refrescar(); },
         }),
         el('div', { class: 'detalle-titulo' }, [
-          el('h2', { text: turno.title || fecha }),
+          el('h2', { text: turnos.tituloDe(turno) }),
           turno.closedAt ? null : el('span', { class: 'chip chip-abierto', text: 'Abierto' }),
         ].filter(Boolean)),
-        turno.title ? el('p', { class: 'fila-sub', text: fecha }) : null,
+        el('p', { class: 'fila-sub', text: fecha }),
         el('div', { class: 'form-acciones' }, [
           el('button', {
             class: 'btn btn-primary', text: 'Informe (PDF)',

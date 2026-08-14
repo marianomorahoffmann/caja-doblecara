@@ -79,7 +79,7 @@ function encabezadoFecha(turno) {
    hoja suelta —la que le llega a una banda— tiene que decir de qué evento
    es sin depender de las otras. */
 function cabeceraHoja(turno, rotulo, subtitulo) {
-  const titulo = turno.title || encabezadoFecha(turno);
+  const titulo = turnos.tituloDe(turno);
   return el('header', { class: 'informe-cabecera' }, [
     el('div', { class: 'informe-marca' }, [
       el('span', { class: 'informe-marca-colectivo', text: 'Colectivo Doblecara' }),

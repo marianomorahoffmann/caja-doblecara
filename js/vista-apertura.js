@@ -51,6 +51,11 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
   let hayVariantes = false;
 
   async function refrescar() {
+    /* El nombre llega propuesto y editable. Solo se rellena si está vacío,
+       para no pisar lo que alguien haya escrito antes de irse a revisar el
+       inventario y volver. */
+    if (!estado.titulo) estado.titulo = turnos.tituloPorFecha();
+
     hayVariantes = (await catalogo.variantesPlanas()).length > 0;
     await inventario.refrescar();
     pintar();
@@ -79,7 +84,7 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
       el('div', { class: 'tarjeta bloque' }, [
         el('h3', { class: 'form-titulo', text: 'Nombre del evento' }),
         el('div', { class: 'campo' }, [
-          el('label', { for: 'apertura-titulo', text: 'Para identificarlo en la lista (opcional)' }),
+          el('label', { for: 'apertura-titulo', text: 'Para identificarlo en la lista' }),
           inputTitulo,
         ]),
       ]),
@@ -137,17 +142,24 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
     estado.confirmando = {
       monto,
       unidades: planas.reduce((suma, v) => suma + v.stock, 0),
+      // El mismo nombre que va a quedar guardado, incluido el propuesto por
+      // fecha si el campo quedó vacío (ver turnos.abrirTurno).
+      nombre: estado.titulo.trim() || turnos.tituloPorFecha(),
     };
     pintar();
   }
 
   function confirmacion() {
-    const { monto, unidades } = estado.confirmando;
+    const { monto, unidades, nombre } = estado.confirmando;
 
     return [
       el('div', { class: 'tarjeta bloque apertura-confirmar' }, [
         el('p', { class: 'apertura-confirmar-linea' }, [
-          el('span', { text: 'Abres con ' }),
+          // Las comillas angulares separan el nombre de la frase: sin
+          // ellas, "Abres Evento del 14 de agosto con…" se lee corrido.
+          el('span', { text: 'Abres ' }),
+          el('strong', { text: `«${nombre}»` }),
+          el('span', { text: ' con ' }),
           el('strong', { class: 'precio', text: formatearCLP(monto) }),
           el('span', { text: ' de efectivo inicial y ' }),
           el('strong', { text: `${unidades} unidad${unidades === 1 ? '' : 'es'}` }),
