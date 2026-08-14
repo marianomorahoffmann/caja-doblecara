@@ -250,6 +250,9 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
     // Qué pasó con la venta que se está anulando. null = todavía no se
     // eligió, que es la primera pantalla del formulario.
     motivo: null,
+    // Cómo se devuelve: entero en un medio (lo habitual) o dividido.
+    modoDevolucion: 'simple',
+    metodoDevolucion: ventas.DEVOLUCIONES[0].valor,
     montosDevolucion: {},
   };
 
@@ -311,7 +314,7 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
           ? null
           : el('button', {
               class: 'btn btn-sm', text: 'Anular',
-              onclick: () => { estado.anulandoId = venta.id; estado.motivo = null; estado.montosDevolucion = {}; alCambiar(); },
+              onclick: () => { reiniciar(); estado.anulandoId = venta.id; alCambiar(); },
             }),
       ]),
       abierta ? detalle(venta) : null,
@@ -349,10 +352,18 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
 
      Un error de registro se resuelve acá mismo, en un click: no hay
      nada más que preguntar. Solo la devolución sigue al formulario. */
-  function cancelar() {
+  // Deja el formulario como recién abierto. Sin repintar: quien la llama
+  // decide si sigue mostrando algo o si cierra.
+  function reiniciar() {
     estado.anulandoId = null;
     estado.motivo = null;
+    estado.modoDevolucion = 'simple';
+    estado.metodoDevolucion = ventas.DEVOLUCIONES[0].valor;
     estado.montosDevolucion = {};
+  }
+
+  function cancelar() {
+    reiniciar();
     alCambiar();
   }
 
@@ -372,7 +383,7 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
           // sin pantalla intermedia donde el botón se recree.
           boton.disabled = true;
           const id = venta.id;
-          cancelar();
+          reiniciar();
           alAnular(id, { reason: ventas.ERROR_DE_REGISTRO });
         },
       }, [
@@ -393,17 +404,22 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
     ];
   }
 
-  /* Formulario de devolución: igual que el pago mixto, pero solo con los
-     medios con los que se puede devolver (sin tarjeta). */
+  /* Cómo se le devuelve el dinero al cliente.
+     ------------------------------------------------------------
+     Mismo gesto que el cobro en la caja: los medios como toggle, todo
+     el total en el que se elija, y dividir es un enlace aparte. Casi
+     todas las devoluciones son enteras en un solo medio; cuando los dos
+     montos estaban siempre a la vista, la operación normal obligaba a
+     tipear un número que la app ya sabía. La tarjeta no está porque esa
+     devolución no se hace desde la caja. */
   function formDevolucion(venta) {
-    const faltaSpan = el('span', { class: 'mixto-falta' });
-    const inputs = new Map();
+    const mixto = estado.modoDevolucion === 'mixto';
 
-    const suma = () => ventas.DEVOLUCIONES.reduce((s, p) => s + (Number(estado.montosDevolucion[p.valor]) || 0), 0);
+    const sumaMixta = () => ventas.DEVOLUCIONES.reduce((s, p) => s + (Number(estado.montosDevolucion[p.valor]) || 0), 0);
 
-    /* El botón va antes que refrescar(), que es quien lo habilita según
-       cuánto falta. Declarado después también andaba —refrescar() recién
-       se ejecuta al final— pero obligaba a leer el archivo salteado. */
+    /* El botón va antes que el resto porque el modo dividido lo habilita
+       y lo deshabilita en vivo mientras se tipea, sin repintar (repintar
+       le sacaría el foco al input). */
     const confirmar = el('button', {
       class: 'btn btn-sm btn-peligro', type: 'button', text: 'Confirmar anulación',
       onclick: () => {
@@ -413,21 +429,59 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
            dos anulaciones de la misma venta. */
         confirmar.disabled = true;
 
-        const refunds = ventas.DEVOLUCIONES
-          .map((p) => ({ method: p.valor, amount: Number(estado.montosDevolucion[p.valor]) || 0 }))
-          .filter((r) => r.amount > 0);
+        const refunds = mixto
+          ? ventas.DEVOLUCIONES
+              .map((p) => ({ method: p.valor, amount: Number(estado.montosDevolucion[p.valor]) || 0 }))
+              .filter((r) => r.amount > 0)
+          : [{ method: estado.metodoDevolucion, amount: venta.total }];
+
         const id = venta.id;
-        cancelar();
+        reiniciar();
         alAnular(id, { reason: ventas.DEVOLUCION, refunds });
       },
     });
 
-    function refrescar() {
-      const falta = venta.total - suma();
+    return [
+      el('div', { class: 'anulacion' }, [
+        el('p', { class: 'anulacion-titulo', text: `El cliente devolvió ${formatearCLP(venta.total)} — ¿cómo se le paga?` }),
+        mixto ? devolucionDividida(venta, confirmar, sumaMixta) : devolucionSimple(),
+        el('div', { class: 'form-acciones' }, [
+          confirmar,
+          el('button', { class: 'btn btn-sm', type: 'button', text: 'Cancelar', onclick: cancelar }),
+        ]),
+      ]),
+    ];
+  }
+
+  /* Un solo medio: el total entero va ahí, así que no hay nada que sumar
+     ni que validar. */
+  function devolucionSimple() {
+    return el('div', {}, [
+      el('div', { class: 'pagos' }, ventas.DEVOLUCIONES.map((p) =>
+        el('button', {
+          class: `btn btn-sm pago${estado.metodoDevolucion === p.valor ? ' pago-activo' : ''}`,
+          type: 'button', text: p.etiqueta,
+          onclick: () => { estado.metodoDevolucion = p.valor; alCambiar(); },
+        }))),
+      el('button', {
+        class: 'enlace-toggle', type: 'button', text: 'Dividir en varios medios',
+        onclick: () => { estado.modoDevolucion = 'mixto'; estado.montosDevolucion = {}; alCambiar(); },
+      }),
+    ]);
+  }
+
+  /* Dividida entre medios: un monto por cada uno, y cuánto falta para
+     llegar al total. Igual que el pago mixto de la caja, el "Falta/Sobra"
+     y el botón se actualizan al tipear sin repintar. */
+  function devolucionDividida(venta, confirmar, sumaMixta) {
+    const faltaSpan = el('span', { class: 'mixto-falta' });
+
+    function refrescarFalta() {
+      const falta = venta.total - sumaMixta();
       if (falta === 0) { faltaSpan.textContent = 'Listo'; faltaSpan.className = 'mixto-falta mixto-ok'; }
       else if (falta > 0) { faltaSpan.textContent = `Falta ${formatearCLP(falta)}`; faltaSpan.className = 'mixto-falta'; }
       else { faltaSpan.textContent = `Sobra ${formatearCLP(-falta)}`; faltaSpan.className = 'mixto-falta mixto-sobra'; }
-      confirmar.disabled = Math.round(suma()) !== Math.round(venta.total);
+      confirmar.disabled = Math.round(sumaMixta()) !== Math.round(venta.total);
     }
 
     const filas = ventas.DEVOLUCIONES.map((p) => {
@@ -436,45 +490,26 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
         value: estado.montosDevolucion[p.valor] ?? '', placeholder: '0',
         'aria-label': `Devolver en ${p.etiqueta}`,
       });
-      input.addEventListener('input', () => { estado.montosDevolucion[p.valor] = input.value; refrescar(); });
-      inputs.set(p.valor, input);
+      input.addEventListener('input', () => { estado.montosDevolucion[p.valor] = input.value; refrescarFalta(); });
       return el('div', { class: 'mixto-fila' }, [
         el('span', { class: 'mixto-metodo', text: p.etiqueta }),
         input,
       ]);
     });
 
-    const atajos = el('div', { class: 'atajos' }, ventas.DEVOLUCIONES.map((p) =>
-      el('button', {
-        class: 'btn btn-sm', type: 'button', text: `Todo en ${p.etiqueta.toLowerCase()}`,
-        onclick: () => {
-          for (const [valor, input] of inputs) {
-            const monto = valor === p.valor ? String(venta.total) : '';
-            input.value = monto;
-            estado.montosDevolucion[valor] = monto;
-          }
-          refrescar();
-        },
-      })));
+    refrescarFalta();
 
-    refrescar();
-
-    return [
-      el('div', { class: 'anulacion' }, [
-        el('p', { class: 'anulacion-titulo', text: `El cliente devolvió ${formatearCLP(venta.total)} — ¿cómo se le paga?` }),
-        el('p', { class: 'ayuda', text: 'La devolución a tarjeta no se hace desde la caja.' }),
-        atajos,
-        ...filas,
-        el('div', { class: 'mixto-estado' }, [
-          el('span', { class: 'muted', text: `Total ${formatearCLP(venta.total)}` }),
-          faltaSpan,
-        ]),
-        el('div', { class: 'form-acciones' }, [
-          confirmar,
-          el('button', { class: 'btn btn-sm', type: 'button', text: 'Cancelar', onclick: cancelar }),
-        ]),
+    return el('div', { class: 'mixto' }, [
+      ...filas,
+      el('div', { class: 'mixto-estado' }, [
+        el('span', { class: 'muted', text: `Total ${formatearCLP(venta.total)}` }),
+        faltaSpan,
       ]),
-    ];
+      el('button', {
+        class: 'enlace-toggle', type: 'button', text: 'Volver a un solo medio',
+        onclick: () => { estado.modoDevolucion = 'simple'; estado.montosDevolucion = {}; alCambiar(); },
+      }),
+    ]);
   }
 
   return { nodo };

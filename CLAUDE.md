@@ -224,11 +224,16 @@ Diferencias respecto de la tienda:
     todas eran devoluciones porque era lo único que el formulario
     permitía: la falta del dato se lee como `REFUND`
     (`ventas.motivoAnulacion`).
+  - **Devolver usa el mismo gesto que cobrar**: los medios como toggle
+    —el total entero va al que se elija— y *Dividir en varios medios*
+    como enlace aparte. Casi todas las devoluciones son enteras en un
+    solo medio; con los dos montos siempre a la vista, la operación
+    normal obligaba a tipear un número que la app ya sabía.
 - `Shift` guarda `openingFloat` (efectivo declarado al abrir), `bandOrder`
   (ver abajo), y al cerrar `countedCash`, `difference` y `cardFeePct` (ver
   comisión de tarjeta). El efectivo esperado es
   `inicial + cobrado en efectivo − devuelto en efectivo`: se suman los cobros
-  de todas las ventas **que ocurrieron** (incluidas las devueltas, porque esa
+  de todas las ventas **que ocurrieron** (incluidas las devueltas, porque ese
   dinero sí entró; nunca las registradas por error, que no entró) y se
   descuenta solo lo devuelto en efectivo. Por eso cobrar en efectivo y
   devolver por transferencia deja el dinero en el cajón y el arqueo igual cuadra.

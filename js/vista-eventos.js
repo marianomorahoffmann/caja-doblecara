@@ -256,7 +256,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
   /* ---------- Comisión de tarjeta de este evento ----------
      El único campo editable del detalle, y es a propósito: el porcentaje
      real se sabe cuando llega la liquidación del proveedor, o sea después
-     del evento. Corregirlo acá no toca ninguna venta ni el arqueo —esa
+     del evento. Corregirlo acá no toca ninguna venta ni el arqueo —ese
      dinero nunca estuvo en el cajón—, solo cambia lo que el informe le
      descuenta a cada banda. Lo consumado de un cierre es lo que se vendió
      y lo que se contó, no lo que terminó cobrando el banco.

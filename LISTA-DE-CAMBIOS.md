@@ -246,6 +246,11 @@ Lo que apareció al aplicarlo:
   del dato se lee como devolución y ningún evento pasado cambia de número.
 - El chip de la lista y del informe dice cuál de las dos fue (*Por error* /
   *Devuelta*), y la línea "Devuelto: …" aparece solo cuando hubo dinero.
+- **El formulario de devolución quedó como el cobro de la caja**: los medios
+  como toggle y *Dividir en varios medios* como enlace. Los dos montos
+  siempre a la vista obligaban a tipear, en la operación normal, un número
+  que la app ya sabía; los atajos "Todo en efectivo / Todo en transferencia"
+  eran el parche de eso y se fueron, porque ahora son el modo por defecto.
 
 ### C2 — Confirmación al abrir el evento `HECHO`
 
