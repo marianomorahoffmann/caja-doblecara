@@ -222,6 +222,14 @@ body {
 }
 .btn-abrir-evento { min-height: 52px; font-size: 1.02rem; font-weight: 600; }
 
+/* El resumen de lo que se está por congelar. El borde de atención es el
+   mismo que usa el aviso del stock heredado: es el último momento para
+   mirar los dos números. */
+/* Doble clase a propósito: .tarjeta define su borde más abajo en este
+   archivo, así que con una sola clase le ganaba por orden. */
+.tarjeta.apertura-confirmar { border-left: 3px solid var(--warn); }
+.apertura-confirmar-linea { margin: 0 0 var(--space-1); font-size: 1.02rem; line-height: 1.5; }
+
 .ayuda-ok { color: var(--ok); }
 
 /* ---------- Conteo de inventario ---------- */

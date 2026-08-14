@@ -247,7 +247,7 @@ Lo que apareció al aplicarlo:
 - El chip de la lista y del informe dice cuál de las dos fue (*Por error* /
   *Devuelta*), y la línea "Devuelto: …" aparece solo cuando hubo plata.
 
-### C2 — Confirmación al abrir el evento `ACORDADO`
+### C2 — Confirmación al abrir el evento `HECHO`
 
 Un resumen de lo que se está por congelar, no un "¿estás seguro?":
 
@@ -257,6 +257,19 @@ Un resumen de lo que se está por congelar, no un "¿estás seguro?":
 Ese número de unidades es justo el que nadie revisa y el que después aparece
 como descuadre. El nombre propuesto del evento (ver C3) también se ve acá
 antes de confirmar.
+
+Lo que apareció al aplicarlo:
+
+- **Las unidades se cuentan al confirmar, no al cargar la pantalla.** El
+  inventario de esa misma pantalla es editable: si el número saliera de la
+  primera lectura, el resumen podría decir 25 mientras la foto que se congela
+  dice 15. Se verificó corrigiendo el stock entre un intento y el otro.
+- El aviso *"No se puede cambiar una vez abierto"* se fue de debajo del campo:
+  ahora está en la confirmación, que es el momento en que importa. Antes del
+  cambio habría quedado escrito dos veces.
+- El error de validación se mudó al pie, con el botón. La pantalla mide varias
+  veces el alto de la ventana —el inventario va en el medio—, así que un aviso
+  en la cabecera le queda fuera de la vista a quien acaba de apretar Abrir.
 
 ### C3 — El título del evento nunca nulo `ACORDADO`
 
