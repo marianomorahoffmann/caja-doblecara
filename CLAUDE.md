@@ -209,15 +209,15 @@ Diferencias respecto de la tienda:
   devolución no se hace desde la caja—, así que una venta cobrada con
   tarjeta se devuelve en efectivo o por transferencia.
 - **Anular pregunta primero qué pasó**, porque son dos hechos distintos:
-  - `REFUND` — el cliente devolvió. La plata entró y ahora sale: la venta
+  - `REFUND` — el cliente devolvió. El dinero entró y ahora sale: la venta
     suma al cobrado y la devolución se descuenta, como siempre.
   - `ERROR` — se registró algo que nunca pasó (doble click, tipeo). **No
-    hay plata que mover** y va sin `refunds`: la venta queda fuera de
+    hay dinero que mover** y va sin `refunds`: la venta queda fuera de
     todos los totales, del arqueo y de la comisión de tarjeta. Solo vuelve
     el stock.
 
   Con un solo botón, una venta fantasma quedaba registrada como una venta
-  *más* una devolución de plata que jamás salió del cajón: la aritmética
+  *más* una devolución de dinero que jamás salió del cajón: la aritmética
   cuadraba y el registro mentía. La pregunta es la decisión que ya se
   estaba tomando antes de apretar, así que no cuesta un paso, lo mueve.
   - Las ventas anuladas antes de este cambio no tienen `voidReason`, y
@@ -229,17 +229,17 @@ Diferencias respecto de la tienda:
   comisión de tarjeta). El efectivo esperado es
   `inicial + cobrado en efectivo − devuelto en efectivo`: se suman los cobros
   de todas las ventas **que ocurrieron** (incluidas las devueltas, porque esa
-  plata sí entró; nunca las registradas por error, que no entró) y se
+  dinero sí entró; nunca las registradas por error, que no entró) y se
   descuenta solo lo devuelto en efectivo. Por eso cobrar en efectivo y
-  devolver por transferencia deja la plata en el cajón y el arqueo igual cuadra.
+  devolver por transferencia deja el dinero en el cajón y el arqueo igual cuadra.
 
 **Comisión de tarjeta (`js/ajustes.js`).** El porcentaje que se queda el
 proveedor del posnet de cada cobro con tarjeta. Se configura una vez, en
 el panel de configuración, y el informe del evento lo descuenta.
 - **No contradice lo de "no hay comisiones".** Aquello son las comisiones
   *de banda*, que son un reparto y se siguen haciendo a mano. Esto es un
-  **costo del medio de pago**: esa plata nunca llegó a la caja, así que
-  liquidarle a la banda el bruto sería pagarle con plata que no entró.
+  **costo del medio de pago**: ese dinero nunca llegó a la caja, así que
+  liquidarle a la banda el bruto sería pagarle con dinero que no entró.
 - **No toca la venta ni el arqueo.** Se cobra el precio completo y el
   efectivo se cuadra igual; la comisión sale de lo que acredita el
   proveedor, no del cajón. Aparece únicamente en el informe.
@@ -266,7 +266,7 @@ el panel de configuración, y el informe del evento lo descuenta.
   evento). No es una excepción caprichosa a "un cierre es un hecho
   consumado": el porcentaje real se sabe cuando llega la liquidación del
   proveedor, que es *después*. Y cambiarlo no toca ninguna venta ni el
-  arqueo —esa plata nunca estuvo en el cajón—, solo lo que el informe le
+  arqueo —ese dinero nunca estuvo en el cajón—, solo lo que el informe le
   descuenta a cada banda; alcanza con reimprimirlo. Lo consumado es lo que
   se vendió y lo que se contó, no lo que terminó cobrando el banco.
   - Una vez fijada a mano, **manda**: `cerrarTurno` la respeta (`??`) en
@@ -288,7 +288,7 @@ tocar. Se calcula al abrir el evento y **se congela ahí**.
   minutos; si el catálogo se reordena solo, el dedo va a donde estaba el
   producto y aprieta el de otra banda. Un orden estable vale más que uno
   óptimo.
-- Se cuenta por **unidades** y no por plata: lo que decide qué conviene
+- Se cuenta por **unidades** y no por dinero: lo que decide qué conviene
   tener a mano es cuántas veces hay que tocar esa banda. Solo las ventas
   vigentes.
 - Guarda **ids**, no nombres: renombrar una banda no le cambia el puesto.
@@ -350,7 +350,7 @@ nunca la toca directo. Decisiones clave:
     stock se **lee y se escribe dentro de la transacción**. Cuando la
     lectura vivía afuera, dos cobros casi simultáneos leían los mismos 5 y
     los dos escribían 4: se registraban dos ventas y el stock bajaba una
-    sola unidad. Al cerrar faltaba la plata y el inventario cuadraba —un
+    sola unidad. Al cerrar faltaba el dinero y el inventario cuadraba —un
     descuadre sin ninguna pista—, que es justo lo que la bitácora existe
     para evitar. Si el stock no alcanza, la transacción se aborta entera y
     la venta no queda.
@@ -440,7 +440,7 @@ El sistema es de **tres roles**, y la separación es deliberada:
   productos y bandas empezarían a cortarse en dos líneas.
 - **Montos** — monoespaciada (`--font-mono`), siempre. Los dígitos de una
   gótica de display están hechos para verse grandes; a 14 px en una fila de
-  precios, un `8` que se lee `0` cuesta plata.
+  precios, un `8` que se lee `0` cuesta dinero.
 
 Los archivos todavía no están empaquetados: ver `fonts/README.md`.
 

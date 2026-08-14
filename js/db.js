@@ -457,7 +457,7 @@ export async function reemplazarTodo(porStore) {
    transaccion, asi que entre leer y escribir cabia otra venta. Dos
    cobros casi simultaneos leian los mismos 5, los dos escribian 4, y
    se perdia un descuento: la app registraba dos ventas y el stock
-   bajaba una sola unidad. Al cerrar, la plata faltaba y el inventario
+   bajaba una sola unidad. Al cerrar, el dinero faltaba y el inventario
    cuadraba — un descuadre sin ninguna pista que lo explicara.
 
    Pasando el delta (−2, +1) la lectura y la escritura ocurren las dos

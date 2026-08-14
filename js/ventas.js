@@ -15,7 +15,7 @@
       (db.guardarVenta): o entra todo, o no entra nada.
 
    También vive acá la anulación de una venta (anularVenta), que devuelve
-   el stock y —según qué haya pasado— con qué medios se devolvió la plata.
+   el stock y —según qué haya pasado— con qué medios se devolvió el dinero.
 
    Los nombres de campo de SaleItem calcan los de OrderItem de la
    tienda (productName, variantDescription, bandName, quantity,
@@ -44,10 +44,10 @@ export function etiquetaPago(valor) {
   return PAGOS.find((p) => p.valor === valor)?.etiqueta ?? valor;
 }
 
-/* Medios con los que se puede DEVOLVER plata al anular una venta.
+/* Medios con los que se puede DEVOLVER dinero al anular una venta.
    La tarjeta queda afuera: una devolución a tarjeta no se hace desde la
    caja (la maneja el banco / el proveedor del posnet). Así que aunque la
-   venta se haya pagado con tarjeta, la plata vuelve en efectivo o por
+   venta se haya pagado con tarjeta, el dinero vuelve en efectivo o por
    transferencia. Se deriva de PAGOS para que no se desincronicen. */
 export const DEVOLUCIONES = PAGOS.filter((p) => p.valor !== TARJETA);
 
@@ -57,16 +57,16 @@ export const DEVOLUCIONES = PAGOS.filter((p) => p.valor !== TARJETA);
    Anular se usa para dos cosas que no se parecen en nada:
 
      ERROR   — se registró algo que nunca pasó (un doble click, un
-               tipeo). No hay plata que mover: nunca entró. La venta
+               tipeo). No hay dinero que mover: nunca entró. La venta
                no entra en ningún total y queda aparte, como una
                corrección del registro.
-     REFUND  — el cliente devolvió la mercadería. La plata entró y
+     REFUND  — el cliente devolvió la mercadería. El dinero entró y
                ahora sale, con los medios que se declaren.
 
    Antes había un solo botón que asumía siempre el segundo caso y
    obligaba a declarar una devolución que sumara el total. Con eso, un
    doble click quedaba registrado como una venta MÁS una devolución de
-   plata que jamás salió del cajón: la aritmética cuadraba y el registro
+   dinero que jamás salió del cajón: la aritmética cuadraba y el registro
    mentía. La pregunta "¿qué pasó?" es la que ya se estaba respondiendo
    en la cabeza antes de apretar.
 
@@ -77,8 +77,8 @@ export const ERROR_DE_REGISTRO = 'ERROR';
 export const DEVOLUCION = 'REFUND';
 
 export const MOTIVOS_ANULACION = [
-  { valor: ERROR_DE_REGISTRO, etiqueta: 'Se registró por error', detalle: 'La venta nunca ocurrió. No se mueve plata.' },
-  { valor: DEVOLUCION,        etiqueta: 'El cliente devolvió',   detalle: 'Vuelve la mercadería y sale plata del cajón.' },
+  { valor: ERROR_DE_REGISTRO, etiqueta: 'Se registró por error', detalle: 'La venta nunca ocurrió. No se mueve dinero.' },
+  { valor: DEVOLUCION,        etiqueta: 'El cliente devolvió',   detalle: 'Vuelve la mercadería y sale dinero del cajón.' },
 ];
 
 export function motivoAnulacion(venta) {
@@ -88,7 +88,7 @@ export function motivoAnulacion(venta) {
 
 /* Una venta que nunca ocurrió. Lo consultan el resumen del turno y el
    informe para dejarla fuera de todos los totales: si sumara al cobrado,
-   el arqueo esperaría plata que nadie recibió. */
+   el arqueo esperaría dinero que nadie recibió. */
 export function esErrorDeRegistro(venta) {
   return motivoAnulacion(venta) === ERROR_DE_REGISTRO;
 }
@@ -230,9 +230,9 @@ export async function registrarVenta({ lineas, payments, shiftId }) {
    ------------------------------------------------------------
    Anula una venta completa: siempre devuelve el stock al inventario, y
    según el motivo (ver MOTIVOS_ANULACION) registra o no una devolución
-   de plata.
+   de dinero.
 
-     reason: 'ERROR'  — no lleva refunds. La plata nunca entró.
+     reason: 'ERROR'  — no lleva refunds. El dinero nunca entró.
      reason: 'REFUND' — refunds obligatorios, tienen que sumar el total.
 
    La venta NO se borra: queda marcada con voidedAt, su motivo y sus
@@ -253,7 +253,7 @@ export async function anularVenta({ saleId, reason, refunds }) {
   if (!venta) throw new Error('La venta ya no existe.');
   if (venta.voidedAt) throw new Error('Esta venta ya estaba anulada.');
 
-  /* Una corrección no mueve plata, así que no hay devolución que
+  /* Una corrección no mueve dinero, así que no hay devolución que
      declarar. Y si viniera una, se descarta a propósito: registrar los
      dos datos juntos sería volver a la contradicción que este motivo
      existe para evitar. */
@@ -306,7 +306,7 @@ function normalizarDevoluciones(refunds, total) {
   }
 
   const devoluciones = montos.filter((d) => d.amount > 0);
-  if (devoluciones.length === 0) throw new Error('Falta indicar cómo se devuelve la plata.');
+  if (devoluciones.length === 0) throw new Error('Falta indicar cómo se devuelve el dinero.');
 
   const suma = devoluciones.reduce((s, d) => s + d.amount, 0);
   if (Math.round(suma) !== Math.round(total)) {

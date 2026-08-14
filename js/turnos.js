@@ -5,8 +5,8 @@
 
    1. Saber qué se vendió y cuándo (el detalle fino se lee después en el
       informe del evento; acá solo se registra).
-   2. Cuadrar el efectivo: se declara cuánta plata hay al abrir, y al
-      cerrar se calcula cuánta debería haber y se compara con lo
+   2. Cuadrar el efectivo: se declara cuánto dinero hay al abrir, y al
+      cerrar se calcula cuánto debería haber y se compara con lo
       contado.
 
    El cálculo del efectivo es lo único con algo de sutileza:
@@ -14,10 +14,10 @@
      esperado = inicial + cobrado en efectivo − devuelto en efectivo
 
    Ojo con "cobrado en efectivo": suma TODAS las ventas, incluidas las
-   que después se anularon, porque esa plata sí entró físicamente al
+   que después se anularon, porque ese dinero sí entró físicamente al
    cajón. Lo que salió se descuenta aparte, según con qué medio se hizo
    cada devolución. Por eso una venta cobrada en efectivo y devuelta por
-   transferencia deja la plata en la caja, y el número igual cuadra.
+   transferencia deja el dinero en la caja, y el número igual cuadra.
    ============================================================ */
 
 import * as db from './db.js';
@@ -42,7 +42,7 @@ const STORE = db.STORES.TURNOS;
    el dedo va a donde estaba el producto y aprieta el de otra banda. Un
    orden estable vale más que un orden óptimo.
 
-   Se cuenta por UNIDADES y no por plata: lo que decide qué conviene
+   Se cuenta por UNIDADES y no por dinero: lo que decide qué conviene
    tener a mano es cuántas veces hay que tocar esa banda, no cuánto sale
    lo suyo. Solo las ventas vigentes; una anulada no se vendió.
 
@@ -325,7 +325,7 @@ export async function comisionDeTurno(turno) {
      ventas / anuladas   — las ventas del turno, separadas
      totalVendido        — neto, sin contar las anuladas
      porMedio            — { METODO: { cobrado, devuelto, neto } }
-     efectivoEsperado    — cuánta plata debería haber en el cajón
+     efectivoEsperado    — cuánto dinero debería haber en el cajón
    ------------------------------------------------------------ */
 export async function resumenTurno(turno) {
   const cabeceras = await db.ventasDeTurno(turno.id);
@@ -346,10 +346,10 @@ export async function resumenTurno(turno) {
   /* Las anuladas son de dos clases y no se pueden sumar juntas (ver
      ventas.MOTIVOS_ANULACION):
 
-       devueltas   — pasaron: la plata entró y volvió a salir.
+       devueltas   — pasaron: el dinero entró y volvió a salir.
        correcciones — nunca pasaron: se registraron por error.
 
-     Una corrección queda fuera de TODOS los totales de plata. Si sumara
+     Una corrección queda fuera de TODOS los totales de dinero. Si sumara
      al cobrado, el arqueo esperaría en el cajón un billete que nadie
      entregó, y al contar aparecería un faltante inventado. */
   const correcciones = anuladas.filter((v) => dominioVentas.esErrorDeRegistro(v));
@@ -363,7 +363,7 @@ export async function resumenTurno(turno) {
   };
 
   // Cobrado: de todas las ventas que ocurrieron, incluidas las que
-  // después se devolvieron (esa plata sí entró al cajón).
+  // después se devolvieron (ese dinero sí entró al cajón).
   for (const venta of ocurridas) {
     for (const pago of venta.payments ?? []) sumar(pago.method, 'cobrado', pago.amount);
   }

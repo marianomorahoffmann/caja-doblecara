@@ -59,7 +59,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
     /* El total de cada evento para mostrarlo en su fila. Es una consulta
        liviana por evento (solo las cabeceras de venta, no los ítems), y van
        en paralelo. Sin esto la lista era solo fecha y título: no se veía de
-       un vistazo qué evento movió plata y cuál casi nada. */
+       un vistazo qué evento movió dinero y cuál casi nada. */
     breves = new Map(await Promise.all(
       lista.map(async (t) => [t.id, await turnos.resumenBreve(t.id)]),
     ));
@@ -257,7 +257,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
      El único campo editable del detalle, y es a propósito: el porcentaje
      real se sabe cuando llega la liquidación del proveedor, o sea después
      del evento. Corregirlo acá no toca ninguna venta ni el arqueo —esa
-     plata nunca estuvo en el cajón—, solo cambia lo que el informe le
+     dinero nunca estuvo en el cajón—, solo cambia lo que el informe le
      descuenta a cada banda. Lo consumado de un cierre es lo que se vendió
      y lo que se contó, no lo que terminó cobrando el banco.
 

@@ -1,7 +1,7 @@
 /* ============================================================
    VISTA-APERTURA.JS — Fase 1b: montar el evento
    ------------------------------------------------------------
-   Antes de vender hay que dejar dos cosas declaradas: cuánta plata
+   Antes de vender hay que dejar dos cosas declaradas: cuánto dinero
    hay en la caja y cuánto stock hay de cada cosa.
 
    El conteo del stock NO es un formulario aparte: es el inventario
@@ -15,7 +15,7 @@
    Esa foto es el punto de partida contra el que se compara al cerrar.
 
    Por eso el botón no abre de una: muestra primero QUÉ se está por
-   congelar —cuánta plata y cuántas unidades—. No es un "¿estás
+   congelar —cuánto dinero y cuántas unidades—. No es un "¿estás
    seguro?", que se contesta sin leer: es el único momento en que las
    dos cifras aparecen juntas, y el total de unidades es justamente el
    que nadie mira y el que después reaparece como descuadre.

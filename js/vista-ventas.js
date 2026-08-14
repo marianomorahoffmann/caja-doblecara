@@ -56,7 +56,7 @@ export function montarVistaVentas(contenedor) {
   }
 
   // La lista manda qué pasó con la venta (ver ventas.MOTIVOS_ANULACION);
-  // una corrección viene sin devoluciones porque no movió plata.
+  // una corrección viene sin devoluciones porque no movió dinero.
   function anular(saleId, { reason, refunds }) {
     ventas.anularVenta({ saleId, reason, refunds })
       .then(() => { estado.error = null; return refrescar(); })

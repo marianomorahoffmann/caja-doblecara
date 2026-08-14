@@ -17,14 +17,14 @@
 
    El documento está pensado por DESTINATARIO, no como un bloque único:
      - Hoja 1: el arqueo de caja, con el desglose por medio de pago.
-       Es la que se queda quien maneja la plata.
+       Es la que se queda quien maneja el dinero.
      - Una hoja por banda: cuánto vendió de su merch y cuánto entró por
        eso. Se le manda esa hoja a cada banda. No es "lo que le
        corresponde": la caja no lleva comisiones de banda a propósito
        —ver CLAUDE.md—, el reparto según el trato se hace aparte. Lo
        único que sí se descuenta acá es la comisión de la tarjeta
-       (ajustes.js), porque no es un reparto sino plata que nunca llegó
-       a la caja: repartir sobre el bruto sería pagar con plata ajena.
+       (ajustes.js), porque no es un reparto sino dinero que nunca llegó
+       a la caja: repartir sobre el bruto sería pagar con dinero ajeno.
      - Al final: el registro de todas las ventas en orden cronológico.
 
    Cada bloque de arriba arranca en una hoja nueva (break CSS), así el
@@ -158,7 +158,7 @@ function hojaArqueo(turno, resumen, pctComision) {
 
   /* Comisión de la tarjeta: lo que se queda el proveedor del posnet.
      Va en su propia sección, DESPUÉS del arqueo y separada de él, porque
-     no toca el efectivo del cajón: esa plata no sale de la caja, sino de
+     no toca el efectivo del cajón: ese dinero no sale de la caja, sino de
      lo que se acredita después. Mezclarla con el arqueo haría que el
      conteo no cuadre por un motivo que no tiene nada que ver.
 
@@ -211,14 +211,14 @@ function hojaArqueo(turno, resumen, pctComision) {
     : null;
 
   /* Las dos clases de anulación se cuentan aparte porque significan cosas
-     distintas para el arqueo: en una devolución la plata entró y por eso
+     distintas para el arqueo: en una devolución el dinero entró y por eso
      suma al cobrado, y lo que salió se descuenta; una venta registrada por
      error no entra en ningún total, y se nombra igual para que el registro
      explique por qué hay un número de venta que no suma. */
   const anuladas = resumen.anuladas.length
     ? el('div', {}, [
         resumen.devueltas.length
-          ? el('p', { class: 'informe-nota', text: `${resumen.devueltas.length} devolución(es) por ${formatearCLP(resumen.totalDevuelto)}. La plata entró igual y por eso suma al arqueo; lo devuelto se descuenta aparte.` })
+          ? el('p', { class: 'informe-nota', text: `${resumen.devueltas.length} devolución(es) por ${formatearCLP(resumen.totalDevuelto)}. El dinero entró igual y por eso suma al arqueo; lo devuelto se descuenta aparte.` })
           : null,
         resumen.correcciones.length
           ? el('p', { class: 'informe-nota', text: `${resumen.correcciones.length} venta(s) registrada(s) por error, por ${formatearCLP(resumen.totalCorregido)}. Nunca ocurrieron: no suman al arqueo ni a ninguna banda.` })
@@ -422,7 +422,7 @@ function filaVenta(venta, numero) {
       el('span', { class: 'informe-venta-n', text: `#${numero}` }),
       el('span', { class: 'informe-venta-hora', text: hora }),
       el('span', { class: 'informe-venta-medios', text: medios }),
-      // Qué clase de anulación fue: una devolvió plata y la otra dice que
+      // Qué clase de anulación fue: una devolvió dinero y la otra dice que
       // la venta nunca ocurrió. En el registro no pueden verse igual.
       venta.voidedAt
         ? el('span', { class: 'informe-venta-chip', text: ventas.esErrorDeRegistro(venta) ? 'POR ERROR' : 'DEVUELTA' })

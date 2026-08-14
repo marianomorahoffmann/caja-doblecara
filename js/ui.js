@@ -2,7 +2,7 @@
    UI.JS — Herramientas de interfaz reutilizables
    ------------------------------------------------------------
    Piezas chicas que va a usar toda la app: un creador de
-   elementos y un formateador de plata. Viven aparte porque no
+   elementos y un formateador de dinero. Viven aparte porque no
    pertenecen a ninguna pantalla en particular.
    ============================================================ */
 
@@ -165,7 +165,7 @@ export function iconoTipo(tipo) {
    punto ($12.000, no $12,000). Intl.NumberFormat hace exactamente
    eso segun la configuracion 'es-CL', sin que tengamos que armar
    la cadena a mano. Centralizarlo garantiza que TODA la app muestre
-   la plata igual — importante en una caja.
+   el dinero igual — importante en una caja.
    ------------------------------------------------------------ */
 const _clp = new Intl.NumberFormat('es-CL', {
   style: 'currency',

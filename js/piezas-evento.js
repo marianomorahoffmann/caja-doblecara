@@ -123,7 +123,7 @@ export function bloqueResumen(turno, resumen, { titulo } = {}) {
       : el('p', { class: 'ayuda', text: 'No hubo ventas en este evento.' }),
 
     /* Las dos clases de anulación van en líneas separadas: una movió
-       plata y la otra no, y juntarlas en un solo número era exactamente
+       dinero y la otra no, y juntarlas en un solo número era exactamente
        lo que hacía ilegible el registro. */
     resumen.devueltas.length
       ? el('p', { class: 'ayuda', text: `${resumen.devueltas.length} devolución(es) por ${formatearCLP(resumen.totalDevuelto)}.` })
@@ -142,7 +142,7 @@ export function bloqueResumen(turno, resumen, { titulo } = {}) {
    la salida del evento para verlo. No es "lo que le corresponde": el
    reparto según el trato se hace aparte, la caja no lleva comisiones de
    banda (ver CLAUDE.md). Lo único que sí se descuenta es la comisión de
-   la tarjeta, que no es un reparto sino plata que nunca entró a la caja.
+   la tarjeta, que no es un reparto sino dinero que nunca entró a la caja.
 
    Las columnas de comisión aparecen solo si hay comisión. Con 0% —o sin
    ninguna venta con tarjeta— la tabla queda igual que antes: banda,
@@ -296,7 +296,7 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
               el('span', { class: 'venta-hora', text: hora }),
               el('span', { class: 'precio venta-monto', text: formatearCLP(venta.total) }),
               // El chip dice cuál de las dos anulaciones fue: una movió
-              // plata y la otra dice que la venta nunca ocurrió.
+              // dinero y la otra dice que la venta nunca ocurrió.
               venta.voidedAt
                 ? el('span', { class: 'chip chip-anulada', text: esError ? 'Por error' : 'Devuelta' })
                 : null,
@@ -342,7 +342,7 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
   /* Anular arranca con una pregunta, no con un formulario.
      ------------------------------------------------------------
      "¿Qué pasó?" es la decisión que se está tomando en la cabeza antes
-     de apretar el botón, y de la respuesta depende si hay plata que
+     de apretar el botón, y de la respuesta depende si hay dinero que
      mover. Antes se asumía siempre que el cliente había devuelto, así
      que un doble click obligaba a declarar una devolución que nunca
      salió del cajón (ver ventas.MOTIVOS_ANULACION).

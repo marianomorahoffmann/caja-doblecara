@@ -168,7 +168,7 @@ es un click errado.
 
 Dos cosas que aparecieron al aplicarlo:
 
-- Se cuenta por **unidades** y no por plata: lo que decide qué conviene tener
+- Se cuenta por **unidades** y no por dinero: lo que decide qué conviene tener
   a mano es cuántas veces hay que tocar esa banda, no cuánto sale lo suyo.
 - Guarda **ids** y no nombres, para que renombrar una banda no le cambie el
   puesto. Las que no tienen historial —o se crearon durante el evento— caen
@@ -207,12 +207,12 @@ Lo que apareció al aplicarlo:
 ### C1 — Rework de anulaciones y devoluciones `HECHO`
 
 **El problema.** Un solo botón "Anular" asume siempre el mismo caso —el
-cliente devolvió la mercadería y sale plata del cajón— y obliga a llenar un
+cliente devolvió la mercadería y sale dinero del cajón— y obliga a llenar un
 formulario de devolución que sume el total. Pero se lo usa para tres cosas
 distintas: *se registró algo que nunca pasó* (doble click, tipeo), *la venta
 ocurrió pero con un error*, y *el cliente devolvió de verdad*.
 
-En el primer caso se declara una devolución de plata que jamás salió del
+En el primer caso se declara una devolución de dinero que jamás salió del
 cajón. La aritmética cuadra, pero el registro miente, y por eso el informe
 final se lee raro: muestra una venta y una devolución donde no hubo ninguna
 de las dos.
@@ -220,7 +220,7 @@ de las dos.
 **La solución no es más funciones, es la pregunta correcta.** Un botón que
 arranca preguntando **"¿qué pasó?"**:
 
-- **Se registró por error** → no hay plata que mover, el stock vuelve, la
+- **Se registró por error** → no hay dinero que mover, el stock vuelve, la
   venta no entra en ningún total y queda aparte como corrección.
 - **El cliente devolvió** → medio de devolución (sin tarjeta, como hoy), y
   aparece como devolución en el informe.
@@ -233,7 +233,7 @@ Lo que apareció al aplicarlo:
 - **El cambio de verdad no está en la pantalla sino en el arqueo.** Una venta
   registrada por error tenía que salir también del **cobrado**, no solo
   quedarse sin devolución: mientras siguiera sumando, el efectivo esperado
-  incluía plata que nadie entregó y al contar aparecía un faltante inventado.
+  incluía dinero que nadie entregó y al contar aparecía un faltante inventado.
   `resumenTurno` ahora separa las anuladas en `devueltas` y `correcciones`, y
   las correcciones quedan fuera de todos los totales — incluida la base de la
   comisión de tarjeta, porque ahí no se pasó ninguna tarjeta.
@@ -245,7 +245,7 @@ Lo que apareció al aplicarlo:
   devoluciones** —era lo único que el formulario permitía—, así que la falta
   del dato se lee como devolución y ningún evento pasado cambia de número.
 - El chip de la lista y del informe dice cuál de las dos fue (*Por error* /
-  *Devuelta*), y la línea "Devuelto: …" aparece solo cuando hubo plata.
+  *Devuelta*), y la línea "Devuelto: …" aparece solo cuando hubo dinero.
 
 ### C2 — Confirmación al abrir el evento `HECHO`
 
@@ -335,7 +335,7 @@ sigue fotografiando el porcentaje al cerrar, igual que hoy.
 
 El efectivo esperado (`js/turnos.js:352`) es
 `inicial + cobrado − devuelto`. No hay otro término: la app cree que del
-cajón solo sale plata por una devolución. Comprar hielo, pagarle a alguien o
+cajón solo sale dinero por una devolución. Comprar hielo, pagarle a alguien o
 traer sencillo desde otra caja aparece al cerrar como una diferencia sin
 explicación, en la misma columna y del mismo color que un billete perdido.
 

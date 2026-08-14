@@ -10,8 +10,8 @@
    mano después del evento (ver CLAUDE.md). Esto es otra cosa: lo que
    se queda el proveedor del posnet de cada cobro con tarjeta. No es
    un reparto, es un COSTO del medio de pago, y por eso sí se descuenta
-   antes de repartir — esa plata nunca llegó a la caja, así que
-   liquidarle a la banda el bruto sería pagarle con plata que no entró.
+   antes de repartir — ese dinero nunca llegó a la caja, así que
+   liquidarle a la banda el bruto sería pagarle con dinero que no entró.
 
    El porcentaje se guarda una sola vez y vale para todos los eventos.
    Dos consecuencias que conviene tener presentes:

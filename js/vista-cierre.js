@@ -1,7 +1,7 @@
 /* ============================================================
    VISTA-CIERRE.JS — Fase 3: cerrar el evento
    ------------------------------------------------------------
-   Se cuenta lo que hay —plata e inventario— y se compara con lo que
+   Se cuenta lo que hay —dinero e inventario— y se compara con lo que
    debería haber.
 
    El conteo es A CIEGAS a propósito: mientras escribes, la app no
