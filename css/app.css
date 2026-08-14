@@ -174,32 +174,61 @@ body {
 
 /* ---------- Lista de eventos (Fase 1) ---------- */
 
-.lista-eventos { list-style: none; margin: 0; padding: 0; }
+.lista-eventos { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
 
 .evento-item { border-bottom: 1px solid var(--border); }
 .evento-item:last-child { border-bottom: none; }
 
-/* La fila entera abre el detalle del evento. */
+/* La fila entera abre el detalle del evento.
+   El margen negativo es para que el fondo del hover llegue hasta el borde
+   de la tarjeta: con el relleno por dentro, la franja iluminada quedaba
+   flotando con un canal oscuro a los costados. */
 .evento-abrir {
-  width: 100%;
+  width: calc(100% + var(--space-4));
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
-  background: none;
+  gap: var(--space-4);
+  margin: 0 calc(var(--space-2) * -1);
+  padding: var(--space-3) var(--space-2);
   border: none;
+  border-radius: var(--radius-sm);
+  background: none;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--t);
 }
-.evento-abrir:hover .evento-fecha { color: var(--accent); }
+/* La fila entera se enciende, no solo su título: el objetivo del click es
+   la fila, y iluminar una palabra de adentro no lo dice. */
+.evento-abrir:hover { background: var(--surface-alt); }
 .evento-abrir:hover .venta-chevron { color: var(--text); }
+
+/* El calendario de la izquierda: día grande, mes chico debajo. */
+.evento-fecha {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  padding: var(--space-2) 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  line-height: 1.15;
+}
+.evento-dia { font-family: var(--font-mono); font-size: 1.1rem; font-weight: 700; }
+.evento-mes {
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.evento-anio { font-family: var(--font-mono); font-size: 0.62rem; color: var(--text-faint); }
 
 .evento-datos { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .evento-cabeza { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.evento-fecha { font-weight: 600; transition: color var(--t); }
+.evento-titulo { font-weight: 600; }
 /* El total del evento, contra el chevron y centrado en el alto de la fila.
    Mono para que las cifras de eventos distintos queden alineadas en
    columna, que es lo que deja comparar dos eventos de un vistazo. */

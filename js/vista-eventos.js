@@ -144,21 +144,56 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
     });
   }
 
+  /* "Historial" y no "Eventos anteriores": el encabezado de la pantalla ya
+     dice Eventos, y además acá puede aparecer uno todavía abierto —raro,
+     pero la lista no lo excluye—, con lo cual "anteriores" mentiría. */
   function listaEventos() {
     return el('div', { class: 'tarjeta bloque' }, [
-      el('h3', { class: 'form-titulo', text: 'Eventos anteriores' }),
+      el('div', { class: 'bloque-cabecera' }, [
+        el('h3', { class: 'form-titulo', text: 'Historial' }),
+        el('span', { class: 'chip', text: `${lista.length} evento${lista.length === 1 ? '' : 's'}` }),
+      ]),
       el('ul', { class: 'lista-eventos' }, lista.map(filaEvento)),
     ]);
   }
 
+  /* La fecha como bloque a la izquierda de cada fila.
+     ------------------------------------------------------------
+     Es la columna que ordena la lista, y puesta al principio de cada fila
+     deja recorrer la cronología de un vistazo, sin leer una palabra —que
+     es como se busca un evento: por cuándo fue—. Antes iba disuelta en la
+     línea gris de abajo, entre la hora y el número de ventas.
+
+     El año solo aparece cuando NO es el de hoy. Escrito en todas las filas
+     es la parte que menos distingue una de otra; ausente, su presencia
+     avisa que ese evento es de otra temporada. */
+  function bloqueFecha(d) {
+    const mes = d.toLocaleDateString('es-CL', { month: 'short' }).replace('.', '');
+    const otroAnio = d.getFullYear() !== new Date().getFullYear();
+
+    return el('span', { class: 'evento-fecha' }, [
+      el('span', { class: 'evento-dia', text: String(d.getDate()).padStart(2, '0') }),
+      el('span', { class: 'evento-mes', text: mes }),
+      otroAnio ? el('span', { class: 'evento-anio', text: String(d.getFullYear()) }) : null,
+    ].filter(Boolean));
+  }
+
   function filaEvento(turno) {
-    const fecha = new Date(turno.openedAt).toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: 'numeric' });
-    const hora = new Date(turno.openedAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+    const d = new Date(turno.openedAt);
+    const hora = d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
     const abierto = !turno.closedAt;
 
     const breve = breves.get(turno.id) ?? { totalVendido: 0, nVentas: 0 };
-    const cuando = `${fecha} · ${abierto ? `Desde las ${hora}` : hora}`;
-    const sub = `${cuando} · ${breve.nVentas} venta${breve.nVentas === 1 ? '' : 's'}`;
+    const sub = `${abierto ? `Desde las ${hora}` : hora} · ${breve.nVentas} venta${breve.nVentas === 1 ? '' : 's'}`;
+
+    /* El descuadre del cierre, si lo hubo. Es lo que uno viene a buscar
+       cuando repasa eventos viejos, y hasta ahora había que entrar a cada
+       uno para enterarse. Mismo color que en el detalle: ámbar, que acá
+       quiere decir "mirá este". */
+    const dif = turno.difference;
+    const descuadre = !abierto && Number.isFinite(dif) && dif !== 0
+      ? el('span', { class: 'dif-alerta', text: ` · caja ${dif > 0 ? '+' : ''}${formatearCLP(dif)}` })
+      : null;
 
     return el('li', { class: 'evento-item' }, [
       el('button', {
@@ -166,12 +201,16 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
         onclick: () => { estado.viendoId = turno.id; limpiarEdicion(); refrescar(); },
       }, [
         // span y no div: dentro de un <button> solo va contenido de texto.
+        bloqueFecha(d),
         el('span', { class: 'evento-datos' }, [
           el('span', { class: 'evento-cabeza' }, [
-            el('span', { class: 'evento-fecha', text: turnos.tituloDe(turno) }),
+            el('span', { class: 'evento-titulo', text: turnos.tituloDe(turno) }),
             abierto ? el('span', { class: 'chip chip-abierto', text: 'Abierto' }) : null,
           ].filter(Boolean)),
-          el('span', { class: 'fila-sub', text: sub }),
+          el('span', { class: 'fila-sub' }, [
+            el('span', { text: sub }),
+            descuadre,
+          ].filter(Boolean)),
         ]),
         /* El total es su propia columna a la derecha, y no la última cosa
            de la primera línea: ahí quedaba a la altura del título mientras

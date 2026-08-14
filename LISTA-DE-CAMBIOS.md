@@ -252,6 +252,23 @@ Lo que apareció:
   pantalla para decir "Efectivo"), y *Confirmar anulación* y *Cancelar*
   dejaron de ser dos botones del mismo porte: la jerarquía la da el
   tamaño, porque el color ya lo tiene tomado el rojo de "destructivo".
+- **La lista de eventos**, que es la portada de la app y era su pantalla
+  más pobre: un título, un botón y filas de dos renglones grises. Ahora
+  cada fila arranca con la **fecha como bloque de calendario** —día grande,
+  mes debajo—, que es la columna por la que uno busca un evento y estaba
+  disuelta en la línea de abajo entre la hora y el número de ventas. El
+  año solo aparece cuando no es el de hoy: escrito en todas las filas es
+  lo que menos distingue una de otra, y ausente su presencia avisa que ese
+  evento es de otra temporada.
+  - **El descuadre del cierre entra en la fila** (`caja -$1.000`, en
+    ámbar). Es lo que uno viene a buscar cuando repasa eventos viejos, y
+    hasta ahora había que entrar a cada uno para enterarse. Sale de
+    `Shift.difference`, que ya estaba cargado: no cuesta una consulta.
+  - **La fila entera se enciende al pasar por encima**, en vez de teñirse
+    el título: el objetivo del click es la fila.
+  - El encabezado *Eventos anteriores* repetía el título de la pantalla y
+    además mentía si había uno abierto. Pasa a **Historial**, con el
+    contador de eventos en un chip, como el resto de los bloques.
 
 ---
 
