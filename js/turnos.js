@@ -150,23 +150,17 @@ export async function listarTurnos() {
 export const obtenerTurno = (id) => db.obtener(STORE, id);
 
 /* Devuelve el turno abierto, o null si no hay ninguno.
-   Ojo: esto NO abre un turno solo. La apertura es un acto deliberado,
-   porque es donde se declara el efectivo inicial y se fotografía el
-   stock. Para el caso en que alguien se olvidó de abrirlo, ver
-   turnoActual() acá abajo. */
+
+   Ojo: esto NO abre un turno solo, y nada más en la app lo hace. Hubo una
+   turnoActual() que abría uno con efectivo inicial en cero si la caja
+   intentaba cobrar sin evento, para no bloquear una venta con gente
+   esperando. Se eliminó: ese evento nacía roto —el efectivo inicial es
+   inmutable, así que jamás iba a cuadrar— y era alcanzable con dos
+   ventanas abiertas y un click. La apertura es un acto deliberado, que es
+   donde se declara el efectivo y se fotografía el stock. */
 export async function turnoAbierto() {
   const turnos = await db.obtenerTodos(STORE);
   return turnos.find((t) => t.closedAt == null) ?? null;
-}
-
-/* Igual que turnoAbierto, pero si no hay ninguno abre uno con efectivo
-   inicial 0. Lo usa la caja para no bloquear una venta si alguien se
-   olvidó de abrir el turno: en pleno evento, con gente esperando, negarse
-   a vender sería peor. Ese 0 queda así hasta el cierre: el efectivo
-   inicial no se puede corregir una vez que el evento arrancó, para que
-   el arqueo compare siempre contra lo que realmente entró a la caja. */
-export async function turnoActual() {
-  return (await turnoAbierto()) ?? abrirTurno({ openingFloat: 0 });
 }
 
 /* Cierra el evento: guarda el efectivo contado y el conteo del inventario,

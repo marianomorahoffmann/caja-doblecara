@@ -22,14 +22,16 @@ import * as variantes from './variantes.js';
 import * as ventas from './ventas.js';
 import * as turnos from './turnos.js';
 
-export function montarVistaCaja(contenedor) {
+export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
   const estado = {
     carrito: new Map(),        // variantId -> cantidad
     modoPago: 'simple',        // 'simple' | 'mixto'
     paymentMethod: 'EFECTIVO', // medio elegido en modo simple
     efectivoRecibido: '',      // para el vuelto en efectivo (modo simple)
     montosMixtos: {},          // método -> monto (texto), en modo mixto
-    mensaje: null,             // { tipo: 'ok'|'error', texto }
+    // { tipo: 'ok'|'error', texto, accion? }. La acción es un botón dentro
+    // del aviso, para cuando el mensaje tiene una salida concreta.
+    mensaje: null,
     /* Hay un cobro en curso. Existe para que un segundo click no arranque
        una SEGUNDA venta mientras la primera todavía está guardando: ver
        la explicación completa en cobrar(). */
@@ -75,11 +77,12 @@ export function montarVistaCaja(contenedor) {
     ]);
   }
 
-  function banner({ tipo, texto }) {
+  function banner({ tipo, texto, accion }) {
     return el('div', { class: `banner-caja banner-${tipo}`, role: 'status' }, [
       el('span', { text: texto }),
+      accion ? el('button', { class: 'btn btn-sm', text: accion.texto, onclick: accion.onclick }) : null,
       el('button', { class: 'banner-cerrar', 'aria-label': 'Cerrar', text: '×', onclick: () => { estado.mensaje = null; pintar(); } }),
-    ]);
+    ].filter(Boolean));
   }
 
   /* ---------- Catálogo ---------- */
@@ -406,8 +409,27 @@ export function montarVistaCaja(contenedor) {
           .map((p) => ({ method: p.valor, amount: Number(estado.montosMixtos[p.valor]) || 0 }))
           .filter((p) => p.amount > 0);
 
+    /* Sin evento abierto no se cobra. Antes se abría uno solo, con
+       efectivo inicial en cero, para no bloquear una venta con gente
+       esperando — pero ese evento nace roto: el efectivo inicial es
+       inmutable a propósito, así que NUNCA va a poder cuadrar.
+
+       Y es alcanzable sin hacer nada raro: dos ventanas abiertas (o la
+       PWA instalada más la pestaña del navegador), se cierra el evento
+       en una, la otra sigue mostrando la caja, y un click en Cobrar
+       crea el fantasma. Abrirlo bien son dos clicks. */
+    const turno = await turnos.turnoAbierto();
+    if (!turno) {
+      estado.mensaje = {
+        tipo: 'error',
+        texto: 'No hay ningún evento abierto: la venta no se registró.',
+        accion: { texto: 'Abrir un evento', onclick: () => alFaltarEvento?.() },
+      };
+      pintar();
+      return;
+    }
+
     try {
-      const turno = await turnos.turnoActual();
       await ventas.registrarVenta({ lineas, payments, shiftId: turno.id });
 
       // Mensaje de confirmación. En simple con efectivo, muestra el vuelto;

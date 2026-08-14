@@ -294,7 +294,7 @@ Lo que apareció al aplicarlo:
   angulares: sin ellas, "Abres Evento del 14 de agosto con $30.000…" se lee
   corrido.
 
-### C4 — El evento fantasma `ACORDADO`
+### C4 — El evento fantasma `HECHO`
 
 `js/turnos.js:110` abre un evento solo, con efectivo inicial en cero, si
 alguien cobra sin evento abierto. Ese evento **nunca va a poder cuadrar**: el
@@ -306,6 +306,19 @@ click en Cobrar crea el fantasma.
 
 Pasa a fallar con un mensaje y llevar a Apertura. No es negarse a vender —son
 dos clicks— y evita el único caso donde la app produce un dato que nace roto.
+
+Lo que apareció al aplicarlo:
+
+- **Lleva a Apertura con un botón, no saltando solo.** Un salto automático
+  deja a alguien parado en otra pantalla sin saber por qué; el aviso dice qué
+  pasó y el botón hace el viaje. Es el mismo click.
+- **El carrito sobrevive**, que es lo que hace que esto no sea negarse a
+  vender: al volver de la apertura la venta sigue armada y Cobrar la registra.
+  Verificado reproduciendo el caso entero (carrito, cierre por detrás, Cobrar,
+  abrir, cobrar de nuevo): no queda ningún evento de más y la venta entra una
+  sola vez.
+- `turnoActual()` se eliminó entera. Era la única función de la app que abría
+  un evento sin que nadie lo pidiera.
 
 ### C5 — La comisión, solo por evento `ACORDADO`
 

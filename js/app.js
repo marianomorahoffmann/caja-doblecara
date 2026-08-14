@@ -312,7 +312,9 @@ async function iniciar() {
       alAbrir: () => irA('caja'),
       alCancelar: () => irA('eventos'),
     }),
-    caja: montarVistaCaja(seccion('caja')),
+    // Cobrar sin evento abierto ya no abre uno solo (ver turnos.js): la
+    // caja avisa y ofrece ir a abrirlo, con el carrito intacto.
+    caja: montarVistaCaja(seccion('caja'), { alFaltarEvento: () => irA('apertura') }),
     ventas: montarVistaVentas(seccion('ventas')),
     /* conRegistro: en la fase de venta el catálogo ya está en uso, así que
        cada cambio pide motivo y queda en la bitácora. En la apertura no

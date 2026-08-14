@@ -949,6 +949,10 @@ body {
   margin-bottom: var(--space-4);
   background: var(--surface-alt);
 }
+/* El texto se queda con el espacio sobrante, así el botón de acción —si
+   lo hay— y la × quedan juntos a la derecha en vez de repartirse la
+   fila. */
+.banner-caja > span { flex: 1; }
 .banner-ok    { border-left: 3px solid var(--ok); }
 .banner-error { border-left: 3px solid var(--error); }
 .banner-cerrar {
