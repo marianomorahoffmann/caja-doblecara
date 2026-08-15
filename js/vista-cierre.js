@@ -65,7 +65,7 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
 
   function vistaConteo() {
     const inputEfectivo = el('input', {
-      id: 'conteo-monto', type: 'number', class: 'input input-num',
+      id: 'conteo-monto', type: 'number', class: 'input input-num input-destacado',
       min: 0, step: 1000, value: estado.conteoMonto, placeholder: '0',
     });
     inputEfectivo.addEventListener('input', () => {
@@ -108,12 +108,13 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
         el('span', { text: ' Que haya diferencias es normal.' }),
       ]),
 
+      /* La casilla va grande, y el título se va: es EL número de esta
+         pantalla y la etiqueta ya lo nombra. Con el h3 arriba y una
+         casilla de 7rem en un rincón, el bloque era un recuadro de ancho
+         completo casi vacío que no se parecía a lo importante que es. */
       el('div', { class: 'tarjeta bloque' }, [
-        el('h3', { class: 'form-titulo', text: 'Efectivo contado' }),
-        // Etiqueta arriba y campo abajo, como en la apertura: una
-        // 'linea-calculo' es para mostrar un resultado, no para pedir uno.
         el('div', { class: 'campo' }, [
-          el('label', { for: 'conteo-monto', text: 'Cuánto hay en la caja' }),
+          el('label', { for: 'conteo-monto', text: 'Efectivo contado en la caja' }),
           inputEfectivo,
         ]),
       ]),
@@ -139,7 +140,10 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
           .filter((p) => p.variantes.length > 0)
           .map((producto) => el('div', { class: 'conteo-producto' }, [
             el('div', { class: 'conteo-producto-nombre', text: producto.name }),
-            el('div', { class: 'grilla-tallas' }, producto.variantes.map((variante) => {
+            /* La etiqueta de talla solo si hay más de una que distinguir:
+               un producto sin tallas mostraba "Única" encima de su casilla,
+               que no desambigua nada y agrega un renglón por producto. */
+            el('div', { class: 'grilla-tallas' }, producto.variantes.map((variante, _i, todas) => {
               const input = el('input', {
                 type: 'number', class: 'qty', min: 0, step: 1,
                 value: estado.conteoStock[variante.id] ?? '',
@@ -150,9 +154,11 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
                 alTipear();
               });
               return el('label', { class: 'grilla-talla' }, [
-                el('span', { class: 'grilla-talla-label', text: variante.size || 'Única' }),
+                todas.length > 1
+                  ? el('span', { class: 'grilla-talla-label', text: variante.size || 'Única' })
+                  : null,
                 input,
-              ]);
+              ].filter(Boolean));
             })),
           ])),
       ]));

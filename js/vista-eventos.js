@@ -340,7 +340,12 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
         el('span', { class: 'precio fuerte', text: comision > 0 ? '−' + formatearCLP(comision) : '—' }),
       ]),
 
-      el('div', { class: 'form-fila' }, [
+      /* El control se va al borde derecho, donde están los montos que
+         modifica. La etiqueta sigue pegada arriba de su casilla —que es
+         como se pide un dato acá—, pero el bloque entero alineado a la
+         izquierda dejaba la casilla debajo de la palabra "Comisión" y a
+         media tarjeta del número que cambia. */
+      el('div', { class: 'form-fila form-fila-derecha' }, [
         el('div', { class: 'campo' }, [
           el('label', { for: 'comision-evento', text: 'Porcentaje (%)' }),
           input,

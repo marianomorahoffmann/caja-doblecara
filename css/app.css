@@ -286,8 +286,28 @@ body {
   border-bottom: 1px solid var(--border);
   padding-bottom: var(--space-2);
 }
-.conteo-producto { margin-bottom: var(--space-4); }
-.conteo-producto-nombre { font-weight: 600; margin-bottom: var(--space-2); font-size: 0.92rem; }
+/* El nombre y sus casillas, en la MISMA fila.
+   Apilados —nombre arriba, casillas abajo— cada producto ocupaba cuatro
+   renglones para pedir un número, la tarjeta quedaba vacía en sus tres
+   cuartas partes de la derecha, y contar veinte productos era una
+   pantalla y media de scroll. En fila, cada producto es un renglón y las
+   casillas caen todas en la misma columna, que además es lo que permite
+   ir bajando sin buscar dónde escribir. */
+.conteo-producto {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+.conteo-producto:last-child { border-bottom: none; }
+.conteo-producto-nombre { font-weight: 600; font-size: 0.92rem; min-width: 0; }
+
+/* Las etiquetas de talla se van arriba de su casilla solo cuando el
+   producto tiene más de una: para "Única" el renglón sobra. */
+.conteo-producto .grilla-tallas { justify-content: flex-end; }
 
 /* ---------- Descuadres del inventario ---------- */
 
@@ -605,6 +625,11 @@ body {
   align-items: flex-end;
 }
 
+/* Una fila de campos pegada al borde derecho, para cuando lo que se
+   edita son los montos que están justo arriba (la comisión del evento):
+   así la casilla cae en la misma columna que las cifras. */
+.form-fila-derecha { justify-content: flex-end; }
+
 .campo { display: flex; flex-direction: column; gap: var(--space-2); }
 /* El campo que "crece" se come el espacio sobrante de la fila (el nombre
    del producto), mientras los numericos se quedan angostos. */
@@ -632,6 +657,17 @@ body {
 /* Un precio o una cantidad no necesitan ancho; fijarlo evita que un
    campo de cuatro digitos ocupe media pantalla. */
 .input-num { width: 7rem; }
+
+/* La excepción: cuando el campo ES el asunto de la pantalla (el efectivo
+   contado del cierre). Mono y grande, del porte de los montos que la app
+   muestra en sus totales, para que se lea como el número que es y no
+   como un dato más de un formulario. */
+.input-destacado {
+  width: 10rem;
+  min-height: 56px;
+  font-family: var(--font-mono);
+  font-size: 1.5rem;
+}
 
 .form-acciones { display: flex; gap: var(--space-3); margin-top: var(--space-4); }
 
@@ -1095,11 +1131,19 @@ body {
 .venta-toggle {
   flex: 1; min-width: 0;
   display: flex; align-items: center; gap: var(--space-3);
-  padding: 0;
-  background: none; border: none; color: inherit; font: inherit;
+  margin: 0 calc(var(--space-2) * -1);
+  padding: var(--space-2);
+  border: none; border-radius: var(--radius-sm);
+  background: none; color: inherit; font: inherit;
   text-align: left; cursor: pointer;
+  transition: background-color var(--t);
 }
 .venta-chevron { color: var(--text-faint); font-size: 1.1rem; line-height: 1; }
+/* Se enciende la fila entera, igual que en la lista de eventos: iluminar
+   solo el chevron obliga a descubrir que la fila se abre. El botón de
+   anular queda afuera del área encendida, que es correcto: no es parte
+   de lo que este click hace. */
+.venta-toggle:hover { background: var(--surface-alt); }
 .venta-toggle:hover .venta-chevron { color: var(--text); }
 
 .venta-datos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

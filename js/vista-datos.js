@@ -30,12 +30,16 @@ import * as respaldoAuto from './respaldo-auto.js';
 import * as diagnostico from './diagnostico.js';
 import * as instalar from './instalar.js';
 
-// Nombres legibles de cada almacén, para el resumen.
+/* Nombres legibles de cada almacén, para el resumen. Son los nombres de
+   la INTERFAZ, no los del modelo: 'shifts' se llama Turno en la base y en
+   el código —calcado del esquema de la tienda—, pero en pantalla siempre
+   fue Evento, y este contador era el único lugar donde asomaba la palabra
+   de adentro. */
 const ETIQUETAS = {
   bands: 'Bandas',
   products: 'Productos',
   variants: 'Tallas',
-  shifts: 'Turnos',
+  shifts: 'Eventos',
   sales: 'Ventas',
   saleItems: 'Líneas vendidas',
   movements: 'Movimientos',

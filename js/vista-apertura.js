@@ -81,25 +81,25 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
         el('h2', { text: 'Abrir un evento' }),
       ]),
 
+      /* Los dos datos de la apertura, en una fila y en una sola tarjeta.
+         ------------------------------------------------------------
+         Eran dos tarjetas de ancho completo con un campo cada una, y no
+         se parecían en nada: la del nombre con el input estirado de lado
+         a lado, la del monto con una casilla de 7rem perdida a la
+         izquierda de un recuadro vacío. Juntas, el nombre se come el
+         sobrante y el monto se queda angosto, que es lo que cada uno
+         necesita; y las etiquetas cargan lo que decían los títulos, así
+         que se van de paso dos renglones de explicación. */
       el('div', { class: 'tarjeta bloque' }, [
-        el('h3', { class: 'form-titulo', text: 'Nombre del evento' }),
-        el('div', { class: 'campo' }, [
-          el('label', { for: 'apertura-titulo', text: 'Para identificarlo en la lista' }),
-          inputTitulo,
-        ]),
-      ]),
-
-      el('div', { class: 'tarjeta bloque' }, [
-        el('h3', { class: 'form-titulo', text: 'Efectivo en la caja' }),
-        /* Un 'campo' —etiqueta arriba, campo abajo— y no una 'linea-calculo'.
-           Aquella es para mostrar un resultado y por eso manda el número al
-           extremo opuesto de la tarjeta; usada para PEDIR un dato dejaba la
-           etiqueta y su casilla a media pantalla de distancia, y al lado de
-           la tarjeta del nombre (que sí es un campo) las dos no parecían
-           hermanas. */
-        el('div', { class: 'campo' }, [
-          el('label', { for: 'apertura-monto', text: 'Con cuánto arrancas' }),
-          input,
+        el('div', { class: 'form-fila' }, [
+          el('div', { class: 'campo campo-crece' }, [
+            el('label', { for: 'apertura-titulo', text: 'Nombre del evento' }),
+            inputTitulo,
+          ]),
+          el('div', { class: 'campo' }, [
+            el('label', { for: 'apertura-monto', text: 'Efectivo en la caja' }),
+            input,
+          ]),
         ]),
         // El aviso de que no se puede cambiar vive en la confirmación, que
         // es el momento en que importa. Acá era el mismo texto dos veces.

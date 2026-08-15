@@ -269,6 +269,34 @@ Lo que apareció:
   - El encabezado *Eventos anteriores* repetía el título de la pantalla y
     además mentía si había uno abierto. Pasa a **Historial**, con el
     contador de eventos en un chip, como el resto de los bloques.
+- **La apertura, en una tarjeta y no en dos.** Eran dos recuadros de ancho
+  completo con un campo cada uno, y no se parecían en nada: el del nombre
+  con el input estirado de lado a lado, el del monto con una casilla de
+  7rem perdida a la izquierda de un rectángulo vacío. En una fila, el
+  nombre se come el sobrante y el monto se queda angosto. Las etiquetas
+  cargan lo que decían los títulos, así que se fueron dos renglones más.
+- **El conteo del cierre, un producto por renglón.** El nombre y sus
+  casillas iban apilados: cuatro renglones por producto para pedir un
+  número, tres cuartas partes de la tarjeta vacías a la derecha, y contar
+  veinte productos era una pantalla y media. Ahora van en la misma fila,
+  con las casillas alineadas en columna. La etiqueta de talla aparece solo
+  cuando hay más de una: *Única* encima de su casilla no desambigua nada.
+- **El efectivo contado va grande** (`.input-destacado`). Es EL número de
+  esa pantalla y estaba pedido con la misma casilla de 7rem que un precio
+  cualquiera, en un bloque de ancho completo casi vacío.
+- **El porcentaje de comisión se alinea con los montos que modifica.** El
+  bloque editable quedaba a la izquierda, con la casilla debajo de la
+  palabra "Comisión" y a media tarjeta del número que cambia.
+- **Las filas del registro de ventas se encienden enteras**, como las de
+  eventos. Iluminar solo el chevron obligaba a descubrir que la fila abre.
+- El contador de Configuración decía **Turnos**: es el nombre del modelo
+  (calcado del esquema de la tienda), y era el único lugar donde asomaba
+  en pantalla. Dice *Eventos*, como el resto de la app.
+
+**Revisado y dejado como estaba:** el informe en PDF, el detalle de un
+evento pasado, el panel de Configuración, el estado vacío de la lista de
+eventos y el *Recibí* del vuelto —que ya usaba `.fila-monto` y cae en la
+misma columna que el *Vuelto*—.
 
 ---
 
