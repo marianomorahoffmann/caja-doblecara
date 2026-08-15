@@ -21,12 +21,14 @@
 import { el, formatearCLP } from './ui.js';
 import * as turnos from './turnos.js';
 import * as informe from './informe.js';
-import * as movimientos from './movimientos.js';
-import * as bandas from './bandas.js';
 import * as instalar from './instalar.js';
 import * as ventasDom from './ventas.js';
 import * as ajustes from './ajustes.js';
-import { bloqueResumen, bloquePorBanda, bloqueEfectivo, bloqueMovimientos, crearListaVentas, claseTono } from './piezas-evento.js';
+/* Tres cosas y no siete: desde que la pantalla del evento se arma en
+   piezas-evento.js, acá no se nombra ningún bloque suelto. Los tonos y
+   los movimientos también se piden allá (cargarEvento), así que sus
+   módulos ya no hacen falta en este archivo. */
+import { cargarEvento, bloquesDeEvento, crearListaVentas } from './piezas-evento.js';
 
 export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}) {
   const estado = {
@@ -65,21 +67,10 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
     ));
 
     if (estado.viendoId) {
+      // La misma carga que usa la pantalla de Ventas: un evento se lee
+      // igual se lo esté vendiendo o revisando (ver piezas-evento.js).
       const turno = await turnos.obtenerTurno(estado.viendoId);
-      detalle = turno
-        ? {
-            turno,
-            resumen: await turnos.resumenTurno(turno),
-            movimientos: await movimientos.listarDeTurno(turno.id),
-            // La comisión que rige para este evento: la suya, o la última
-            // que se usó si todavía no se decidió ninguna.
-            pctComision: await turnos.comisionDeTurno(turno),
-            // Los tonos salen del catálogo de HOY, no del evento: una
-            // banda que sigue existiendo se ve del mismo color acá que
-            // en la caja, y una borrada se queda sin tono.
-            tonos: bandas.tonosPorNombre(await bandas.listarBandas()),
-          }
-        : null;
+      detalle = turno ? await cargarEvento(turno) : null;
       if (!detalle) estado.viendoId = null;
     } else {
       detalle = null;
@@ -284,13 +275,11 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
       ]),
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
       estado.aviso ? el('p', { class: 'ayuda ayuda-ok', role: 'status', text: estado.aviso }) : null,
-      bloqueResumen(turno, resumen),
-      bloquePorBanda(resumen, { pctComision: detalle.pctComision, tonos: detalle.tonos }),
-      bloqueComision(turno, resumen),
-      bloqueEfectivo(turno, resumen),
-      bloqueInventario(turno),
-      listaVentas.nodo(resumen),
-      bloqueMovimientos(detalle.movimientos, { tonos: detalle.tonos }),
+      ...bloquesDeEvento(detalle, {
+        listaVentas,
+        revision: true,
+        comision: bloqueComision(turno, resumen),
+      }),
     ];
   }
 
@@ -382,36 +371,6 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
         estado.error = err.message;
         pintar();
       });
-  }
-
-  /* Cómo cerró el inventario. Se muestran solo las tallas que no
-     cuadraron: si están todas bien, alcanza con decirlo en una línea. */
-  function bloqueInventario(turno) {
-    const stock = turno.closingStock ?? [];
-    if (stock.length === 0) return null;
-
-    const descuadres = stock.filter((s) => s.diferencia !== 0);
-
-    return el('div', { class: 'tarjeta bloque' }, [
-      el('h3', { class: 'form-titulo', text: 'Inventario al cerrar' }),
-      descuadres.length === 0
-        ? el('p', { class: 'ayuda ayuda-ok', text: `Las ${stock.length} tallas contadas cuadraron con lo esperado.` })
-        : el('div', {}, [
-            el('p', { class: 'ayuda', text: `${stock.length - descuadres.length} de ${stock.length} tallas cuadraron. Estas no:` }),
-            el('ul', { class: 'lista-descuadres' }, descuadres.map((s) => el('li', { class: 'descuadre' }, [
-              el('div', { class: 'descuadre-datos' }, [
-                el('span', { class: 'descuadre-nombre', text: `${s.productName} · ${s.talla}` }),
-                el('span', { class: 'fila-sub banda-nombre' + claseTono(detalle.tonos, s.bandName), text: s.bandName ?? '' }),
-              ]),
-              el('span', { class: 'descuadre-num', text: `esperado ${s.esperado}` }),
-              el('span', { class: 'descuadre-num', text: `contado ${s.contado}` }),
-              el('span', {
-                class: 'descuadre-dif ' + (s.diferencia < 0 ? 'dif-alerta' : 'dif-sobra'),
-                text: (s.diferencia > 0 ? '+' : '') + s.diferencia,
-              }),
-            ]))),
-          ]),
-    ]);
   }
 
   // Los datos los pide el router al mostrar la pantalla (ver app.js).

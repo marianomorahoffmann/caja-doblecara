@@ -502,7 +502,8 @@ js/instalar.js          la oferta de instalar la PWA, compartida por dos pantall
 js/exportar.js          salida de datos: respaldo .json y restauración
 js/informe.js           informe del evento en PDF (window.print), por destinatario
 js/respaldo-auto.js     copia automática a una carpeta real, cada 15 minutos
-js/piezas-evento.js     bloques compartidos: resumen, efectivo, ventas, movimientos
+js/piezas-evento.js     la pantalla de un evento: sus bloques y cómo se arma
+                        (la comparten la fase de venta y el detalle de uno pasado)
 js/diagnostico.js       los seis chequeos de "¿funciona sin internet?"
 js/vista-eventos.js     FASE 1 — lista de eventos y detalle de uno pasado
 js/vista-apertura.js    FASE 1b — efectivo inicial y revisión del stock

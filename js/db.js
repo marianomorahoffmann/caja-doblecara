@@ -335,7 +335,13 @@ export async function eliminar(store, id) {
    que movimientos.js existe para impedir.
 
    Acepta varios almacenes porque borrar un producto toca dos (el producto
-   y sus variantes) y tampoco puede quedar por la mitad. */
+   y sus variantes) y tampoco puede quedar por la mitad.
+
+   Es tambien lo que usa el cierre de un evento: el evento con su conteo y
+   el stock de cada variante en lo que se conto, todo junto. Hubo para eso
+   una guardarConVariantes(store, registro, variantes) con su propia
+   transaccion, que era este mismo lote con la forma fija — un registro
+   aca, variantes alla, nada que borrar— y un solo llamador. */
 export async function escribirLote(operaciones) {
   const nombres = [...new Set(operaciones.map((o) => o.store))];
   // Sin almacenes no hay nada que hacer, y db.transaction([]) es un error.
@@ -386,28 +392,6 @@ export async function guardarConfig(clave, valor) {
 export async function leerConfig(clave) {
   const registro = await obtener(STORES.CONFIG, clave);
   return registro?.valor;
-}
-
-/* Guarda un registro y, en la MISMA transaccion, actualiza variantes.
-   ------------------------------------------------------------
-   Lo usa el cierre de un evento: se guarda el evento con su conteo y se
-   deja el stock de cada variante en lo que se conto, todo junto. Si
-   fueran dos operaciones separadas y algo fallara en el medio, el evento
-   quedaria cerrado con un stock que no corresponde — o al reves. */
-export async function guardarConVariantes(store, registro, variantesActualizadas = []) {
-  const db = await abrir();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([store, STORES.VARIANTES], 'readwrite');
-
-    tx.objectStore(store).put(registro);
-
-    const storeVariantes = tx.objectStore(STORES.VARIANTES);
-    for (const variante of variantesActualizadas) storeVariantes.put(variante);
-
-    tx.oncomplete = () => resolve(registro);
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
-  });
 }
 
 /* Reemplaza TODO el contenido de la base por el de un respaldo.

@@ -527,15 +527,34 @@ primero obliga a prorratear entre bandas, que es maquinaria nueva.
 
 Sin efecto visible.
 
-### D1 — Fusionar `vista-ventas.js` con el detalle de evento `ACORDADO`
+### D1 — Fusionar `vista-ventas.js` con el detalle de evento `HECHO`
 
-Son la misma pantalla con distintos bloques. Ya comparten `piezas-evento.js`;
-les falta el último paso. Evita que un arreglo en una se olvide en la otra.
+Eran la misma pantalla con distintos bloques. Compartían las piezas, pero
+cada vista elegía cuáles poner, en qué orden, y pedía sus datos por su
+cuenta: sumar un bloque en una y olvidarlo en la otra era cuestión de
+tiempo.
 
-### D2 — Fusionar `db.guardarConVariantes` con `db.escribirLote` `ACORDADO`
+Ahora `piezas-evento.js` tiene también **cómo se arma la pantalla entera**:
+`cargarEvento(turno)` trae todo lo que cualquiera de las dos necesita, y
+`bloquesDeEvento(datos, { listaVentas, revision, comision })` devuelve los
+bloques en orden. Las dos vistas llaman a lo mismo y se diferencian en un
+flag.
 
-El primero tiene un solo llamador (`js/turnos.js:192`) y es el segundo con
-forma fija.
+- `revision` **no** es "el evento está cerrado": se puede estar revisando
+  uno abierto. Mientras se vende interesa qué está pasando; al revisar,
+  además, cómo se reparte y cómo cerró.
+- La comisión llega armada desde afuera porque es el único bloque con
+  estado propio (lo que se está tecleando) y con permiso de escritura.
+- `bloqueInventario` se mudó de `vista-eventos.js` a las piezas, que es
+  donde vivían sus hermanos.
+
+### D2 — Fusionar `db.guardarConVariantes` con `db.escribirLote` `HECHO`
+
+El primero tenía un solo llamador (el cierre de evento) y era el segundo
+con la forma fija: un registro acá, variantes allá, nada que borrar. El
+cierre pasa a `escribirLote` con esas dos operaciones y la función se va;
+la atomicidad es la misma, porque era la misma transacción escrita dos
+veces.
 
 ---
 

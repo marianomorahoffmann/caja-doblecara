@@ -5,24 +5,22 @@
    cuánto entró por cada medio, cuánto efectivo debería haber en el
    cajón, y la lista de ventas para poder anular alguna.
 
-   Usa los mismos bloques que el detalle de un evento pasado (ver
-   piezas-evento.js), pero acá van editables: el evento está abierto.
+   Es la misma pantalla que el detalle de un evento pasado, con dos
+   diferencias: acá la lista de ventas deja anular —el evento está
+   abierto— y no se muestran los bloques de revisión. Qué bloques van y
+   con qué datos lo decide bloquesDeEvento (piezas-evento.js), que es de
+   donde salen las dos pantallas.
    ============================================================ */
 
 import { el } from './ui.js';
 import * as turnos from './turnos.js';
 import * as ventas from './ventas.js';
-import * as movimientos from './movimientos.js';
-import * as bandas from './bandas.js';
-import { bloqueResumen, bloqueEfectivo, bloqueMovimientos, crearListaVentas } from './piezas-evento.js';
+import { cargarEvento, bloquesDeEvento, crearListaVentas } from './piezas-evento.js';
 
 export function montarVistaVentas(contenedor) {
   const estado = { error: null };
 
-  let turno = null;
-  let resumen = null;
-  let movs = [];
-  let tonos = new Map();   // nombre de banda -> su color, igual que en la caja
+  let datos = null;   // lo que devuelve cargarEvento, o null si no hay evento
 
   const listaVentas = crearListaVentas({
     alAnular: anular,
@@ -30,15 +28,13 @@ export function montarVistaVentas(contenedor) {
   });
 
   async function refrescar() {
-    turno = await turnos.turnoAbierto();
-    resumen = turno ? await turnos.resumenTurno(turno) : null;
-    movs = turno ? await movimientos.listarDeTurno(turno.id) : [];
-    tonos = bandas.tonosPorNombre(await bandas.listarBandas());
+    const turno = await turnos.turnoAbierto();
+    datos = turno ? await cargarEvento(turno) : null;
     pintar();
   }
 
   function pintar() {
-    if (!turno) {
+    if (!datos) {
       contenedor.replaceChildren(el('p', { class: 'vacio', text: 'No hay ningún evento abierto.' }));
       return;
     }
@@ -48,10 +44,7 @@ export function montarVistaVentas(contenedor) {
         el('h2', { text: 'Ventas del evento' }),
       ]),
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
-      bloqueResumen(turno, resumen),
-      bloqueEfectivo(turno, resumen),
-      listaVentas.nodo(resumen),
-      bloqueMovimientos(movs, { tonos }),
+      ...bloquesDeEvento(datos, { listaVentas }),
     ].filter(Boolean));
   }
 

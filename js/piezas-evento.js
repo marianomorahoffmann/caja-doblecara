@@ -11,12 +11,21 @@
    Son los mismos bloques con distintos permisos, así que viven acá
    una sola vez y cada pantalla decide qué habilita. Duplicarlos
    habría significado que un arreglo en uno se olvidara en el otro.
+
+   Acá vive también **cómo se arma la pantalla entera** (cargarEvento y
+   bloquesDeEvento, al final). Cuando cada vista elegía sus bloques y
+   pedía sus datos por su cuenta, lo compartido eran las piezas pero no
+   el orden ni la carga: agregar un bloque al evento en curso y olvidarlo
+   en el detalle —o al revés— era cuestión de tiempo. Ahora las dos
+   pantallas llaman a la misma función y se diferencian en un flag.
    ============================================================ */
 
 import { el, formatearCLP } from './ui.js';
 import * as ventas from './ventas.js';
 import * as movimientos from './movimientos.js';
 import * as ajustes from './ajustes.js';
+import * as turnos from './turnos.js';
+import * as bandas from './bandas.js';
 
 /* Clase con el tono de una banda, para pintarla del mismo color que en
    la caja. Estos bloques trabajan sobre snapshots —una venta o un
@@ -153,11 +162,12 @@ export function bloqueResumen(turno, resumen, { titulo } = {}) {
    unidades y total, sin dos columnas de ceros.
    ------------------------------------------------------------ */
 export function bloquePorBanda(resumen, { pctComision = 0, tonos = new Map() } = {}) {
-  const bandas = resumen.porBanda ?? [];
+  // 'deBandas' y no 'bandas': el módulo de bandas se importa arriba.
+  const deBandas = resumen.porBanda ?? [];
   // Sin ventas activas no hay nada que liquidar: el bloque no se dibuja.
-  if (bandas.length === 0) return null;
+  if (deBandas.length === 0) return null;
 
-  const filas = bandas.map((b) => ({
+  const filas = deBandas.map((b) => ({
     ...b,
     comision: ajustes.comisionSobre(b.baseTarjeta ?? 0, pctComision),
   }));
@@ -166,7 +176,7 @@ export function bloquePorBanda(resumen, { pctComision = 0, tonos = new Map() } =
   return el('div', { class: 'tarjeta bloque' }, [
     el('div', { class: 'bloque-cabecera' }, [
       el('h3', { class: 'form-titulo', text: 'Ventas por banda' }),
-      el('span', { class: 'chip', text: `${bandas.length} banda${bandas.length === 1 ? '' : 's'}` }),
+      el('span', { class: 'chip', text: `${deBandas.length} banda${deBandas.length === 1 ? '' : 's'}` }),
     ]),
     el('table', { class: 'tabla-medios' }, [
       el('thead', {}, el('tr', {}, [
@@ -187,6 +197,40 @@ export function bloquePorBanda(resumen, { pctComision = 0, tonos = new Map() } =
         conComision ? el('td', { class: 'num fuerte', text: formatearCLP(b.total - b.comision) }) : null,
       ].filter(Boolean)))),
     ]),
+  ]);
+}
+
+/* ------------------------------------------------------------
+   Inventario al cerrar: qué talla no cuadró
+   ------------------------------------------------------------
+   Solo las que no cuadraron: si están todas bien, alcanza con decirlo
+   en una línea. Sin conteo guardado —un evento abierto— no hay bloque.
+   ------------------------------------------------------------ */
+export function bloqueInventario(turno, { tonos = new Map() } = {}) {
+  const stock = turno.closingStock ?? [];
+  if (stock.length === 0) return null;
+
+  const descuadres = stock.filter((s) => s.diferencia !== 0);
+
+  return el('div', { class: 'tarjeta bloque' }, [
+    el('h3', { class: 'form-titulo', text: 'Inventario al cerrar' }),
+    descuadres.length === 0
+      ? el('p', { class: 'ayuda ayuda-ok', text: `Las ${stock.length} tallas contadas cuadraron con lo esperado.` })
+      : el('div', {}, [
+          el('p', { class: 'ayuda', text: `${stock.length - descuadres.length} de ${stock.length} tallas cuadraron. Estas no:` }),
+          el('ul', { class: 'lista-descuadres' }, descuadres.map((s) => el('li', { class: 'descuadre' }, [
+            el('div', { class: 'descuadre-datos' }, [
+              el('span', { class: 'descuadre-nombre', text: `${s.productName} · ${s.talla}` }),
+              el('span', { class: 'fila-sub banda-nombre' + claseTono(tonos, s.bandName), text: s.bandName ?? '' }),
+            ]),
+            el('span', { class: 'descuadre-num', text: `esperado ${s.esperado}` }),
+            el('span', { class: 'descuadre-num', text: `contado ${s.contado}` }),
+            el('span', {
+              class: 'descuadre-dif ' + (s.diferencia < 0 ? 'dif-alerta' : 'dif-sobra'),
+              text: (s.diferencia > 0 ? '+' : '') + s.diferencia,
+            }),
+          ]))),
+        ]),
   ]);
 }
 
@@ -535,4 +579,60 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
   }
 
   return { nodo };
+}
+
+/* ============================================================
+   LA PANTALLA DE UN EVENTO, ARMADA UNA SOLA VEZ
+   ------------------------------------------------------------
+   Las dos pantallas que muestran un evento —la de Ventas, sobre el que
+   está abierto, y el detalle de uno pasado— son la misma pantalla con
+   distintos bloques. Compartían las piezas pero cada una elegía cuáles
+   poner, en qué orden, y pedía sus datos por su cuenta; con eso, sumar
+   un bloque en una y olvidarlo en la otra era cuestión de tiempo.
+   ============================================================ */
+
+/* Todo lo que necesita cualquiera de las dos pantallas, de una vez.
+   Que la carga sea única importa tanto como que lo sea el armado: si
+   cada vista pidiera lo suyo, un bloque nuevo funcionaría en una
+   pantalla y aparecería vacío en la otra. */
+export async function cargarEvento(turno) {
+  return {
+    turno,
+    resumen: await turnos.resumenTurno(turno),
+    movimientos: await movimientos.listarDeTurno(turno.id),
+    /* Los tonos salen del catálogo de HOY, no del evento: una banda que
+       sigue existiendo se ve del mismo color acá que en la caja, y una
+       borrada se queda sin tono. */
+    tonos: bandas.tonosPorNombre(await bandas.listarBandas()),
+    // La que rige para este evento: la suya, o la última usada si
+    // todavía no se decidió ninguna.
+    pctComision: await turnos.comisionDeTurno(turno),
+  };
+}
+
+/* Los bloques, en orden.
+
+   'revision' es la diferencia entre las dos pantallas, y no es el estado
+   del evento: se puede estar revisando uno abierto. Mientras se vende
+   interesa lo que está pasando —cuánto entró, cuánto hay en el cajón,
+   qué se vendió—; al revisar, además, cómo se reparte y cómo cerró. Por
+   eso el desglose por banda y el inventario del cierre no aparecen en la
+   caja: ahí serían dos tarjetas para mirar en un momento en el que no
+   se mira nada.
+
+   'comision' llega armado desde afuera porque es el único bloque con
+   estado propio (lo que se está tecleando) y con permiso de escritura.
+   Acá entra ya hecho, o null. */
+export function bloquesDeEvento(datos, { listaVentas, revision = false, comision = null } = {}) {
+  const { turno, resumen, movimientos: movs, tonos, pctComision } = datos;
+
+  return [
+    bloqueResumen(turno, resumen),
+    revision ? bloquePorBanda(resumen, { pctComision, tonos }) : null,
+    comision,
+    bloqueEfectivo(turno, resumen),
+    revision ? bloqueInventario(turno, { tonos }) : null,
+    listaVentas.nodo(resumen),
+    bloqueMovimientos(movs, { tonos }),
+  ].filter(Boolean);
 }

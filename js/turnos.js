@@ -241,7 +241,10 @@ export async function cerrarTurno(id, { countedCash, conteoFinal = [] }) {
   };
 
   // El evento cerrado y el stock ajustado entran juntos o no entran.
-  await db.guardarConVariantes(STORE, cerrado, variantesActualizadas);
+  await db.escribirLote([
+    { store: STORE, guardar: [cerrado] },
+    { store: db.STORES.VARIANTES, guardar: variantesActualizadas },
+  ]);
   return { turno: cerrado, resumen };
 }
 
