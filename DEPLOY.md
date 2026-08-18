@@ -20,7 +20,7 @@ Por eso, para probar de verdad: publicar en un hosting con HTTPS.
 python publicar.py
 ```
 
-Deja todo en `publicar/` (~356 KB). El script:
+Deja todo en `publicar/` (~540 KB). El script:
 
 - Copia solo lo que la app necesita para correr.
 - **Deja afuera `marca/`** — 1,5 MB de originales de la marca del colectivo,
@@ -34,15 +34,26 @@ Deja todo en `publicar/` (~356 KB). El script:
 
 ## 2. Subirlo
 
-**Netlify Drop** (lo más rápido): entrar a `app.netlify.com/drop` y arrastrar
-la carpeta `publicar/`. Da una URL `https://algo.netlify.app` en segundos.
-Hace falta una cuenta gratis para conservar el sitio.
+**Se publica solo, desde GitHub.** El sitio está conectado al repo: cada push a
+`main` dispara el build que describe `netlify.toml` (`python3 publicar.py`) y
+Netlify sirve lo que quedó en `publicar/`.
 
-Cualquier hosting de archivos estáticos con HTTPS sirve igual: Cloudflare
-Pages, Vercel, GitHub Pages.
+```bash
+git push
+```
+
+> ⚠️ **Arrastrar `publicar/` a Netlify ya no alcanza.** Desde que existe la API
+> (`netlify/functions/`, ver más abajo), un deploy manual sube **solo los
+> archivos estáticos**: las funciones se empaquetan durante el build, y
+> arrastrar una carpeta no ejecuta ningún build. El sitio quedaría sin `/api/*`
+> y sin ningún error visible hasta que algo lo llame.
+
+Entonces `python publicar.py` corriéndolo a mano sirve para una sola cosa: ver
+qué se va a publicar, y que la verificación del `PRECACHE` falle acá y no en el
+build.
 
 > ⚠️ Publicar deja la app accesible en internet para cualquiera que tenga la
-> URL. No hay datos adentro (las ventas viven en el navegador de cada
+> URL. Hoy no hay datos adentro (las ventas viven en el navegador de cada
 > dispositivo, no en el servidor), pero sí queda pública la interfaz y los
 > logos que están en `img/`.
 
@@ -52,8 +63,9 @@ Abrir la URL en cada equipo. En Chrome/Edge de Android y en Safari de iOS
 aparece la opción de **instalar** o "Agregar a pantalla de inicio". Una vez
 instalada, funciona sin señal.
 
-La pantalla de **Inicio** hace el diagnóstico: si todo está en verde, ese
-dispositivo puede operar offline.
+El panel de **Configuración** tiene el diagnóstico: si todo está en verde, ese
+dispositivo puede operar offline. Los chequeos corren al arrancar la app y se
+rehacen cada vez que se abre el panel.
 
 > **Cada dispositivo tiene su propia base de datos.** Los datos viven en el
 > navegador de cada equipo; no se sincronizan entre sí. Para pasar datos de
@@ -63,23 +75,50 @@ dispositivo puede operar offline.
 
 1. **Subir `CACHE_VERSION` en `sw.js`.** Sin esto los equipos siguen viendo
    la versión vieja para siempre.
-2. `python publicar.py`
-3. Arrastrar `publicar/` **a la pestaña Deploys del sitio ya existente**:
-   app.netlify.com → el sitio → **Deploys** → la zona que dice *"Need to
-   update your site? Drag and drop your site output folder here"*.
+2. `git push`
 
-> ⚠️ **No usar `app.netlify.com/drop` para actualizar.** Esa página crea un
-> sitio NUEVO cada vez, con una URL aleatoria. El sitio de siempre queda
-> intacto con la versión vieja, y como la app sigue abriendo sin errores,
-> parece que el deploy "no hizo nada" cuando en realidad fue a otro lado.
-> `/drop` sirve solo la primera vez.
+**Para confirmar que el deploy entró, preguntarle al propio servidor:**
 
-Para confirmar que entró, pedir un archivo que solo exista en la versión
-nueva (por ejemplo `https://<sitio>.netlify.app/js/instalar.js`). Si
-responde "Page not found", el deploy no llegó a ese sitio.
+```bash
+curl -s https://<sitio>/api/salud
+```
+
+Contesta `{"ok":true,"version":"ed07653"}` — los siete primeros caracteres del
+commit publicado. Si el commit no es el que acabás de subir, el build todavía
+no terminó o falló, y el log está en la pestaña **Deploys** del sitio.
+
+Que la app haya recibido los archivos nuevos es otra pregunta, y se contesta
+aparte:
+
+```bash
+curl -s https://<sitio>/sw.js | grep CACHE_VERSION
+```
 
 En los dispositivos aparece el aviso "Hay una versión nueva"; al tocar
-"Actualizar ahora" entra la nueva.
+"Actualizar ahora" entra la nueva. **Nunca se actualizan solos** — `sw.js` no
+llama a `skipWaiting()` a propósito, para que una versión nueva no entre a
+mitad de un evento.
+
+## 5. La API
+
+Hoy hay un solo endpoint, `GET /api/salud`, y no hace nada más que contestar
+que existe. Es la Fase 0 de `SINCRONIZACION.md`.
+
+- **El código vive en `netlify/functions/`** y no pasa por `publicar.py`: no
+  son archivos que se sirven, son código que Netlify empaqueta aparte desde el
+  repo. Por eso tampoco están en el `PRECACHE` de `sw.js`.
+- **El nombre del archivo es la ruta.** `netlify.toml` reescribe `/api/*` a
+  `/.netlify/functions/:splat` con una sola regla, así que un endpoint nuevo es
+  un archivo nuevo y nada más.
+- **El service worker no guarda nada bajo `/api/`.** Es la única excepción a
+  "cache first" en toda la app, y está explicada en `sw.js`.
+
+> **La API no existe en el servidor de desarrollo.** `python -m http.server`
+> sirve archivos y nada más: `/api/salud` responde 404 en `localhost`. Es lo
+> esperado, no un error. El día que haya que probar la API en local la
+> herramienta es `netlify dev` (que sí necesita Node instalado), y **no** un
+> endpoint falso escrito en Python: dos implementaciones del mismo endpoint
+> terminan discrepando justo cuando importa.
 
 ## Sobre el archivo `_headers`
 
@@ -96,8 +135,10 @@ y seguir viendo lo de antes.
 El costo es nulo: la app se descarga una vez y de ahí en adelante la sirve el
 service worker desde su propio caché.
 
-## Automatizar (opcional, más adelante)
+## Sobre `NODE_VERSION` en `netlify.toml`
 
-Si el repo se publica en GitHub, Netlify se puede conectar directo y
-republicar solo en cada push. Requiere que el sitio sirva desde `publicar/`,
-o mover la exclusión de `marca/` a la configuración del build.
+El build es Python; Node solo lo necesita el empaquetado de las funciones. La
+versión está fijada a propósito: el día que Netlify cambie su valor por
+defecto, esto no se entera. Una función que deja de compilar sola, en un
+proyecto que se toca cada varios meses, es de las cosas más caras de
+diagnosticar.

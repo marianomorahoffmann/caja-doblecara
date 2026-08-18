@@ -18,7 +18,7 @@
    se crea un cache distinto y el viejo se borra en 'activate'.
    REGLA: subir esta version cada vez que se modifique cualquier
    archivo de PRECACHE. Si no, la gente sigue viendo la version vieja. */
-const CACHE_VERSION = 'caja-doblecara-v56';
+const CACHE_VERSION = 'caja-doblecara-v57';
 
 /* Lista de archivos que se guardan en el momento de instalar.
    Todo lo que la app necesita para arrancar debe estar aca.
@@ -158,13 +158,38 @@ self.addEventListener('message', (event) => {
    ------------------------------------------------------------ */
 self.addEventListener('fetch', (event) => {
   const req = event.request;
+  const url = new URL(req.url);
+
+  /* LA API NO PASA POR ACA. NUNCA.
+     ------------------------------------------------------------
+     Es la unica excepcion a "cache first" de todo el archivo, y va
+     primero para que se lea antes que cualquier otra regla.
+
+     Devolver sin llamar a respondWith() deja pasar la peticion tal
+     cual, como si el service worker no existiera. Eso importa por dos
+     razones distintas:
+
+     1. Una respuesta del servidor guardada es una mentira con fecha de
+        vencimiento. La primera contestacion quedaria congelada para
+        siempre: el diagnostico diria "el servidor responde" con el
+        servidor caido, y una subida de ventas se daria por hecha sin
+        haber salido del equipo.
+     2. Sin señal, la peticion falla como falla la red de verdad. Si en
+        cambio devolvieramos el 503 de mas abajo, quien haga la llamada
+        veria una respuesta del servidor —una respuesta INVENTADA por
+        nosotros— en vez de un error de conexion, que es justo lo que
+        la cola de envio necesita distinguir para saber si reintentar.
+
+     No hace falta filtrar por metodo: pasan el GET y el POST, que es lo
+     que corresponde para una API. */
+  if (url.origin === self.location.origin && url.pathname.startsWith('/api/')) return;
 
   // Solo interceptamos GET. Un POST nunca deberia responderse desde cache.
   if (req.method !== 'GET') return;
 
   // Ignoramos peticiones a otros dominios. Esta app es autocontenida,
   // pero si algun dia se agrega algo externo, que no lo cachee sin querer.
-  if (new URL(req.url).origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin) return;
 
   /* ESTRATEGIA CACHE FIRST:
      1. Busca en el cache. Si esta, responde de inmediato (rapidisimo,

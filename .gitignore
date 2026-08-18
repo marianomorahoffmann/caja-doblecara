@@ -17,3 +17,7 @@ marca/analisis/
 
 # Paquete generado por publicar.py
 publicar/
+
+# Dependencias de las funciones del servidor (netlify/functions).
+# Hoy no hay ninguna, pero la Fase 1 trae el cliente de Postgres.
+node_modules/
