@@ -543,6 +543,7 @@ icons/                  íconos PWA generados desde el logo
 marca/                  assets originales de marca (no los usa la app)
 netlify.toml            build del sitio y enrutado de /api/* a las funciones
 netlify/functions/      la API. Hoy solo GET /api/salud — ver SINCRONIZACION.md
+package.json            dependencias del SERVIDOR. La app no usa ninguna
 ```
 
 ## Convenciones

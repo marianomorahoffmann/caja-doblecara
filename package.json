@@ -1,0 +1,9 @@
+{
+  "name": "caja-doblecara-api",
+  "private": true,
+  "type": "module",
+  "description": "Dependencias de las funciones del servidor (netlify/functions). La app NO usa nada de esto: es archivos estaticos sin build step. Ver CLAUDE.md.",
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0"
+  }
+}

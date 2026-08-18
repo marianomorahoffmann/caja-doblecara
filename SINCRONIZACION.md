@@ -13,7 +13,7 @@
 | | |
 |---|---|
 | §4.19 · La comisión al abrir | **hecho**, y ya está en `main` — era útil por sí solo |
-| Fase 0 · Que exista un servidor | **hecha**, salvo crear la base Postgres |
+| Fase 0 · Que exista un servidor | **hecha** |
 | Fase 1 en adelante | sin empezar |
 
 **Cómo leerlo.** El §4 son las decisiones y el porqué de cada una; es lo que hay
@@ -710,14 +710,15 @@ cuando la fase anterior está entendida y probada.
 
 ### Fase 0 · Que exista un servidor
 
-> **Estado: hecha, salvo la base.** El endpoint responde y la app funciona
-> exactamente igual que antes. Lo único pendiente es crear la base Postgres,
-> que no la usa nadie todavía: el primer endpoint que la toca es el login de
-> la Fase 1.
+> **Estado: hecha.** El endpoint responde, dice si la base contesta, y la app
+> funciona exactamente igual que antes.
 
-- [x] `netlify/functions/salud.mjs` → `GET /api/salud` → `{ ok, version }`.
-      El endpoint más tonto posible a propósito: prueba la cañería con algo
-      que no puede fallar por su propia lógica.
+- [x] `netlify/functions/salud.mjs` → `GET /api/salud` →
+      `{ ok, version, base }`. Casi el endpoint más tonto posible a propósito:
+      prueba la cañería con algo que no puede fallar por su propia lógica.
+      `ok` es de la **función** y nunca de la base; `base` va en su propio
+      campo. Mezclarlas en un booleano borraría la distinción que sirve para
+      saber a quién hay que ir a despertar.
 - [x] `/api/*` enrutado en `netlify.toml` con **una sola regla con comodín**,
       así cada endpoint de la Fase 1 en adelante funciona con solo agregar el
       archivo. Un bloque por endpoint es una lista que algún día queda
@@ -729,9 +730,16 @@ cuando la fase anterior está entendida y probada.
 - [x] **`sw.js`: `/api/*` es network-only, nunca cacheado.** Fue primero
       porque si se olvida, todo lo que venga después falla de una forma
       confusísima: la primera respuesta queda congelada para siempre.
-- [ ] **Crear la base Postgres** (Neon o equivalente) y dejar su
-      `DATABASE_URL` como variable de entorno del sitio. Es lo único de esta
-      fase que no se puede hacer desde el repo.
+- [x] **La base Postgres** (Neon, `us-east-1`, junto a donde Netlify corre
+      las funciones) con su `DATABASE_URL` como variable del sitio. **Valor
+      distinto por contexto**: producción apunta a la rama de verdad, los
+      previews y los branch deploys a una rama `dev` de Neon. Con un valor
+      único, cualquier preview escribiría en los datos reales — y la Fase 1
+      trae la importación del historial (§4.21), que es grande e irreversible.
+- [x] Primera dependencia del servidor: `@neondatabase/serverless`, en un
+      `package.json` que la app no toca. La regla de cero dependencias es del
+      cliente (ver CLAUDE.md); el sitio sigue siendo archivos estáticos sin
+      build step.
 
 **Cómo se comprobó la regla del service worker, que es la parte que importa.**
 Un `fetch('/api/salud')` con el servidor levantado devuelve lo que devuelva el
@@ -747,6 +755,13 @@ Sin la regla, el primero habría devuelto el 503 *"Sin conexión y sin copia
 local"* que `sw.js` fabrica — una respuesta inventada por nosotros, con la
 apariencia de venir del servidor. Es exactamente lo que la cola de envío de la
 Fase 1 necesita **no** ver para saber si tiene que reintentar.
+
+**Y los tres estados de la base**, probados uno por uno: sin `DATABASE_URL`
+devuelve `sin configurar`, con una cadena rota o apuntando a un host que no
+existe devuelve `caida`, y en los dos casos `ok` sigue en `true`. El error de
+verdad va al log de la función y no a la respuesta: el endpoint es público y
+sin token, y un error de conexión nombra el host, el rol y a veces el motivo
+del rechazo.
 
 **Entregable:** abrís `sitio/api/salud`, ves `{ok:true}`, y la app funciona
 exactamente igual que antes.

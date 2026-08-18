@@ -1,41 +1,45 @@
 /* ============================================================
-   GET /api/salud — ¿hay servidor del otro lado?
+   GET /api/salud — ¿hay servidor del otro lado, y hay base?
    ------------------------------------------------------------
-   El primer endpoint del proyecto, y a propósito el más tonto que
-   existe: responde que sí. No toca la base, no pide token y no sabe
-   nada de sellos.
+   El primer endpoint del proyecto, y a propósito casi el más tonto
+   que existe. No pide token y no sabe nada de sellos.
 
    Existe para tres cosas concretas:
 
    1. Probar la cañería entera —el build de Netlify, el enrutado de
-      /api/*, el bundler de funciones— con algo que no puede fallar
-      por su propia lógica. Cuando en la Fase 1 aparezca el login, si
-      algo se rompe ya sabremos que no es la cañería.
+      /api/*, el bundler de funciones, las credenciales de la base—
+      con algo que no puede fallar por su propia lógica. Cuando en la
+      Fase 1 aparezca el login, si algo se rompe ya sabremos que no es
+      la cañería.
    2. Ser el séptimo chequeo del diagnóstico ("el servidor responde",
       ver SINCRONIZACION.md §4.24). Ese chequeo tiene que distinguir
       "el servidor está caído" de "este equipo no tiene señal", y para
       eso necesita un endpoint que no dependa de nada más.
    3. Confirmar QUÉ versión está publicada. DEPLOY.md le dedica varios
-      párrafos al problema de "arrastré la carpeta y no sé si entró";
-      COMMIT_REF lo contesta en una línea.
+      párrafos al problema de "publiqué y no sé si entró"; COMMIT_REF
+      lo contesta en una línea.
 
    Es una función v2 de Netlify: exporta una función por defecto y
    devuelve un Response estándar, el mismo objeto que usa fetch. La
    ruta /api/salud no está declarada acá sino en netlify.toml, con una
    sola regla que sirve para todos los endpoints que vengan después.
-
-   Sin dependencias, como todo lo demás. La regla de cero dependencias
-   es del cliente (la app tiene que arrancar sin señal), pero acá
-   todavía no hace falta ni siquiera del lado del servidor.
    ============================================================ */
+
+import { neon } from '@neondatabase/serverless';
 
 export default async () =>
   Response.json(
     {
+      /* 'ok' es de la FUNCIÓN, y nunca de la base. Que responda quiere
+         decir que la cañería llega hasta acá; si la base está caída,
+         eso se lee en el campo de al lado. Mezclar las dos cosas en un
+         solo booleano borra justo la distinción que sirve para saber
+         a quién hay que ir a despertar. */
       ok: true,
       /* El commit publicado, corto. Netlify lo inyecta en el build;
          corriendo local no existe, y decirlo es más útil que un null. */
       version: process.env.COMMIT_REF?.slice(0, 7) ?? 'local',
+      base: await estadoDeLaBase(),
     },
     {
       /* no-store y no el no-cache de _headers: una respuesta de salud
@@ -45,3 +49,30 @@ export default async () =>
       headers: { 'Cache-Control': 'no-store' },
     }
   );
+
+/* ¿Contesta Postgres? Un 'select 1' y nada más: no lee ninguna tabla,
+   así que sirve igual antes de que exista el esquema.
+
+   SE CONSULTA EN CADA LLAMADA, a sabiendas de que despierta la base
+   (el plan gratis de Neon la suspende sola a los pocos minutos). Es lo
+   correcto: el chequeo del diagnóstico existe para responder "¿va a
+   sincronizar?", y con la base muerta la respuesta es no. Un verde que
+   solo mira la función sería un verde falso, que es peor que ninguno.
+
+   El error de verdad va al log de la función y NO a la respuesta: este
+   endpoint es público y sin token, y los errores de conexión nombran
+   el host, el rol y a veces el motivo del rechazo. Quien administra
+   tiene el detalle en el panel de Netlify; el resto del mundo se
+   entera de que está caída, que es todo lo que necesita saber. */
+async function estadoDeLaBase() {
+  if (!process.env.DATABASE_URL) return 'sin configurar';
+
+  try {
+    const sql = neon(process.env.DATABASE_URL);
+    await sql`select 1`;
+    return 'viva';
+  } catch (err) {
+    console.error('La base no contesta:', err);
+    return 'caida';
+  }
+}

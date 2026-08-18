@@ -101,12 +101,30 @@ mitad de un evento.
 
 ## 5. La API
 
-Hoy hay un solo endpoint, `GET /api/salud`, y no hace nada más que contestar
-que existe. Es la Fase 0 de `SINCRONIZACION.md`.
+Hoy hay un solo endpoint, `GET /api/salud`. Contesta que existe, con qué
+commit, y si Postgres le responde. Es la Fase 0 de `SINCRONIZACION.md`.
+
+```json
+{ "ok": true, "version": "13c0649", "base": "viva" }
+```
+
+`ok` es de la **función**, nunca de la base: si dice `true` con
+`"base": "caida"`, el sitio está bien y lo que hay que ir a despertar es
+Postgres. `base` también puede decir `sin configurar`, que quiere decir que a
+ese contexto de deploy le falta la variable `DATABASE_URL`. El motivo real del
+fallo **no** viaja en la respuesta —el endpoint es público y sin token— sino al
+log de la función, en la pestaña **Functions** del sitio.
 
 - **El código vive en `netlify/functions/`** y no pasa por `publicar.py`: no
   son archivos que se sirven, son código que Netlify empaqueta aparte desde el
   repo. Por eso tampoco están en el `PRECACHE` de `sw.js`.
+- **`package.json` es solo del servidor.** Netlify instala esas dependencias
+  antes de correr `publicar.py`. La app no usa ninguna: sigue siendo archivos
+  estáticos sin build step, y por eso `publicar.py` tampoco lo copia.
+- **`DATABASE_URL` tiene un valor por contexto**: producción apunta a la rama
+  de verdad de Neon, los deploy previews y los branch deploys a la rama `dev`.
+  Si alguna vez ves `"base": "sin configurar"` en un preview, es esa variable
+  la que falta en ese contexto.
 - **El nombre del archivo es la ruta.** `netlify.toml` reescribe `/api/*` a
   `/.netlify/functions/:splat` con una sola regla, así que un endpoint nuevo es
   un archivo nuevo y nada más.
