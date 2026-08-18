@@ -612,12 +612,17 @@ veces.
 
 ---
 
-## E · Sincronización multidispositivo `EN DISEÑO`
+## E · Sincronización multidispositivo `EN CURSO`
 
 Vive en su propio documento: **`SINCRONIZACION.md`**. Es un cambio de otra
 escala que los de esta lista —aparecen un servidor, una cuenta y una segunda
 caja vendiendo el mismo evento—, así que tiene su acuerdo, su modelo de datos
 y su roadmap aparte.
+
+**Dónde va.** La Fase 0 está hecha: hay un `GET /api/salud` en
+`netlify/functions/`, `/api/*` enrutado en `netlify.toml`, y `sw.js` dejó de
+cachear esas rutas. Falta crear la base Postgres. La app no cambió en nada
+visible, que era justamente el entregable.
 
 Lo que hay que saber acá, porque toca cosas ya decididas:
 

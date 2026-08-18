@@ -1,15 +1,25 @@
 # Sincronización multidispositivo
 
-> **Estado: en diseño. Nada de esto está implementado.**
-> Rama: `sincronizacion-multidispositivo`.
->
-> Este documento es el acuerdo de qué se va a construir y por qué. Se escribe
+> Este documento es el acuerdo de qué se va a construir y por qué. Se escribió
 > antes de tocar código a propósito: la mitad de las decisiones de acá abajo
 > son irreversibles una vez que haya datos en un servidor.
 >
 > **No hay fecha de entrega.** Se construye con calma y con cuidado, en el
 > orden correcto. Por eso el roadmap no lleva estimaciones: lo que ordena las
 > fases es qué depende de qué, no cuánto tarda cada una.
+
+**Estado.** Rama `sincronizacion-multidispositivo`.
+
+| | |
+|---|---|
+| §4.19 · La comisión al abrir | **hecho**, y ya está en `main` — era útil por sí solo |
+| Fase 0 · Que exista un servidor | **hecha**, salvo crear la base Postgres |
+| Fase 1 en adelante | sin empezar |
+
+**Cómo leerlo.** El §4 son las decisiones y el porqué de cada una; es lo que hay
+que consultar cuando algo del código no se entienda. El §6 es el orden en que se
+construye. Los §§7 a 10 son las consecuencias: cómo se prueba, qué se descartó,
+qué archivos ya escritos quedan desactualizados y qué falta decidir.
 
 ---
 
@@ -89,9 +99,47 @@ Esta app estaba mejor preparada de lo que parecía, y no por casualidad.
 
 ## 4. Acuerdos
 
+Veinticinco decisiones. Las tres que el resto da por sentadas son la **4.2**
+(viajan operaciones, no filas), la **4.11** (el aislamiento entre sellos es del
+servidor) y la **4.16** (sin stock se confirma, no se bloquea): si alguna se
+cae, hay que releer todo lo demás.
+
+| | Acuerdo |
+|---|---|
+| **· Arquitectura** | |
+| 4.1 | El servidor es el árbitro. No hay sincronización entre equipos |
+| 4.2 | Lo que viaja son operaciones, no filas |
+| 4.3 | Dónde vive el servidor |
+| 4.4 | Dominio propio, migrando en un solo movimiento después de la Fase 1 |
+| 4.5 | La bandeja de salida se escribe en la misma transacción que el dato |
+| 4.6 | Refresco cada ~30 segundos |
+| **· Cuenta y acceso** | |
+| 4.7 | Varios sellos, cada uno con su cuenta y sus datos aislados |
+| 4.8 | Login con usuario y contraseña, token por dispositivo |
+| 4.9 | La app pide sesión antes que cualquier otra cosa |
+| 4.10 | El login nunca bloquea la venta de un equipo que ya entró |
+| 4.11 | El aislamiento por sello es una regla del servidor, no de la interfaz |
+| 4.12 | El operador puede entrar a cualquier sello, y eso hay que decirlo |
+| 4.13 | Gratis, pero construida en serio; y el uso de los datos se declara |
+| 4.14 | Un sello que se va: la cuenta se desactiva, los datos quedan |
+| **· El evento compartido** | |
+| 4.15 | Uno abre el evento, el otro se une |
+| 4.16 | Sin stock no se bloquea: se confirma |
+| 4.17 | Todos ven todas las ventas, marcadas; anula el equipo que cobró |
+| 4.18 | La pantalla de cierre la ven todos; el que lo empieza lo termina |
+| 4.19 | La comisión de tarjeta se declara al abrir, junto al efectivo inicial — **hecho** |
+| **· Los datos** | |
+| 4.20 | El catálogo pasa a vivir en el servidor |
+| 4.21 | El estreno sube todo el historial |
+| 4.22 | Restaurar un `.json` significa "este equipo está roto" |
+| 4.23 | El respaldo automático a carpeta sobrevive |
+| 4.24 | Un servidor muerto es una degradación, no un desastre |
+| **· Lo que se mira** | |
+| 4.25 | Lo que se mira es la cuenta, no el dispositivo |
+
 ### · Arquitectura
 
-### 4.1 El servidor es el árbitro. No hay sincronización entre equipos
+#### 4.1 El servidor es el árbitro. No hay sincronización entre equipos
 
 Los dispositivos nunca se hablan entre sí. Todo pasa por el servidor.
 
@@ -102,7 +150,7 @@ señal el 80% de las veces, es pagar una fortuna por el caso raro.
 **El precio, escrito para que no sorprenda:** si el segundo equipo llega al
 lugar y no hay internet, esa noche vende solo el primero.
 
-### 4.2 Lo que viaja son operaciones, no filas
+#### 4.2 Lo que viaja son operaciones, no filas
 
 La app no manda "cómo quedó" sino "qué se hizo":
 
@@ -128,7 +176,7 @@ Además, la app ya produce operaciones: `db.guardarVenta` y `db.escribirLote`
 tienen exactamente esa forma. No hay que inventar un modelo nuevo, hay que
 persistir el que ya existe.
 
-### 4.3 Dónde vive el servidor
+#### 4.3 Dónde vive el servidor
 
 **API en el mismo sitio de la caja (Netlify Functions) + Postgres
 administrado (Neon o equivalente).**
@@ -148,7 +196,7 @@ administrado (Neon o equivalente).**
 `package.json` no la toca. La app sigue siendo archivos estáticos sin build
 step.
 
-### 4.4 Dominio propio, migrando en un solo movimiento después de la Fase 1
+#### 4.4 Dominio propio, migrando en un solo movimiento después de la Fase 1
 
 Se consigue el dominio ahora y **la mudanza se hace cuando la sincronización ya
 funcione**, con la URL vieja redirigiendo el mismo día.
@@ -176,7 +224,7 @@ distintas sin saberlo**. Un solo movimiento, con redirección inmediata.
 **Regla mientras tanto:** no sumar sellos externos antes de la mudanza, o
 avisarles que van a iniciar sesión una vez más.
 
-### 4.5 La bandeja de salida se escribe en la misma transacción que el dato
+#### 4.5 La bandeja de salida se escribe en la misma transacción que el dato
 
 Almacén nuevo `outbox` (`DB_VERSION` 4). Cada venta, anulación o cambio de
 catálogo escribe su operación **dentro de la misma transacción** que el dato.
@@ -186,7 +234,7 @@ bitácora, aplicado al otro lado: si la venta entra y la operación no, la venta
 existe y no va a subir nunca. Un fallo entre las dos escrituras no puede
 dejarlas desparejas.
 
-### 4.6 Refresco cada ~30 segundos
+#### 4.6 Refresco cada ~30 segundos
 
 Sin conexión permanente. Cada equipo pregunta cada tanto "¿qué pasó desde la
 operación N?".
@@ -198,7 +246,7 @@ no cambian ninguna decisión.
 
 ### · Cuenta y acceso
 
-### 4.7 Varios sellos, cada uno con su cuenta y sus datos aislados
+#### 4.7 Varios sellos, cada uno con su cuenta y sus datos aislados
 
 La caja deja de ser la herramienta de un colectivo y pasa a ser **un servicio
 que varios sellos usan**. Cada sello tiene su cuenta, sus bandas, sus
@@ -213,7 +261,7 @@ productos, sus eventos y sus dispositivos, y **no puede ver los de otro**.
   crea y administra el operador, a mano. Una pantalla de registro pública es
   una puerta que hay que cuidar para siempre; con un puñado de sellos no paga.
 
-### 4.8 Login con usuario y contraseña, token por dispositivo
+#### 4.8 Login con usuario y contraseña, token por dispositivo
 
 Se tipea la contraseña **una sola vez por equipo**. El servidor devuelve un
 **token propio de ese dispositivo, de larga duración y revocable** desde el
@@ -224,7 +272,7 @@ las 03:00. Una sesión que vence a mitad de camino es un desastre garantizado.
 Y revocar un equipo prestado no puede obligar a cambiarle la contraseña a todo
 el colectivo.
 
-### 4.9 La app pide sesión antes que cualquier otra cosa
+#### 4.9 La app pide sesión antes que cualquier otra cosa
 
 Se abre la URL y lo primero es el login. Sin cuenta no se carga catálogo, no se
 abre un evento y no se vende.
@@ -253,7 +301,7 @@ alguien apriete "Actualizar", así que la app **nunca se actualiza sola a mitad
 de un evento**. El riesgo no es una actualización sorpresa: es que alguien
 apriete el botón en mal momento.
 
-### 4.10 El login nunca bloquea la venta de un equipo que ya entró
+#### 4.10 El login nunca bloquea la venta de un equipo que ya entró
 
 Token vencido, servidor caído, sin señal, lo que sea: **un equipo que alguna
 vez inició sesión cobra igual y encola**. El token queda guardado y de ahí en
@@ -262,7 +310,7 @@ adelante el equipo funciona offline para siempre.
 **El límite está en la primera vez.** Un equipo nuevo necesita señal una vez,
 igual que para unirse a un evento (§4.15). Después, nunca más.
 
-### 4.11 El aislamiento por sello es una regla del servidor, no de la interfaz
+#### 4.11 El aislamiento por sello es una regla del servidor, no de la interfaz
 
 **Toda fila lleva su `sello_id`, y toda consulta filtra por el sello del
 token.** No alcanza con que la interfaz muestre lo correcto: un token de un
@@ -272,7 +320,7 @@ arme el pedido a mano.
 Es la diferencia entre "no se ve" y "no se puede". Con datos de ventas de
 terceros, la primera no sirve.
 
-### 4.12 El operador puede entrar a cualquier sello, y eso hay que decirlo
+#### 4.12 El operador puede entrar a cualquier sello, y eso hay que decirlo
 
 Existe un rol por encima de las cuentas —el de quien administra el servicio—
 que puede entrar a cualquier sello y ver todo: sus eventos, sus ventas, sus
@@ -288,7 +336,7 @@ y por eso mismo hay que tratarla con cuidado:
 - **Conviene que quede registro** de cuándo el operador entra a un sello ajeno.
   Cuesta poco y es la clase de cosa que uno agradece haber tenido.
 
-### 4.13 Gratis, pero construida en serio; y el uso de los datos se declara
+#### 4.13 Gratis, pero construida en serio; y el uso de los datos se declara
 
 No se cobra, pero se construye como si se cobrara: **hosting pagado para que no
 se suspenda**, los casos raros probados de verdad, y un respaldo que funcione
@@ -314,7 +362,7 @@ lo mismo:
 
 Nombrar las dos cuesta una línea y evita esa conversación.
 
-### 4.14 Un sello que se va: la cuenta se desactiva, los datos quedan
+#### 4.14 Un sello que se va: la cuenta se desactiva, los datos quedan
 
 Se apaga el acceso, pero la copia del servidor sigue existiendo por si vuelven.
 
@@ -329,7 +377,7 @@ copia del servidor.
 
 ### · El evento compartido
 
-### 4.15 Uno abre el evento, el otro se une
+#### 4.15 Uno abre el evento, el otro se une
 
 Nunca dos equipos creando "el evento de hoy" por separado: quedarían dos
 eventos y ninguna forma limpia de fusionarlos. El segundo equipo lo encuentra
@@ -337,7 +385,7 @@ en una lista y se une.
 
 **Consecuencia:** unirse a un evento **requiere señal**. Ver §4.1.
 
-### 4.16 Sin stock no se bloquea: se confirma
+#### 4.16 Sin stock no se bloquea: se confirma
 
 Hoy `registrarVenta` **rechaza** la venta si no alcanza el stock. Pasa a
 **preguntar**: *"La app dice que no quedan. ¿Está en la caja igual?"*.
@@ -357,7 +405,7 @@ distintos según cuántos equipos haya confunde justo cuando hay gente
 esperando. Y el bloqueo que se pierde ya tiene reemplazo: anular con motivo
 `ERROR` existe precisamente para las ventas que nunca pasaron.
 
-### 4.17 Todos ven todas las ventas, marcadas; anula el equipo que cobró
+#### 4.17 Todos ven todas las ventas, marcadas; anula el equipo que cobró
 
 La pantalla "Ventas" muestra el historial completo del evento, y **cada línea
 lleva la marca del equipo que la registró**. Pero el botón de anular solo
@@ -394,7 +442,7 @@ va a leer:
 > hoy aparecería en el arqueo como una diferencia sin explicación, del mismo
 > color que un billete perdido. C6 sube de prioridad.
 
-### 4.18 La pantalla de cierre la ven todos; el que lo empieza lo termina
+#### 4.18 La pantalla de cierre la ven todos; el que lo empieza lo termina
 
 Los dos equipos ven el cierre y pueden mirar cómo va el arqueo. La regla es que
 **el primero que arranca el proceso lo completa desde ese dispositivo**.
@@ -427,56 +475,64 @@ ventas sin subir, el cierre se consuma mintiendo.
 dejando constancia en el informe. Trabar el cierre para siempre es peor que un
 informe que dice "falta lo del equipo X".
 
-### 4.19 La comisión de tarjeta se declara al abrir, junto al efectivo inicial
+#### 4.19 La comisión de tarjeta se declara al abrir, junto al efectivo inicial
 
-**Cambia lo que hoy hace la app.** Hoy `Shift.cardFeePct` se fotografía al
-*cerrar* y se corrige después a mano, porque `CLAUDE.md` asumía que el
-porcentaje real llega con la liquidación del proveedor, o sea más tarde.
+> **HECHO** — commit `ed07653`, ya en `main`. Es el único acuerdo de este
+> documento que se construyó, porque era útil por sí solo: sirve aunque la
+> sincronización no se haga nunca. Lo que sigue queda escrito en pasado
+> porque explica por qué la app cambió.
+
+**Cambiaba lo que la app hacía.** `Shift.cardFeePct` se fotografiaba al
+*cerrar* y se corregía después a mano, porque `CLAUDE.md` asumía que el
+porcentaje real llegaba con la liquidación del proveedor, o sea más tarde.
 
 En la práctica no es así: la tasa es **relativamente fija durante meses y se
 sabe antes del evento**.
 
-**Pasa a ser un campo del formulario de apertura** (`js/vista-apertura.js`),
+**Pasó a ser un campo del formulario de apertura** (`js/vista-apertura.js`),
 al lado del efectivo inicial. Llega con el último valor usado ya escrito, y
 alguien lo confirma o lo cambia ahí mismo. No es un default silencioso: es una
-cifra que se declara en el mismo momento y con el mismo gesto que la otra.
+cifra que se declara en el mismo momento y con el mismo gesto que la otra, y
+la pantalla de confirmación la muestra junto al efectivo y a las unidades.
 
 **Por qué junto al efectivo y no en otro lado.** Son las dos únicas cifras que
 se declaran al montar la caja, antes de que exista una sola venta. Separarlas
 convierte una en una decisión y a la otra en un trámite que se saltea.
 
-Se puede editar mientras el evento está abierto, pero lo ideal es que quede
-resuelta al inicio. **Al cerrar queda congelada.**
+**Al abrir queda fijada, y no hay dónde editarla con el evento en curso.** Se
+había dejado abierta la posibilidad de corregirla durante el evento; al
+construirlo no hizo falta ninguna pantalla nueva, porque el único lugar que
+edita el porcentaje es el detalle de un evento **cerrado**. Menos código y una
+regla más simple de contar.
 
 **Corregirla en un evento cerrado sigue siendo posible, pero como reparación.**
 Si semanas después la liquidación del proveedor dice otro número, se corrige
 sin reabrir el evento —reabrir descarta el conteo y obligaría a recontar la
-caja entera para cambiar un porcentaje—. La diferencia con hoy no es el
-mecanismo (`turnos.fijarComisionTarjeta` sobrevive) sino **qué se espera de
-él**: pasa de ser el paso normal a ser la excepción, y la interfaz tiene que
-decirlo así.
+caja entera para cambiar un porcentaje—. El mecanismo no cambió
+(`turnos.fijarComisionTarjeta`), cambió **qué se espera de él**: pasó de ser el
+paso normal a ser la excepción, y por eso su botón ahora dice *Corregir*.
 
 **Consecuencia para la sincronización:** sigue existiendo un tipo de operación
 `COMISION` que toca un evento cerrado. Pero al ser rara, alcanza con que gane
 la última que llegue: es un solo número escalar, no hay nada que fusionar.
 
-Dos cosas se ganan, y la segunda no tiene nada que ver con sincronizar:
+Dos cosas se ganaron, y la segunda no tiene nada que ver con sincronizar:
 
-- **Desaparece el único caso donde un evento cerrado sigue cambiando.** Era la
-  parte más incómoda del diseño: obligaba a un tipo de operación propio para
-  editar algo consumado.
-- **Desaparece el único cabo suelto del proyecto.** Hoy cerrás el evento
-  debiendo una tarea futura —volver a corregir un número cuando llegue la
-  liquidación—, y si te olvidás, el informe que ya mandaste está mal y nadie se
-  entera. Precargarla la convierte en una decisión más del montaje, tomada
-  cuando estás con la cabeza en eso.
+- **Desapareció el único caso donde un evento cerrado seguía cambiando en el
+  uso normal.** Era la parte más incómoda del diseño: obligaba a un tipo de
+  operación propio para editar algo consumado.
+- **Desapareció el único cabo suelto del proyecto.** Cerrar el evento dejaba
+  una tarea futura —volver a corregir un número cuando llegara la
+  liquidación—, y si alguien se olvidaba, el informe ya mandado quedaba mal sin
+  que nadie se enterara. Declararla al abrir la convierte en una decisión más
+  del montaje, tomada con la cabeza en eso.
 
-Lo que **no** cambia: sigue sin tocar la venta ni el arqueo, sigue
+Lo que **no** cambió: sigue sin tocar la venta ni el arqueo, sigue
 prorrateándose entre las líneas, y sigue apareciendo solo en el informe.
 
 ### · Los datos
 
-### 4.20 El catálogo pasa a vivir en el servidor
+#### 4.20 El catálogo pasa a vivir en el servidor
 
 Bandas, productos y tallas se cargan en un equipo y bajan al otro.
 
@@ -499,7 +555,7 @@ devolver, y la anulación igual procede").
 la señal en §2), y cuando pasa, las dos personas están en la misma mesa y se
 hablan. Misma postura que §4.18 y §4.17: la app hace visible, no arbitra.
 
-### 4.21 El estreno sube todo el historial
+#### 4.21 El estreno sube todo el historial
 
 La primera vez que se inicia sesión en el notebook que ya tiene eventos
 reales, **sube todo**: eventos pasados, sus ventas, su bitácora y el catálogo.
@@ -529,7 +585,7 @@ cuántos eventos y cuántas ventas está por subir antes de apretar.
 Si falla a mitad, se reintenta sin miedo: la idempotencia por id (§5.1) hace
 que lo ya subido no se duplique.
 
-### 4.22 Restaurar un `.json` significa "este equipo está roto"
+#### 4.22 Restaurar un `.json` significa "este equipo está roto"
 
 Sobre una base ya sincronizada, `db.reemplazarTodo` es peligroso: o pisa lo
 local con algo viejo, o —peor— empuja algo viejo al servidor.
@@ -537,11 +593,11 @@ local con algo viejo, o —peor— empuja algo viejo al servidor.
 Queda reservado a reconstruir un equipo desde cero. Nunca es una forma de
 subir datos.
 
-### 4.23 El respaldo automático a carpeta sobrevive
+#### 4.23 El respaldo automático a carpeta sobrevive
 
 Sin discusión. Es la red que funciona cuando el servidor no.
 
-### 4.24 Un servidor muerto es una degradación, no un desastre
+#### 4.24 Un servidor muerto es una degradación, no un desastre
 
 Si el servidor desaparece —la base gratuita suspendida por inactividad después
 de dos meses sin eventos es el escenario más probable de todos— la app **se
@@ -565,7 +621,7 @@ verdad.
 
 ### · Lo que se mira
 
-### 4.25 Lo que se mira es la cuenta, no el dispositivo
+#### 4.25 Lo que se mira es la cuenta, no el dispositivo
 
 El panel es el estado de un sello, no un monitor de equipos:
 
@@ -654,13 +710,43 @@ cuando la fase anterior está entendida y probada.
 
 ### Fase 0 · Que exista un servidor
 
-- Crear la base Postgres.
-- `netlify/functions/` con un solo endpoint: `GET /api/salud` → `{ ok: true }`.
-- Verificar que `publicar.py` y `netlify.toml` sigan funcionando con las
-  funciones al lado del sitio estático.
-- **`sw.js`: `/api/*` es network-only, nunca cacheado.** Va primero porque si
-  se olvida, todo lo que venga después falla de una forma confusísima: la
-  primera respuesta queda congelada para siempre.
+> **Estado: hecha, salvo la base.** El endpoint responde y la app funciona
+> exactamente igual que antes. Lo único pendiente es crear la base Postgres,
+> que no la usa nadie todavía: el primer endpoint que la toca es el login de
+> la Fase 1.
+
+- [x] `netlify/functions/salud.mjs` → `GET /api/salud` → `{ ok, version }`.
+      El endpoint más tonto posible a propósito: prueba la cañería con algo
+      que no puede fallar por su propia lógica.
+- [x] `/api/*` enrutado en `netlify.toml` con **una sola regla con comodín**,
+      así cada endpoint de la Fase 1 en adelante funciona con solo agregar el
+      archivo. Un bloque por endpoint es una lista que algún día queda
+      desactualizada.
+- [x] `publicar.py` y `netlify.toml` siguen funcionando con las funciones al
+      lado del sitio estático. No hizo falta tocar `publicar.py`: las funciones
+      no son archivos que se sirven, así que no van a `publicar/` — Netlify las
+      empaqueta aparte desde el repo. Por lo mismo tampoco entran al precache.
+- [x] **`sw.js`: `/api/*` es network-only, nunca cacheado.** Fue primero
+      porque si se olvida, todo lo que venga después falla de una forma
+      confusísima: la primera respuesta queda congelada para siempre.
+- [ ] **Crear la base Postgres** (Neon o equivalente) y dejar su
+      `DATABASE_URL` como variable de entorno del sitio. Es lo único de esta
+      fase que no se puede hacer desde el repo.
+
+**Cómo se comprobó la regla del service worker, que es la parte que importa.**
+Un `fetch('/api/salud')` con el servidor levantado devuelve lo que devuelva el
+servidor y **no** queda en el caché (35 archivos antes, 35 después). Y con el
+servidor apagado, que es la prueba que de verdad distingue:
+
+| Pedido | Resultado | Qué prueba |
+|---|---|---|
+| `/api/salud` | `TypeError: Failed to fetch` | El service worker **no** lo tocó: falla como falla la red de verdad |
+| `/css/app.css` | 200, desde el caché | El service worker está vivo e interceptando todo lo demás |
+
+Sin la regla, el primero habría devuelto el 503 *"Sin conexión y sin copia
+local"* que `sw.js` fabrica — una respuesta inventada por nosotros, con la
+apariencia de venir del servidor. Es exactamente lo que la cola de envío de la
+Fase 1 necesita **no** ver para saber si tiene que reintentar.
 
 **Entregable:** abrís `sitio/api/salud`, ves `{ok:true}`, y la app funciona
 exactamente igual que antes.
@@ -784,40 +870,41 @@ Con el motivo, para no volver sobre ellas.
 
 Cosas que este documento cambia y que van a sorprender si no se anotan.
 
+**Pendientes**
+
 - **`DB_VERSION` 4 la reclaman dos cambios**: la `outbox` de acá y C6
   (movimientos de efectivo) en `LISTA-DE-CAMBIOS.md`. Se resuelve solo cuando
   se decida cuál va primero.
 - **`registrarVenta` deja de lanzar error por stock insuficiente** y pasa a
-  devolver algo que la pantalla pueda convertir en una confirmación.
-- **`cerrarTurno` gana una condición previa**: todos los equipos al día.
+  devolver algo que la pantalla pueda convertir en una confirmación (§4.16).
+- **`cerrarTurno` gana una condición previa**: todos los equipos al día
+  (§4.18).
 - **`db.reemplazarTodo` cambia de significado** (§4.22).
-- **`sw.js` deja de ser cache-first para todo**: `/api/*` es network-only.
 - **`config` gana dos claves de este equipo** (`deviceId`, token), y sigue sin
   entrar al respaldo — que es exactamente lo que corresponde.
 - **`DEPLOY.md` necesita una advertencia nueva**: la versión que introduce el
   login obligatorio se publica a propósito, con internet y lejos de cualquier
   evento (§4.9). Es el único despliegue del proyecto que puede dejar una caja
   sin arrancar.
-- **La comisión de tarjeta cambia de momento** (§4.19). `abrirTurno` recibe
-  `cardFeePct` como parámetro, el formulario de apertura gana un segundo campo,
-  `cerrarTurno` deja de fotografiarla, y el bloque de "corregir la comisión"
-  del detalle del evento pierde su razón de ser tal como está hoy.
-  - **Hay que reescribir el párrafo de `CLAUDE.md`** que dice lo contrario: que
-    el porcentaje se fotografía al cerrar y se corrige evento por evento
-    después.
-  - **Y hay que anotar C5 como superado en parte.** C5 (`HECHO`) sacó la
-    comisión del panel de Configuración y la dejó en el evento, con el
-    argumento de que "el porcentaje real siempre se sabe después". Ese
-    argumento resultó ser falso. Lo que C5 decidió sigue en pie —vive en el
-    evento, `config` guarda lo último usado—; lo que cambia es **cuándo** se
-    escribe.
-  - **Es un cambio útil aunque la sincronización nunca se construya**, así que
-    probablemente convenga hacerlo aparte y antes que todo lo demás.
 - **`ajustes.leerUltimaComision` vive en `config`, que no sincroniza.** Cada
-  equipo va a recordar su propia "última comisión usada", así que el mismo
-  evento nuevo puede llegar precargado con un número distinto según desde dónde
-  se abra. Con §4.19 esto pasa a importar más que antes: el valor precargado
-  ahora es el que queda. Falta decidir si ese valor pasa a sincronizar.
+  equipo recuerda su propia "última comisión usada", así que el mismo evento
+  puede llegar precargado con un número distinto según desde dónde se abra. Con
+  §4.19 ya construido esto importa más que antes: el valor precargado es el que
+  queda. Falta decidir si pasa a sincronizar (pregunta 6 del §10).
+
+**Ya aplicadas**
+
+- **`sw.js` dejó de ser cache-first para todo**: `/api/*` es network-only
+  (Fase 0). Es la única excepción, y está comentada en el archivo.
+- **La comisión de tarjeta cambió de momento** (§4.19). `abrirTurno` recibe
+  `cardFeePct`, el formulario de apertura ganó un tercer campo, `cerrarTurno`
+  dejó de fotografiarla y el bloque del detalle del evento pasó a decir
+  *Corregir*. Arrastró dos reescrituras: el párrafo de `CLAUDE.md` que decía lo
+  contrario, y C5 en `LISTA-DE-CAMBIOS.md`, anotado como **superado en parte**
+  —lo que C5 decidió sigue en pie (la comisión vive en el evento, `config`
+  guarda lo último usado); lo que cambió es *cuándo* se escribe, porque su
+  argumento central ("el porcentaje real siempre se sabe después") resultó
+  falso.
 
 ---
 

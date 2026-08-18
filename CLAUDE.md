@@ -2,6 +2,12 @@
 
 Punto de venta (POS) offline para vender merch en eventos del Colectivo Doblecara.
 
+> **Se está construyendo la sincronización multidispositivo: ver
+> `SINCRONIZACION.md`.** Es el acuerdo de qué se va a construir y por qué (25
+> decisiones, con lo descartado y lo que falta decidir). Ya cambió una cosa de
+> este archivo —la comisión de tarjeta se declara al abrir— y va a cambiar
+> varias más. Su §9 lleva la lista de lo que queda desactualizado acá.
+>
 > **Hay cambios planificados: ver `LISTA-DE-CAMBIOS.md`.** Es la lista
 > acordada de qué se va a modificar y por qué, con las propuestas que ya se
 > descartaron (para no volver a proponerlas) y las decisiones de este archivo
@@ -64,6 +70,11 @@ publica una versión nueva, y la prioridad absoluta es funcionar sin señal.
 ⚠️ Consecuencia: **hay que subir `CACHE_VERSION` en `sw.js` cada vez que se
 modifica un archivo de `PRECACHE`**, o los usuarios siguen viendo la versión
 vieja.
+- **La única excepción es `/api/*`, que es network-only.** Una respuesta del
+  servidor guardada es una mentira con fecha de vencimiento: el diagnóstico
+  diría "el servidor responde" con el servidor caído. Y al no interceptarla,
+  sin señal falla como falla la red de verdad, que es lo que hay que poder
+  distinguir de una respuesta real.
 
 **Persistencia de datos.** IndexedDB como almacén vivo, más respaldo a
 `.json` (pantalla "Datos", `js/exportar.js`).
@@ -530,6 +541,8 @@ js/app.js               service worker, router de fases y punto de entrada
 img/                    assets usados por la app
 icons/                  íconos PWA generados desde el logo
 marca/                  assets originales de marca (no los usa la app)
+netlify.toml            build del sitio y enrutado de /api/* a las funciones
+netlify/functions/      la API. Hoy solo GET /api/salud — ver SINCRONIZACION.md
 ```
 
 ## Convenciones
@@ -549,3 +562,7 @@ marca/                  assets originales de marca (no los usa la app)
   abierto").
 - Sin dependencias externas en runtime. Cualquier librería (ej. una de PDF)
   se empaqueta localmente, nunca por CDN: rompería el modo offline.
+  - **Es una regla del cliente**, y el motivo es ese: la app tiene que
+    arrancar sin señal. Que la API de `netlify/functions/` algún día tenga un
+    `package.json` no la toca — la app sigue siendo archivos estáticos sin
+    build step, y sigue funcionando entera con el servidor caído.
