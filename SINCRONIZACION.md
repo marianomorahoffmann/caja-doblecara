@@ -1,0 +1,853 @@
+# Sincronización multidispositivo
+
+> **Estado: en diseño. Nada de esto está implementado.**
+> Rama: `sincronizacion-multidispositivo`.
+>
+> Este documento es el acuerdo de qué se va a construir y por qué. Se escribe
+> antes de tocar código a propósito: la mitad de las decisiones de acá abajo
+> son irreversibles una vez que haya datos en un servidor.
+>
+> **No hay fecha de entrega.** Se construye con calma y con cuidado, en el
+> orden correcto. Por eso el roadmap no lleva estimaciones: lo que ordena las
+> fases es qué depende de qué, no cuánto tarda cada una.
+
+---
+
+## 1. Qué se quiere lograr
+
+1. **Entrar a la cuenta de un sello y ver todo su estado** desde cualquier
+   lado: qué eventos tiene abiertos, cuáles en proceso, cuánto llevan vendido.
+2. Que **una cuenta cargue los mismos eventos en varios dispositivos**.
+3. Que **dos dispositivos trabajen el mismo evento en simultáneo**.
+
+> **El punto 1 se reformuló a mitad de la discusión y conviene saber por qué.**
+> Arrancó como *"que las apps descargadas y las sesiones se reporten al
+> servidor"*, o sea un monitor de instalaciones. Al desarmarlo apareció que lo
+> que se quería mirar no era el dispositivo sino **la cuenta**: sus eventos, su
+> venta, su estado. El dispositivo pasó a ser plomería —sirve para emitir
+> tokens y poder revocar un equipo— y el concepto de "sesión" se descartó
+> entero. El roadmap se reordenó por eso: ver la cuenta necesita que los datos
+> estén en el servidor, así que la subida de ventas dejó de ser la segunda fase
+> y pasó a ser parte de la primera.
+
+Y una condición que no se negocia:
+
+> **La app sigue funcionando offline.** Sin señal se vende igual, y lo que se
+> vendió sube solo cuando la señal vuelve. No se puede perder un registro por
+> una mala conexión.
+
+Todo lo que sigue está subordinado a esa frase. Cuando una decisión de diseño
+choque contra ella, gana ella.
+
+---
+
+## 2. El terreno
+
+Los hechos con los que se diseña. Si alguno cambia, hay que releer el resto.
+
+| Hecho | Consecuencia |
+|---|---|
+| Internet en el lugar: **80% estable, 10% inestable, 10% poco o nulo** | El servidor puede ser árbitro. No hace falta sincronización entre equipos. |
+| Dos dispositivos venden de **la misma caja de mercadería** | El stock es un contador compartido. Es el caso difícil. |
+| Hay **una sola caja de efectivo** | El arqueo es del evento, no de cada dispositivo. |
+| La caja **no comparte inventario con nada** | El servidor es solo de la caja. |
+
+> **La señal es del lugar, no del equipo.** Si el sótano no tiene cobertura, no
+> la tienen los dos: el escenario normal sin conexión es que **los dos equipos
+> queden ciegos a la vez** y converjan después, que es exactamente el caso que
+> los deltas resuelven bien (§4.2). El caso asimétrico —uno viendo los cambios
+> y el otro no— es raro, y pasa sobre todo cuando un equipo se va del lugar.
+> Conviene tenerlo presente antes de construir maquinaria para resolverlo.
+
+> `../pagina_merch` **no forma parte de este proyecto.** No está hosteada y no
+> se la considera en ninguna decisión. El modelo de datos de la caja seguirá
+> usando los nombres de campo que ya usa, porque cambiarlos ahora sería
+> trabajo sin beneficio, pero eso es historia, no una dependencia.
+
+---
+
+## 3. Lo que ya jugaba a favor
+
+Esta app estaba mejor preparada de lo que parecía, y no por casualidad.
+
+- **Los ids ya son UUID** (`db.crearId`). El comentario en `js/db.js` dice
+  textualmente que es porque "las ventas se hacen offline, en varias cajas
+  distintas". El problema más molesto de sincronizar —dos equipos inventando
+  el mismo id— nunca existió acá.
+- **Las ventas son inmutables y llevan snapshots.** Una `Sale` nace y no se
+  edita; anular solo agrega `voidedAt`, `voidReason` y `refunds`. Eso ya es un
+  log de eventos: se manda al servidor y se aplica sin resolver nada.
+- **El stock ya se mueve por deltas.** `db.guardarVenta(venta, items,
+  movimientos)` manda `-1`, no "el stock queda en 6". Ver §4.2: es lo que hace
+  viable el 10% sin señal.
+- **La bitácora (`js/movimientos.js`) ya es un registro de operaciones.**
+  Agregarle "desde qué dispositivo" es una columna, no una arquitectura.
+- **Todo pasa por `js/db.js`.** Hay un solo cuello donde meter la bandeja de
+  salida. No hay que tocar catorce archivos.
+
+---
+
+## 4. Acuerdos
+
+### · Arquitectura
+
+### 4.1 El servidor es el árbitro. No hay sincronización entre equipos
+
+Los dispositivos nunca se hablan entre sí. Todo pasa por el servidor.
+
+**Por qué.** Un canal punto a punto (WebRTC, o un equipo haciendo de servidor
+en la red del lugar) resolvería el 10% sin señal, y costaría semanas. Con
+señal el 80% de las veces, es pagar una fortuna por el caso raro.
+
+**El precio, escrito para que no sorprenda:** si el segundo equipo llega al
+lugar y no hay internet, esa noche vende solo el primero.
+
+### 4.2 Lo que viaja son operaciones, no filas
+
+La app no manda "cómo quedó" sino "qué se hizo":
+
+```
+{ tipo: 'VENTA',       saleId, items, payments, ... }
+{ tipo: 'ANULACION',   saleId, reason, refunds, ... }
+{ tipo: 'STOCK_DELTA', variantId, delta: -2, ... }
+{ tipo: 'PRECIO',      productId, de: 8000, a: 5000, motivo, ... }
+```
+
+**Por qué.** Porque es lo único que converge. Con dos equipos offline toda la
+noche sobre 10 poleras:
+
+> A vende 4 y cree que quedan 6. B vende 5 y cree que quedan 5.
+> En la caja hay 1.
+> Al subir: `10 − 4 − 5 = 1`. **Correcto.**
+
+Si viajaran filas, el último en subir pisaría al otro y se perdería media
+noche de ventas sin que nadie se entere. Los valores absolutos se pisan; los
+deltas se suman.
+
+Además, la app ya produce operaciones: `db.guardarVenta` y `db.escribirLote`
+tienen exactamente esa forma. No hay que inventar un modelo nuevo, hay que
+persistir el que ya existe.
+
+### 4.3 Dónde vive el servidor
+
+**API en el mismo sitio de la caja (Netlify Functions) + Postgres
+administrado (Neon o equivalente).**
+
+- **Mismo origen, cero CORS.** La app en `sitio/` y la API en `sitio/api/…`.
+  Sin preflight, sin cabeceras, sin la clase de bug que aparece solo en
+  producción.
+- **Un solo deploy.** `netlify.toml` ya corre `publicar.py`; agregar
+  `netlify/functions/` es aditivo. Una URL sola para recordar el día del
+  evento.
+- **Postgres porque el stock es un contador concurrente.**
+  `UPDATE variantes SET stock = stock + delta` dentro de una transacción es
+  exactamente el primitivo que la app ya habla.
+
+**Esto no rompe la regla de cero dependencias.** Esa regla es sobre el
+*cliente*: la app tiene que arrancar sin señal. Que el servidor tenga un
+`package.json` no la toca. La app sigue siendo archivos estáticos sin build
+step.
+
+### 4.4 Dominio propio, migrando en un solo movimiento después de la Fase 1
+
+Se consigue el dominio ahora y **la mudanza se hace cuando la sincronización ya
+funcione**, con la URL vieja redirigiendo el mismo día.
+
+**Por qué importa más de lo que parece.** IndexedDB, el caché del service worker
+y todo lo local están atados al **origen**. Un cambio de dominio deja a cada
+equipo instalado con la base vacía: sus datos siguen existiendo, pero en el
+origen viejo, invisibles para la app nueva.
+
+**Por qué después de la Fase 1.** Con los datos en el servidor, mudarse cuesta
+**un login por equipo**: entra al dominio nuevo, inicia sesión y se rehidrata
+solo. Antes de eso costaría restaurar el `.json` a mano en cada dispositivo. Es
+el momento más barato que va a existir.
+
+**Por qué igual conviene tener el dominio desde ya.** Hoy `algo.netlify.app` no
+es solo dónde vive la app: **es su identidad**. El día que haya que salir de
+Netlify —por precio, por condiciones o por una función que no ofrece— la mudanza
+cuesta exactamente lo mismo que estamos discutiendo. Con dominio propio, el
+hosting pasa a ser reemplazable y esto no se vuelve a discutir nunca.
+
+**La trampa a evitar: las dos URLs no pueden convivir usables.** Si las dos
+funcionan, una persona abre la vieja y otra la nueva y quedan con **bases
+distintas sin saberlo**. Un solo movimiento, con redirección inmediata.
+
+**Regla mientras tanto:** no sumar sellos externos antes de la mudanza, o
+avisarles que van a iniciar sesión una vez más.
+
+### 4.5 La bandeja de salida se escribe en la misma transacción que el dato
+
+Almacén nuevo `outbox` (`DB_VERSION` 4). Cada venta, anulación o cambio de
+catálogo escribe su operación **dentro de la misma transacción** que el dato.
+
+**Por qué.** Es el mismo argumento que ya está escrito en `CLAUDE.md` para la
+bitácora, aplicado al otro lado: si la venta entra y la operación no, la venta
+existe y no va a subir nunca. Un fallo entre las dos escrituras no puede
+dejarlas desparejas.
+
+### 4.6 Refresco cada ~30 segundos
+
+Sin conexión permanente. Cada equipo pregunta cada tanto "¿qué pasó desde la
+operación N?".
+
+**Por qué no websockets.** Una conexión permanente es más infraestructura y
+más cosas que se caen, y lo que compra es ver bajar el stock en el segundo
+exacto. En una mesa donde las dos personas se ven las manos, treinta segundos
+no cambian ninguna decisión.
+
+### · Cuenta y acceso
+
+### 4.7 Varios sellos, cada uno con su cuenta y sus datos aislados
+
+La caja deja de ser la herramienta de un colectivo y pasa a ser **un servicio
+que varios sellos usan**. Cada sello tiene su cuenta, sus bandas, sus
+productos, sus eventos y sus dispositivos, y **no puede ver los de otro**.
+
+- **Cada sello tiene una sola cuenta**, compartida por quienes atienden la
+  caja. Los equipos se distinguen por su nombre, no por quién los usa.
+- **Consecuencia:** el informe **no** dice quién cobró cada venta, porque la
+  app no lo sabe. Sí puede decir desde qué **equipo** se registró, que es un
+  dato distinto y menos personal.
+- **No hay pantalla de registro ni de recuperar contraseña.** Las cuentas las
+  crea y administra el operador, a mano. Una pantalla de registro pública es
+  una puerta que hay que cuidar para siempre; con un puñado de sellos no paga.
+
+### 4.8 Login con usuario y contraseña, token por dispositivo
+
+Se tipea la contraseña **una sola vez por equipo**. El servidor devuelve un
+**token propio de ese dispositivo, de larga duración y revocable** desde el
+panel.
+
+**Por qué el token y no la sesión.** Un evento empieza a las 21:00 y termina a
+las 03:00. Una sesión que vence a mitad de camino es un desastre garantizado.
+Y revocar un equipo prestado no puede obligar a cambiarle la contraseña a todo
+el colectivo.
+
+### 4.9 La app pide sesión antes que cualquier otra cosa
+
+Se abre la URL y lo primero es el login. Sin cuenta no se carga catálogo, no se
+abre un evento y no se vende.
+
+**Por qué.** Con varios sellos, todo equipo que existe pertenece a alguno. Un
+modo local suelto crearía equipos invisibles —datos reales que nadie administra
+y que no aparecen en ningún panel—, que es exactamente lo contrario de lo que
+este proyecto vino a resolver.
+
+**Lo que se pierde:** que un sello nuevo pueda probar la caja entera antes de
+tener cuenta. Se acepta: las cuentas las crea el operador a mano (§4.7), así
+que probar es pedir una cuenta.
+
+**Sin excepción para los equipos que ya tienen datos.** El notebook que hoy
+tiene eventos reales adentro también inicia sesión, y al hacerlo **sus eventos
+se cargan a esa cuenta** (§4.21). No hay una vía paralela para equipos viejos:
+sería una excepción permanente en el código para un caso que ocurre una vez.
+
+**El riesgo que eso deja, y por qué es chico.** Si ese primer login ocurre sin
+internet, la caja no arranca. No hay código que lo salve — lo que lo salva es
+no publicar esa versión cerca de un evento.
+
+Y hay algo que ya juega a favor: **`sw.js` no llama a `skipWaiting()`**
+(línea 94, omisión deliberada). Una versión nueva se queda esperando hasta que
+alguien apriete "Actualizar", así que la app **nunca se actualiza sola a mitad
+de un evento**. El riesgo no es una actualización sorpresa: es que alguien
+apriete el botón en mal momento.
+
+### 4.10 El login nunca bloquea la venta de un equipo que ya entró
+
+Token vencido, servidor caído, sin señal, lo que sea: **un equipo que alguna
+vez inició sesión cobra igual y encola**. El token queda guardado y de ahí en
+adelante el equipo funciona offline para siempre.
+
+**El límite está en la primera vez.** Un equipo nuevo necesita señal una vez,
+igual que para unirse a un evento (§4.15). Después, nunca más.
+
+### 4.11 El aislamiento por sello es una regla del servidor, no de la interfaz
+
+**Toda fila lleva su `sello_id`, y toda consulta filtra por el sello del
+token.** No alcanza con que la interfaz muestre lo correcto: un token de un
+sello tiene que ser incapaz de leer o escribir datos de otro, aunque alguien
+arme el pedido a mano.
+
+Es la diferencia entre "no se ve" y "no se puede". Con datos de ventas de
+terceros, la primera no sirve.
+
+### 4.12 El operador puede entrar a cualquier sello, y eso hay que decirlo
+
+Existe un rol por encima de las cuentas —el de quien administra el servicio—
+que puede entrar a cualquier sello y ver todo: sus eventos, sus ventas, sus
+montos.
+
+Es una capacidad legítima (alguien tiene que poder ayudar cuando algo se rompe)
+y por eso mismo hay que tratarla con cuidado:
+
+- **Los sellos tienen que saberlo.** Sus ventas son su información, no la del
+  servicio. Que el operador pueda verlas no puede ser una sorpresa.
+- **Es un rol aparte, no un permiso más de una cuenta normal.** Una cuenta de
+  sello nunca debería poder escalarse sola.
+- **Conviene que quede registro** de cuándo el operador entra a un sello ajeno.
+  Cuesta poco y es la clase de cosa que uno agradece haber tenido.
+
+### 4.13 Gratis, pero construida en serio; y el uso de los datos se declara
+
+No se cobra, pero se construye como si se cobrara: **hosting pagado para que no
+se suspenda**, los casos raros probados de verdad, y un respaldo que funcione
+aunque el servidor no. La contrapartida de no cobrar no puede ser que una noche
+mala sea de otro.
+
+**El uso de los datos se declara al crear la cuenta**, en un texto corto y en
+castellano, no enterrado. Son dos cosas y van juntas porque las dos ya están
+decididas:
+
+1. **Quien administra el servicio puede entrar a cualquier sello y ver todo**
+   (§4.12).
+2. **Los datos se usan para mejorar la caja** y decidir qué construir.
+
+**Y conviene separar dos usos dentro del segundo**, porque para un sello no son
+lo mismo:
+
+- *Cómo se usa la app* — cuántos eventos, cuántas ventas, qué pantallas se
+  tocan. Sirve para decidir qué construir y no le importa a nadie.
+- *Cuánto vende cada sello y qué* — es información comercial suya. Que se pueda
+  ver está bien si lo saben de antemano; enterarse después es lo que rompe la
+  confianza.
+
+Nombrar las dos cuesta una línea y evita esa conversación.
+
+### 4.14 Un sello que se va: la cuenta se desactiva, los datos quedan
+
+Se apaga el acceso, pero la copia del servidor sigue existiendo por si vuelven.
+
+**Eso hay que decirlo en el mismo texto de §4.13**, con todas las letras:
+**irse no es irse del todo**. Es justamente el tipo de detalle que, si se
+descubre después, convierte un acuerdo razonable en una sorpresa desagradable.
+
+Del lado del sello no queda desamparado: sus datos viven en su propio
+dispositivo y el respaldo `.json` los saca completos, sin depender de nadie.
+Lo que no existe —y por ahora no se construye— es un botón para llevarse la
+copia del servidor.
+
+### · El evento compartido
+
+### 4.15 Uno abre el evento, el otro se une
+
+Nunca dos equipos creando "el evento de hoy" por separado: quedarían dos
+eventos y ninguna forma limpia de fusionarlos. El segundo equipo lo encuentra
+en una lista y se une.
+
+**Consecuencia:** unirse a un evento **requiere señal**. Ver §4.1.
+
+### 4.16 Sin stock no se bloquea: se confirma
+
+Hoy `registrarVenta` **rechaza** la venta si no alcanza el stock. Pasa a
+**preguntar**: *"La app dice que no quedan. ¿Está en la caja igual?"*.
+
+**Por qué.** Con dos equipos sobre la misma pila, el número de la app deja de
+ser la verdad: la verdad es la pila que la persona tiene delante. Negarse a
+cobrar algo que está físicamente ahí, con gente esperando, es peor que un
+número negativo.
+
+**Dónde va a parar la diferencia:** al conteo de cierre. `closingStock` ya
+guarda `esperado`, `contado` y `diferencia` por talla. Un stock negativo cae
+solo en el lugar donde el proyecto ya decidió que las diferencias se ven en
+vez de taparse.
+
+**Se aplica siempre, aunque haya un solo dispositivo.** Dos comportamientos
+distintos según cuántos equipos haya confunde justo cuando hay gente
+esperando. Y el bloqueo que se pierde ya tiene reemplazo: anular con motivo
+`ERROR` existe precisamente para las ventas que nunca pasaron.
+
+### 4.17 Todos ven todas las ventas, marcadas; anula el equipo que cobró
+
+La pantalla "Ventas" muestra el historial completo del evento, y **cada línea
+lleva la marca del equipo que la registró**. Pero el botón de anular solo
+aparece en el equipo que hizo esa venta.
+
+**Por qué las dos cosas juntas.** Ver todo es lo que hace que el evento sea uno
+solo: cualquiera puede responder "sí, eso se cobró a las 23:40". Anular solo lo
+propio es lo que evita que alguien devuelva plata de un cobro que no hizo, con
+un cajón que no está mirando.
+
+**La marca de equipo no puede ser un color.** `CLAUDE.md` es explícito: una sola
+familia recibe tono propio, las bandas, porque si los medios de pago y los tipos
+de producto también tuvieran color, "color = banda" dejaría de significar nada.
+Un equipo es una familia más, así que va como **texto o icono**, nunca como
+tono.
+
+Es además la primera vez que el dispositivo aparece en una pantalla de
+operación y no en el panel. Vale la pena que se lea como un dato de contexto y
+no como un protagonista.
+
+**El bloqueo es absoluto, y deja un caso sin salida dentro de la app.** Si el
+equipo que cobró se queda sin batería y el cliente vuelve a devolver, esa venta
+no se puede anular: ni ahí ni después, porque anular tampoco existe en un
+evento cerrado (`piezas-evento.js:98`). La plata se devuelve a mano y el
+informe sigue mostrando la venta como vigente.
+
+Se acepta a sabiendas. Pero tiene una consecuencia que conviene anotar donde se
+va a leer:
+
+> **Esto le da a C6 una razón nueva para existir.** C6 (movimientos de efectivo,
+> `FUTURO` en `LISTA-DE-CAMBIOS.md`) es el registro de dinero que sale del cajón
+> por algo que no es una devolución, con monto, dirección y motivo obligatorio.
+> Una devolución que no se pudo anular es exactamente eso: plata que salió y que
+> hoy aparecería en el arqueo como una diferencia sin explicación, del mismo
+> color que un billete perdido. C6 sube de prioridad.
+
+### 4.18 La pantalla de cierre la ven todos; el que lo empieza lo termina
+
+Los dos equipos ven el cierre y pueden mirar cómo va el arqueo. La regla es que
+**el primero que arranca el proceso lo completa desde ese dispositivo**.
+
+**Por qué así y no "solo cierra el que abrió".** Porque el equipo que abrió el
+evento puede haberse roto, quedado sin batería o irse antes. Amarrar el cierre
+a quien abrió inventa un dueño que no hace falta. Amarrarlo a quien lo *empieza*
+resuelve las dos cosas de una: cualquiera puede cerrar, y nunca hay dos
+personas contando la misma caja en paralelo.
+
+**Pero la app no lo hace cumplir por la fuerza: lo hace visible.** El otro
+equipo ve *"el equipo X está cerrando"* y decide. No hay bloqueo real, no hay
+temporizador que libere nada, no hay botón para arrebatarle el turno a nadie.
+
+Es la misma postura que la bitácora del catálogo: la app existe para que las
+cosas **se vean**, no para impedirlas. Dos personas en la misma mesa se hablan;
+una app que las trata como adversarias inventa un problema y después inventa la
+maquinaria para resolverlo.
+
+**Si igual cierran los dos, gana el que confirme primero** — y eso ya funciona
+sin escribir nada: `cerrarTurno` lanza *"El evento ya está cerrado"* al segundo.
+El caso del equipo que se queda sin batería a mitad del conteo se resuelve solo,
+porque nunca hubo nada trabado.
+
+**El cierre además exige que todos los dispositivos hayan subido todo.**
+`cerrarTurno` calcula el arqueo leyendo la base local; si un equipo tiene tres
+ventas sin subir, el cierre se consuma mintiendo.
+
+**Si un equipo se rompe y nunca vuelve**, el evento se puede cerrar igual
+dejando constancia en el informe. Trabar el cierre para siempre es peor que un
+informe que dice "falta lo del equipo X".
+
+### 4.19 La comisión de tarjeta se declara al abrir, junto al efectivo inicial
+
+**Cambia lo que hoy hace la app.** Hoy `Shift.cardFeePct` se fotografía al
+*cerrar* y se corrige después a mano, porque `CLAUDE.md` asumía que el
+porcentaje real llega con la liquidación del proveedor, o sea más tarde.
+
+En la práctica no es así: la tasa es **relativamente fija durante meses y se
+sabe antes del evento**.
+
+**Pasa a ser un campo del formulario de apertura** (`js/vista-apertura.js`),
+al lado del efectivo inicial. Llega con el último valor usado ya escrito, y
+alguien lo confirma o lo cambia ahí mismo. No es un default silencioso: es una
+cifra que se declara en el mismo momento y con el mismo gesto que la otra.
+
+**Por qué junto al efectivo y no en otro lado.** Son las dos únicas cifras que
+se declaran al montar la caja, antes de que exista una sola venta. Separarlas
+convierte una en una decisión y a la otra en un trámite que se saltea.
+
+Se puede editar mientras el evento está abierto, pero lo ideal es que quede
+resuelta al inicio. **Al cerrar queda congelada.**
+
+**Corregirla en un evento cerrado sigue siendo posible, pero como reparación.**
+Si semanas después la liquidación del proveedor dice otro número, se corrige
+sin reabrir el evento —reabrir descarta el conteo y obligaría a recontar la
+caja entera para cambiar un porcentaje—. La diferencia con hoy no es el
+mecanismo (`turnos.fijarComisionTarjeta` sobrevive) sino **qué se espera de
+él**: pasa de ser el paso normal a ser la excepción, y la interfaz tiene que
+decirlo así.
+
+**Consecuencia para la sincronización:** sigue existiendo un tipo de operación
+`COMISION` que toca un evento cerrado. Pero al ser rara, alcanza con que gane
+la última que llegue: es un solo número escalar, no hay nada que fusionar.
+
+Dos cosas se ganan, y la segunda no tiene nada que ver con sincronizar:
+
+- **Desaparece el único caso donde un evento cerrado sigue cambiando.** Era la
+  parte más incómoda del diseño: obligaba a un tipo de operación propio para
+  editar algo consumado.
+- **Desaparece el único cabo suelto del proyecto.** Hoy cerrás el evento
+  debiendo una tarea futura —volver a corregir un número cuando llegue la
+  liquidación—, y si te olvidás, el informe que ya mandaste está mal y nadie se
+  entera. Precargarla la convierte en una decisión más del montaje, tomada
+  cuando estás con la cabeza en eso.
+
+Lo que **no** cambia: sigue sin tocar la venta ni el arqueo, sigue
+prorrateándose entre las líneas, y sigue apareciendo solo en el informe.
+
+### · Los datos
+
+### 4.20 El catálogo pasa a vivir en el servidor
+
+Bandas, productos y tallas se cargan en un equipo y bajan al otro.
+
+No es opcional: el equipo B necesita saber qué productos hay para poder
+venderlos. Es lo que hace verdadera la frase "una cuenta carga los mismos
+eventos en varios dispositivos".
+
+**Si un equipo borra un producto y el otro lo estaba vendiendo, la venta vale.**
+De facto ocurrió: alguien pagó y se llevó algo. El borrado también se aplica —el
+producto queda dado de baja— y el descuento de stock se descarta, porque un
+producto borrado no tiene stock donde restar. Los dos hechos son ciertos y la
+bitácora los cuenta juntos: *"se dio de baja con 3 unidades"* y *"se vendió 1
+desde el celular a las 23:50"*.
+
+La venta sobrevive sola gracias a los snapshots, y el código ya tolera que la
+variante haya desaparecido (`ventas.js:265`: si no existe, "no hay dónde
+devolver, y la anulación igual procede").
+
+**No se construye nada para arbitrar este choque.** Es raro (ver la nota sobre
+la señal en §2), y cuando pasa, las dos personas están en la misma mesa y se
+hablan. Misma postura que §4.18 y §4.17: la app hace visible, no arbitra.
+
+### 4.21 El estreno sube todo el historial
+
+La primera vez que se inicia sesión en el notebook que ya tiene eventos
+reales, **sube todo**: eventos pasados, sus ventas, su bitácora y el catálogo.
+Recién ahí el servidor es un respaldo de verdad.
+
+**Es una importación en bloque, no un log de operaciones.** Los eventos
+cerrados son inmutables; reconstruir operaciones sintéticas para algo que ya
+pasó sería trabajo inventado. Endpoint aparte del de operaciones, y se corre
+**una sola vez por equipo**.
+
+**Y se parte en dos, porque los eventos y el catálogo se comportan distinto:**
+
+- **Los eventos los importa cada equipo.** Se fusionan por id sin chocar —son
+  UUID— y son autosuficientes: un evento cerrado no necesita el catálogo para
+  nada. Cada `SaleItem` lleva `productName`, `bandName`, `unitPrice` y
+  `productType` fotografiados, y hasta `openingStock` y `closingStock` guardan
+  los nombres además del id.
+- **El catálogo lo importa solo el primero.** Los siguientes adoptan el del
+  sello y descartan el suyo. Es lo correcto igual: hay un solo stock físico, y
+  si los dos importaran quedarían bandas y productos duplicados con el mismo
+  nombre y distinto id.
+
+**Va con confirmación explícita**, no automática al iniciar sesión: es la
+primera operación grande e irreversible del proyecto y merece que alguien lea
+cuántos eventos y cuántas ventas está por subir antes de apretar.
+
+Si falla a mitad, se reintenta sin miedo: la idempotencia por id (§5.1) hace
+que lo ya subido no se duplique.
+
+### 4.22 Restaurar un `.json` significa "este equipo está roto"
+
+Sobre una base ya sincronizada, `db.reemplazarTodo` es peligroso: o pisa lo
+local con algo viejo, o —peor— empuja algo viejo al servidor.
+
+Queda reservado a reconstruir un equipo desde cero. Nunca es una forma de
+subir datos.
+
+### 4.23 El respaldo automático a carpeta sobrevive
+
+Sin discusión. Es la red que funciona cuando el servidor no.
+
+### 4.24 Un servidor muerto es una degradación, no un desastre
+
+Si el servidor desaparece —la base gratuita suspendida por inactividad después
+de dos meses sin eventos es el escenario más probable de todos— la app **se
+comporta exactamente como hoy**: vende, cierra, imprime el informe y respalda a
+la carpeta. Se pierde la sincronización, nunca el evento.
+
+**Esto no es una propiedad accidental: es un requisito que se prueba a
+propósito.** La consecuencia concreta es que la Fase 3 no puede significar que
+el catálogo *deje* de vivir en el dispositivo. El servidor es donde los
+equipos se ponen de acuerdo, no donde están los datos.
+
+**Sin cartel permanente.** El diagnóstico gana un chequeo ("el servidor
+responde") y ahí se lee, junto a los otros seis. Es la misma jurisprudencia de
+B5: las advertencias viven en el panel, donde se pueden resolver; solo los
+errores se anuncian arriba de todo.
+
+La única excepción es la pantalla de venta, y solo cuando **hay otro equipo en
+el evento**: ahí estar sin señal cambia lo que se le puede creer al número de
+stock. Con un solo equipo no cambia nada, porque el número sigue siendo la
+verdad.
+
+### · Lo que se mira
+
+### 4.25 Lo que se mira es la cuenta, no el dispositivo
+
+El panel es el estado de un sello, no un monitor de equipos:
+
+```
+Sello Doblecara
+  ● Sábado 17 de agosto        ABIERTO   2 equipos   34 ventas   $412.000
+    Sábado 2 de agosto         cerrado   51 ventas   $688.500
+    Viernes 19 de julio        cerrado   29 ventas   $351.000
+```
+
+Y adentro de un evento, quiénes lo están trabajando y cómo va cada uno.
+
+**El concepto de "sesión" queda descartado.** Era una lista de aperturas de la
+app, y no responde ninguna pregunta que valga la pena hacerse. Lo que reemplaza
+a eso es la fecha del último latido de cada equipo.
+
+**Los dispositivos siguen existiendo, pero como plomería.** Hacen falta para
+emitir un token, para poder revocar un equipo prestado y para saber quién no ha
+subido lo suyo. No son el producto.
+
+De cada equipo se guarda: nombre (**lo ponés vos**, con un autodescriptivo
+"Windows · Chrome" mientras no lo tenga), versión de la app, si está instalada
+como PWA, resultado del diagnóstico, espacio libre, **cuántas operaciones le
+faltan subir** y cuándo latió por última vez. Es la revisión de antes de salir
+a un evento, leída desde el celular.
+
+**Solo reportan los equipos con sesión iniciada.** Un contador de curiosos que
+abrieron la URL pública es ruido.
+
+---
+
+## 5. El modelo del servidor
+
+### 5.1 El log
+
+La pieza central es una sola tabla:
+
+```
+operacion
+  id          uuid        -- el que generó el cliente
+  cuenta_id   uuid
+  evento_id   uuid null   -- shiftId
+  device_id   uuid
+  tipo        text        -- VENTA | ANULACION | STOCK_DELTA | PRECIO | ...
+  payload     jsonb
+  creada_en   timestamptz -- reloj del dispositivo
+  seq         bigserial   -- orden del SERVIDOR
+```
+
+Dos propiedades hacen que todo lo demás sea fácil:
+
+- **Idempotencia.** `INSERT ... ON CONFLICT (id) DO NOTHING`. Un reintento
+  después de una conexión cortada no duplica nada. Es lo que permite que la
+  cola reintente sin miedo.
+- **`seq` como orden oficial.** Un equipo pregunta *"dame todo desde la 431"*
+  y listo. No hacen falta relojes vectoriales ni relojes sincronizados: el
+  orden lo decide quien recibe.
+
+`creada_en` se conserva para mostrar (el informe es cronológico), pero **el
+orden de aplicación es `seq`**. Dos relojes de dos equipos nunca van a
+coincidir y no hace falta que lo hagan.
+
+### 5.2 El resto
+
+- `sello` — el inquilino. Nombre, usuario, hash de contraseña, activo.
+- `operador` — el rol por encima (§4.12), aparte de las cuentas de sello.
+- `dispositivo` — id (del cliente), sello, nombre, plataforma, versión,
+  estado de salud del último latido, visto por última vez, revocado.
+- **Estado materializado**: `banda`, `producto`, `variante` (con su `stock`),
+  `evento`, `venta`, `venta_item`, `movimiento`. Es el resultado de aplicar
+  las operaciones, y es lo que se le sirve a un equipo nuevo para que no tenga
+  que reproducir el log entero.
+
+**Todas llevan `sello_id`, incluida `operacion`.** Ver §4.11: el aislamiento es
+una condición de cada consulta, no una decisión de la pantalla.
+
+No hay tabla `sesion`: el concepto se descartó (§4.25).
+
+---
+
+## 6. Roadmap
+
+Cada fase termina en algo usable. Ninguna deja la app peor que antes. El orden
+no es negociable —cada una necesita la anterior—, pero el ritmo sí: se avanza
+cuando la fase anterior está entendida y probada.
+
+### Fase 0 · Que exista un servidor
+
+- Crear la base Postgres.
+- `netlify/functions/` con un solo endpoint: `GET /api/salud` → `{ ok: true }`.
+- Verificar que `publicar.py` y `netlify.toml` sigan funcionando con las
+  funciones al lado del sitio estático.
+- **`sw.js`: `/api/*` es network-only, nunca cacheado.** Va primero porque si
+  se olvida, todo lo que venga después falla de una forma confusísima: la
+  primera respuesta queda congelada para siempre.
+
+**Entregable:** abrís `sitio/api/salud`, ves `{ok:true}`, y la app funciona
+exactamente igual que antes.
+
+### Fase 1 · La cuenta existe y los datos suben
+
+- `DB_VERSION` 4: almacén `outbox`.
+- `deviceId` en `config` (no entra al respaldo: es de este equipo).
+- Login usuario/contraseña → token de dispositivo guardado en `config`.
+- **El motor de envío**: cola persistente, reintento con espera creciente,
+  nunca bloquea la interfaz.
+- Latido con el estado de salud del equipo (§4.25).
+- **La importación del historial** (§4.21), con su confirmación.
+- Cada venta, anulación y movimiento escribe su operación en la `outbox`,
+  en la misma transacción.
+- Servidor: `sello`, `dispositivo`, `operacion` + estado materializado.
+  **El aislamiento por sello (§4.11) va desde el primer endpoint**, no se
+  agrega después.
+- **Séptimo chequeo del diagnóstico: "el servidor responde"** (§4.24).
+- Contador de "N sin subir" en Configuración.
+
+**Entregable: respaldo remoto real.** Si el notebook se muere a mitad de
+evento, las ventas están.
+
+Nada baja todavía, así que no hay un solo conflicto que resolver: las ventas
+son inmutables y solo se apilan. Esta fase construye además el grueso de la
+maquinaria —identidad, cola, reintento, autenticación, aislamiento— que todas
+las demás dan por hecha.
+
+### Fase 2 · El panel: entrar a un sello y ver su estado
+
+- El rol de **operador** (§4.12), separado de las cuentas de sello, con
+  registro de cuándo entra a uno ajeno.
+- Lista de sellos → los eventos de un sello → un evento con sus equipos y su
+  venta.
+- Nombres de dispositivos y revocación.
+
+**Entregable: el punto 1 de §1.** Desde el celular, en cualquier lado, ves qué
+eventos hay abiertos, cuáles en proceso y cuánto llevan vendido.
+
+### Fase 3 · El catálogo y los eventos bajan
+
+- El catálogo pasa a ser del servidor y baja a cada equipo.
+- Lista de eventos del servidor; unirse a uno abierto.
+- Un equipo nuevo inicia sesión y queda listo para vender.
+
+**Entregable:** cargás un producto en un equipo y aparece en el otro.
+
+### Fase 4 · Dos cajas en el mismo evento
+
+- Refresco cada ~30 s: bajar operaciones nuevas y aplicar deltas.
+- Confirmación al vender sin stock (§4.16).
+- Aviso de "sin señal hace rato" en la pantalla de venta.
+- Cierre restringido: un equipo, y solo con todos al día.
+
+**Entregable:** dos personas cobrando de la misma caja.
+
+### Fase 5 · Pulido
+
+- Revocar dispositivos desde el panel.
+- El informe distingue qué equipo registró cada venta.
+- Reabrir un evento con varios equipos.
+
+---
+
+## 7. Cómo se prueba
+
+**Todas las llamadas de red pasan por un solo módulo de transporte.** No es una
+decisión de testing: ahí viven los reintentos, los tiempos de espera y la espera
+creciente, así que ese módulo hay que escribirlo igual. Simular una red mala es
+tocarle una perilla al que ya existe.
+
+**La perilla se activa por parámetro en la URL**, no por una combinación de
+teclas ni por un botón:
+
+```
+?red=off           sin conexión
+?red=lenta         cada petición tarda varios segundos
+?red=intermitente  falla una de cada tres
+?red=corta         falla a mitad de la subida
+```
+
+**Por qué la URL y no una tecla escondida.** Porque **no sobrevive a una
+recarga**. Una tecla se puede quedar activada sin que nadie se entere; un
+parámetro se muere solo al recargar. No hay forma de llegar a un evento con el
+modo de prueba encendido, y no hay nada nuevo en pantalla que leer cincuenta
+veces.
+
+`?red=corta` es el más importante de los cuatro: es el que prueba de verdad la
+idempotencia (§5.1), o sea que reintentar una subida cortada a la mitad no
+duplique nada.
+
+Para lo que es del sistema operativo —cortarle el wifi a la máquina, cerrar la
+tapa, matar el navegador— siguen sirviendo DevTools y desenchufar el router.
+
+Y dos perfiles de Chrome en la misma máquina alcanzan para simular dos equipos:
+son dos orígenes con la misma URL pero almacenamiento separado, que es
+exactamente la relación que tienen dos dispositivos.
+
+---
+
+## 8. Descartadas
+
+Con el motivo, para no volver sobre ellas.
+
+| Propuesta | Por qué no |
+|---|---|
+| **Sincronización directa entre dispositivos** (WebRTC / red local) | Semanas de trabajo para cubrir el 10% sin señal. Con 80% de conexión, el servidor alcanza. |
+| **Meter el servidor dentro de `pagina_merch`** | Ese proyecto no existe hosteado y queda fuera de la caja. Sin inventario compartido tampoco había nada que ganar. |
+| **Un mismo inventario para la caja y una tienda** | Ataría el modo offline de la caja a un negocio que vende mientras estás sin señal. |
+| **Websockets / stock en vivo al segundo** | Más infraestructura y más cosas que se caen, para ganar treinta segundos en una mesa donde las dos personas se ven las manos. |
+| **Código de emparejamiento de 6 dígitos** | Se prefirió el login clásico. El token por dispositivo conserva lo importante: no vence a mitad de evento y se revoca solo. |
+| **Bloquear la venta por falta de stock con varios equipos** | El número de la app deja de ser la verdad cuando hay dos cajas sobre la misma pila. Ver §4.16. |
+| **Permisos distintos por equipo** (uno que solo cobra, otro que además cierra) | Se quedó sin caso de uso. Entre §4.17 (anula quien cobró), §4.18 (el cierre avisa en vez de bloquear) y §4.15 (cualquiera abre o se une), no queda ninguna acción que un equipo deba tener y otro no. |
+| **Maquinaria para resolver un producto borrado que otro estaba vendiendo** | Es raro —la señal es del lugar, no del equipo (§2)— y cuando pasa, las dos personas están en la misma mesa. La regla alcanza: de facto ocurrió, la venta vale (§4.20). |
+| **Un interruptor de modo sin conexión en pantalla** | Se resuelve con un parámetro en la URL que muere al recargar (§7). No hay nada que leer en pantalla ni forma de dejarlo prendido. |
+
+---
+
+## 9. Consecuencias sobre lo que ya está escrito
+
+Cosas que este documento cambia y que van a sorprender si no se anotan.
+
+- **`DB_VERSION` 4 la reclaman dos cambios**: la `outbox` de acá y C6
+  (movimientos de efectivo) en `LISTA-DE-CAMBIOS.md`. Se resuelve solo cuando
+  se decida cuál va primero.
+- **`registrarVenta` deja de lanzar error por stock insuficiente** y pasa a
+  devolver algo que la pantalla pueda convertir en una confirmación.
+- **`cerrarTurno` gana una condición previa**: todos los equipos al día.
+- **`db.reemplazarTodo` cambia de significado** (§4.22).
+- **`sw.js` deja de ser cache-first para todo**: `/api/*` es network-only.
+- **`config` gana dos claves de este equipo** (`deviceId`, token), y sigue sin
+  entrar al respaldo — que es exactamente lo que corresponde.
+- **`DEPLOY.md` necesita una advertencia nueva**: la versión que introduce el
+  login obligatorio se publica a propósito, con internet y lejos de cualquier
+  evento (§4.9). Es el único despliegue del proyecto que puede dejar una caja
+  sin arrancar.
+- **La comisión de tarjeta cambia de momento** (§4.19). `abrirTurno` recibe
+  `cardFeePct` como parámetro, el formulario de apertura gana un segundo campo,
+  `cerrarTurno` deja de fotografiarla, y el bloque de "corregir la comisión"
+  del detalle del evento pierde su razón de ser tal como está hoy.
+  - **Hay que reescribir el párrafo de `CLAUDE.md`** que dice lo contrario: que
+    el porcentaje se fotografía al cerrar y se corrige evento por evento
+    después.
+  - **Y hay que anotar C5 como superado en parte.** C5 (`HECHO`) sacó la
+    comisión del panel de Configuración y la dejó en el evento, con el
+    argumento de que "el porcentaje real siempre se sabe después". Ese
+    argumento resultó ser falso. Lo que C5 decidió sigue en pie —vive en el
+    evento, `config` guarda lo último usado—; lo que cambia es **cuándo** se
+    escribe.
+  - **Es un cambio útil aunque la sincronización nunca se construya**, así que
+    probablemente convenga hacerlo aparte y antes que todo lo demás.
+- **`ajustes.leerUltimaComision` vive en `config`, que no sincroniza.** Cada
+  equipo va a recordar su propia "última comisión usada", así que el mismo
+  evento nuevo puede llegar precargado con un número distinto según desde dónde
+  se abra. Con §4.19 esto pasa a importar más que antes: el valor precargado
+  ahora es el que queda. Falta decidir si ese valor pasa a sincronizar.
+
+---
+
+## 10. Preguntas abiertas
+
+**Decididas con deuda anotada**
+
+1. **La marca queda como está, por ahora.** La app se llama "Caja Doblecara",
+   el encabezado lleva el lockup del colectivo, los iconos de la PWA salen de
+   ese logo y el informe firma con esa marca. Los primeros sellos son conocidos
+   y no les molesta; se resuelve cuando deje de ser aceptable.
+   - **Lo que cuesta postergarlo:** el día que haya que cambiarlo se tocan
+     `index.html`, `manifest.webmanifest`, `icons/`, `js/informe.js` y el
+     nombre del producto entero.
+   - **El seguro barato mientras tanto:** no esparcir más la marca de la que ya
+     hay. Cada lugar nuevo que la nombre es uno más para editar después.
+
+**Sin decidir**
+
+2. **¿Cómo entra un sello nuevo?** Hoy la respuesta es "el operador crea la
+   cuenta a mano" (§4.7). Con tres sellos alcanza; con quince deja de alcanzar.
+3. **Contraseña olvidada.** Sin servidor de correo, la única salida es que el
+   operador la resetee a mano. Con un sello es razonable; con varios es un
+   teléfono que suena.
+4. **Llevarse la copia del servidor.** §4.14 decidió que al irse la cuenta se
+   desactiva y los datos quedan. Lo que no existe es un botón para que el sello
+   descargue su copia del servidor — del lado del dispositivo el respaldo
+   `.json` ya lo resuelve.
+5. ¿Hace falta un botón **"subir ahora"** manual, además del automático? El
+   gesto de "antes de cerrar el notebook me aseguro de que subió todo".
+6. **`ajustes.leerUltimaComision` no sincroniza** (vive en `config`). Con §4.19
+   el valor precargado pasa a ser el que queda, así que cada equipo podría
+   abrir el evento con un porcentaje distinto. ¿Ese valor pasa a sincronizar?
