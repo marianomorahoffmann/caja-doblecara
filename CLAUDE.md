@@ -229,9 +229,9 @@ Diferencias respecto de la tienda:
     como enlace aparte. Casi todas las devoluciones son enteras en un
     solo medio; con los dos montos siempre a la vista, la operación
     normal obligaba a tipear un número que la app ya sabía.
-- `Shift` guarda `openingFloat` (efectivo declarado al abrir), `bandOrder`
-  (ver abajo), y al cerrar `countedCash`, `difference` y `cardFeePct` (ver
-  comisión de tarjeta). El efectivo esperado es
+- `Shift` guarda, **declarados al abrir**, `openingFloat` (efectivo en la
+  caja) y `cardFeePct` (ver comisión de tarjeta), más `bandOrder` (ver
+  abajo); y al cerrar, `countedCash` y `difference`. El efectivo esperado es
   `inicial + cobrado en efectivo − devuelto en efectivo`: se suman los cobros
   de todas las ventas **que ocurrieron** (incluidas las devueltas, porque ese
   dinero sí entró; nunca las registradas por error, que no entró) y se
@@ -241,12 +241,21 @@ Diferencias respecto de la tienda:
 **Comisión de tarjeta (`js/ajustes.js`).** El porcentaje que se queda el
 proveedor del posnet de cada cobro con tarjeta. El informe del evento lo
 descuenta.
+- **Se declara al ABRIR el evento, junto al efectivo inicial**
+  (`js/vista-apertura.js` → `turnos.abrirTurno`). La tasa es la misma
+  durante meses y se sabe antes de la tocata, así que no hay nada que
+  esperar. Las dos cifras van en la misma fila porque son las únicas que
+  se deciden al montar la caja: separarlas convertía una en decisión y a
+  la otra en un trámite.
+  - **Antes se escribía al cerrar y se corregía semanas después**, bajo el
+    supuesto de que el número real llegaba con la liquidación del
+    proveedor. Resultó falso, y el costo era caro: cerrar un evento dejaba
+    una tarea pendiente fácil de olvidar, y el informe ya mandado quedaba
+    mal sin que nadie se enterara. Era el único cabo suelto del proyecto.
 - **Vive en el evento y en ningún otro lado.** Hubo un campo en el panel
-  de configuración para dejarlo fijo de una vez, y se eliminó: el número
-  real llega con la liquidación del proveedor, o sea *después* del
-  evento, así que configurarlo antes era adivinar y había que corregirlo
-  igual, evento por evento. Se escribe en el detalle del evento
-  (`turnos.fijarComisionTarjeta`) y nada más.
+  de configuración para dejarlo fijo de una vez, y se eliminó: un ajuste
+  global se configura una vez y no se vuelve a mirar, y el día que el
+  proveedor cambia la tasa reescribiría todos los informes viejos.
 - Lo que queda en `config` es **lo último que se usó**, no un ajuste: el
   valor con el que llega precargado el próximo evento
   (`ajustes.leerUltimaComision` / `recordarComision`). La tasa suele
@@ -270,25 +279,30 @@ descuenta.
   Las hojas por banda solo reparten la de las ventas vigentes, y por eso
   la suma de las bandas es menor que el total del arqueo cuando hubo
   devoluciones con tarjeta.
-- **El porcentaje se fotografía en el evento al cerrarlo**
-  (`Shift.cardFeePct`), como los snapshots de las ventas: las tasas
-  cambian, y sin la foto usar otro porcentaje reescribiría los informes
-  de todos los eventos pasados. Un evento abierto todavía no tiene foto y
-  usa la última comisión usada (`turnos.comisionDeTurno`). De paso
-  resuelve que `config` no entre al respaldo: el número viaja dentro del
-  evento.
-- **Se corrige después, evento por evento**
-  (`turnos.fijarComisionTarjeta`, y el bloque editable en el detalle del
-  evento). No es una excepción caprichosa a "un cierre es un hecho
-  consumado": el porcentaje real se sabe cuando llega la liquidación del
-  proveedor, que es *después*. Y cambiarlo no toca ninguna venta ni el
-  arqueo —ese dinero nunca estuvo en el cajón—, solo lo que el informe le
-  descuenta a cada banda; alcanza con reimprimirlo. Lo consumado es lo que
-  se vendió y lo que se contó, no lo que terminó cobrando el banco.
-  - Una vez fijada a mano, **manda**: `cerrarTurno` la respeta (`??`) en
-    lugar de pisarla con el último valor usado, y reabrir **no** la descarta.
-    Lo que se descarta al reabrir es el *conteo*, que hay que rehacer; la
-    comisión no se contó.
+- **Cada evento guarda el suyo** (`Shift.cardFeePct`), como los snapshots
+  de las ventas: las tasas cambian, y sin ese número propio usar otro
+  porcentaje reescribiría los informes de todos los eventos pasados. De
+  paso resuelve que `config` no entre al respaldo: el número viaja dentro
+  del evento.
+  - `cerrarTurno` y `comisionDeTurno` conservan un `??` que cae a la
+    última comisión usada. **Es la red para los eventos abiertos antes de
+    este cambio**, que tienen `cardFeePct` en null; en los nuevos nunca se
+    usa.
+- **Corregirlo después existe, pero es una REPARACIÓN**
+  (`turnos.fijarComisionTarjeta`, y el bloque del detalle del evento, cuyo
+  botón dice *Corregir*). Para cuando el número declarado resulta estar
+  mal: el proveedor cambió la tasa y la liquidación lo dice semanas
+  después.
+  - Funciona sobre un evento **cerrado** y no rompe "un cierre es un hecho
+    consumado": cambiarlo no toca ninguna venta ni el arqueo —ese dinero
+    nunca estuvo en el cajón—, solo lo que el informe le descuenta a cada
+    banda; alcanza con reimprimirlo. Lo consumado es lo que se vendió y lo
+    que se contó, no lo que terminó cobrando el banco.
+  - La alternativa era obligar a **reabrir** el evento, y reabrir descarta
+    el conteo: habría que recontar la caja entera para cambiar un número
+    que nunca estuvo en ella. Por eso reabrir **no** descarta la comisión:
+    lo que se descarta es el *conteo*, que hay que rehacer; la comisión no
+    se contó.
 - **La pantalla y el informe parten del mismo número.**
   `resumenTurno.porBanda` trae `baseTarjeta` (el prorrateo ya hecho) y de
   ahí salen tanto las columnas "Comisión / A repartir" del detalle del

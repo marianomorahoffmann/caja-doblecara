@@ -9,13 +9,13 @@
    evento, pero sin poder tocar nada. Un evento cerrado es un hecho
    consumado.
 
-   Con una excepción, la comisión de tarjeta. Lo consumado es lo que se
-   vendió y lo que se contó; cuánto se quedó el proveedor del posnet se
-   sabe después, cuando llega su liquidación, y no cambia ninguna venta
+   Con una excepción, la comisión de tarjeta: se puede corregir aunque el
+   evento esté cerrado. Lo consumado es lo que se vendió y lo que se
+   contó; cuánto se quedó el proveedor del posnet no cambia ninguna venta
    ni el arqueo (ver bloqueComision más abajo).
 
-   Abrir un evento no se resuelve acá: lleva a vista-apertura.js, que
-   es donde se declara el efectivo y se revisa el stock.
+   Abrir un evento no se resuelve acá: lleva a vista-apertura.js, que es
+   donde se declaran el efectivo y la comisión, y se revisa el stock.
    ============================================================ */
 
 import { el, formatearCLP } from './ui.js';
@@ -284,16 +284,22 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
   }
 
   /* ---------- Comisión de tarjeta de este evento ----------
-     El único campo editable del detalle, y también el único lugar de la
-     app donde se escribe una comisión. Las dos cosas por la misma razón:
-     el porcentaje real se sabe cuando llega la liquidación del proveedor,
-     o sea después del evento. Corregirlo acá no toca ninguna venta ni el
-     arqueo —ese dinero nunca estuvo en el cajón—, solo cambia lo que el
-     informe le descuenta a cada banda. Lo consumado de un cierre es lo que
-     se vendió y lo que se contó, no lo que terminó cobrando el banco.
+     El único campo editable del detalle, y una REPARACIÓN: la comisión se
+     declara al abrir el evento, junto al efectivo inicial (ver
+     vista-apertura.js). Esto existe para cuando el número declarado
+     resulta estar mal —el proveedor cambió la tasa y la liquidación lo
+     dice semanas después— y para los eventos abiertos antes de que la
+     apertura la pidiera, que llegan acá sin porcentaje propio.
 
-     Llega precargado con lo último que se usó, que es lo que suele
-     repetirse evento tras evento (ver ajustes.js).
+     Corregirlo no toca ninguna venta ni el arqueo —ese dinero nunca estuvo
+     en el cajón—, solo cambia lo que el informe le descuenta a cada banda.
+     Por eso se puede sobre un evento cerrado sin romper la regla de que un
+     cierre es un hecho consumado: lo consumado es lo que se vendió y lo que
+     se contó, no lo que terminó cobrando el banco.
+
+     La alternativa era obligar a reabrir el evento, y reabrir descarta el
+     conteo: habría que recontar la caja entera para cambiar un número que
+     nunca estuvo en ella.
 
      Si no hubo ni un peso cobrado con tarjeta el bloque no se dibuja: no
      hay nada sobre qué aplicar un porcentaje. */
@@ -303,8 +309,9 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
 
     const pct = detalle.pctComision;
     const comision = ajustes.comisionSobre(cobradoTarjeta, pct);
-    // null = nunca se decidió para este evento; se está mostrando el
-    // último porcentaje que se usó, a la espera de que lo confirmen.
+    /* null = evento abierto antes de que la apertura pidiera la comisión;
+       se está mostrando el último porcentaje usado, a la espera de que
+       alguien lo confirme. En los eventos nuevos nunca es null. */
     const propia = turno.cardFeePct != null;
 
     const input = el('input', {
@@ -318,7 +325,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
     return el('div', { class: 'tarjeta bloque' }, [
       el('div', { class: 'bloque-cabecera' }, [
         el('h3', { class: 'form-titulo', text: 'Comisión de tarjeta' }),
-        el('span', { class: 'chip', text: propia ? 'Fijada para este evento' : 'Último valor usado' }),
+        el('span', { class: 'chip', text: propia ? 'De este evento' : 'Último valor usado' }),
       ]),
       el('div', { class: 'linea-calculo' }, [
         el('span', { text: 'Cobrado con tarjeta' }),
@@ -342,7 +349,9 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
         el('div', { class: 'campo campo-boton' }, [
           el('button', {
             class: 'btn btn-primary',
-            text: 'Guardar para este evento',
+            // "Corregir" y no "Guardar": el porcentaje ya se declaró al
+            // abrir el evento, así que esto siempre está cambiando algo.
+            text: 'Corregir',
             disabled: estado.guardandoComision ? true : null,
             onclick: () => guardarComision(turno, input.value),
           }),

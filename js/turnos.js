@@ -87,7 +87,15 @@ export function tituloDe(turno) {
   return turno.title || tituloPorFecha(turno.openedAt);
 }
 
-/* Abre un evento: declara el efectivo inicial y FOTOGRAFÍA el stock.
+/* Abre un evento: declara el efectivo inicial y la comisión de tarjeta, y
+   FOTOGRAFÍA el stock.
+
+   Las dos cifras se declaran juntas porque son las dos únicas que se
+   deciden al montar la caja, antes de que exista una sola venta. Separarlas
+   convertía una en decisión y a la otra en un trámite que se salteaba: la
+   comisión se escribía al cerrar y se corregía semanas después, así que
+   cerrar un evento dejaba una tarea pendiente que era fácil de olvidar —y
+   el informe ya mandado quedaba mal sin que nadie se enterara.
 
    La foto (openingStock) es el punto de partida contra el que se compara
    al cerrar. No hay un formulario de conteo aparte: el stock que se
@@ -101,11 +109,19 @@ export function tituloDe(turno) {
    El título es solo una etiqueta para ubicarse ("Feria de invierno"); no
    participa en ningún cálculo. Nunca queda vacío: si no se escribe uno,
    entra el nombre por fecha (ver tituloPorFecha). */
-export async function abrirTurno({ openingFloat = 0, title = '' } = {}) {
+export async function abrirTurno({ openingFloat = 0, title = '', cardFeePct } = {}) {
   const monto = Number(openingFloat);
   if (!Number.isFinite(monto) || monto < 0) {
     throw new Error('El efectivo inicial debe ser un número mayor o igual a 0.');
   }
+
+  /* Sin comisión declarada se usa la última que se haya usado, que es
+     justamente con la que llega precargado el campo de la apertura. El
+     caso existe para los eventos abiertos por código viejo, no para el
+     uso normal: la pantalla siempre manda un número. */
+  const pct = cardFeePct === undefined
+    ? await ajustes.leerUltimaComision()
+    : ajustes.normalizarComision(cardFeePct);
 
   const inventario = await catalogo.variantesPlanas();
   const bandOrder = await ordenHistoricoDeBandas();
@@ -121,12 +137,14 @@ export async function abrirTurno({ openingFloat = 0, title = '' } = {}) {
     bandOrder,
     countedCash: null,     // efectivo contado al cerrar
     difference: null,      // contado − esperado
-    /* Comisión de tarjeta de ESTE evento. null = todavía no se decidió,
-       o sea "usá la última que se haya usado". Se fotografía al CERRAR,
-       no acá: el porcentaje real llega con la liquidación del proveedor,
-       después del evento, y hasta entonces cualquier número es provisorio.
-       Se fija a mano en el detalle del evento (fijarComisionTarjeta). */
-    cardFeePct: null,
+    /* Comisión de tarjeta de ESTE evento, declarada recién ahí arriba.
+       Se guarda desde el minuto cero y no al cerrar: la tasa es la misma
+       durante meses y se sabe antes de la tocata, así que no hay nada que
+       esperar. Corregirla después existe (fijarComisionTarjeta) pero es
+       una reparación, no el camino normal.
+       Queda en null solo en eventos abiertos antes de este cambio; ahí el
+       ?? de cerrarTurno y comisionDeTurno hace de red. */
+    cardFeePct: pct,
     openingStock: inventario.map((v) => ({
       variantId: v.variantId,
       bandName: v.bandName,
@@ -137,6 +155,13 @@ export async function abrirTurno({ openingFloat = 0, title = '' } = {}) {
     closingStock: null,    // se llena al cerrar
   };
   await db.guardar(STORE, turno);
+
+  /* Y la comisión queda como el valor precargado del próximo evento. Va
+     DESPUÉS de guardar el turno, por el mismo motivo que en
+     fijarComisionTarjeta: si se perdiera el precargado se vuelve a
+     escribir en la próxima apertura, pero un evento sin su porcentaje
+     deja el informe mintiendo. */
+  await ajustes.recordarComision(pct);
   return turno;
 }
 
@@ -227,16 +252,15 @@ export async function cerrarTurno(id, { countedCash, conteoFinal = [] }) {
     countedCash: contado,
     difference: contado - resumen.efectivoEsperado,
     closingStock,
-    /* El porcentaje queda congelado con el resto del cierre. Las tasas
-       cambian; sin esta foto, usar otro porcentaje el año que viene
-       reescribiría los informes de todos los eventos pasados. Es el
-       mismo criterio que los snapshots de nombre y precio en cada
-       SaleItem. Y como los eventos SÍ entran al respaldo, el número
-       viaja con el evento aunque 'config' no.
-
-       El ?? es lo que respeta una comisión ya fijada a mano para este
-       evento (fijarComisionTarjeta): si alguien la corrigió, cerrar de
-       nuevo no puede pisarla con el último valor usado. */
+    /* El porcentaje ya viene declarado desde la apertura, así que cerrar
+       no lo toca: el ?? solo respeta lo que haya, y el valor de reserva
+       es la red para los eventos abiertos ANTES de que la comisión se
+       pidiera al abrir. Esos habrían llegado al cierre con null, y sin
+       número propio el informe de un evento pasado se reescribiría solo
+       cada vez que cambie la tasa. Es el mismo criterio que los
+       snapshots de nombre y precio en cada SaleItem; y como los eventos
+       SÍ entran al respaldo, el número viaja con el evento aunque
+       'config' no. */
     cardFeePct: turno.cardFeePct ?? comisionTarjeta,
   };
 
@@ -285,20 +309,24 @@ export async function reabrirTurno(id) {
   return reabierto;
 }
 
-/* Fija la comisión de tarjeta de UN evento, incluso ya cerrado.
+/* CORRIGE la comisión de tarjeta de UN evento, incluso ya cerrado.
    ------------------------------------------------------------
-   Este es el ÚNICO lugar de la app donde se escribe una comisión, y es a
-   propósito. Uno se entera del porcentaje real cuando llega la liquidación
-   del proveedor, que es DESPUÉS del evento: un valor configurado antes, para
-   todos los eventos, no era más que una adivinanza que había que corregir
-   acá de todos modos.
+   Es una reparación, no el camino normal: la comisión se declara al abrir
+   (abrirTurno), junto al efectivo inicial. Esto existe para el caso en que
+   el número declarado resulte estar mal —el proveedor cambió la tasa y la
+   liquidación lo dice semanas después—, y para los eventos abiertos antes
+   de que la apertura la pidiera.
 
-   Cambiar esto no toca ninguna venta ni el arqueo: la comisión nunca salió
-   del cajón (ver ajustes.js). Solo cambia lo que el informe le descuenta a
-   cada banda, así que reimprimirlo alcanza. Por eso se puede editar sobre un
-   evento cerrado sin romper la regla de que un cierre es un hecho consumado:
-   lo consumado es lo que se vendió y lo que se contó, no lo que cobró el
-   banco. */
+   Se puede sobre un evento cerrado, y no rompe la regla de que un cierre es
+   un hecho consumado: cambiar esto no toca ninguna venta ni el arqueo,
+   porque la comisión nunca salió del cajón (ver ajustes.js). Solo cambia lo
+   que el informe le descuenta a cada banda, así que reimprimirlo alcanza.
+   Lo consumado es lo que se vendió y lo que se contó, no lo que cobró el
+   banco.
+
+   La alternativa era obligar a reabrir el evento para corregir un
+   porcentaje, y reabrir descarta el conteo: habría que recontar la caja
+   entera para cambiar un número que no estaba en ella. */
 export async function fijarComisionTarjeta(id, valor) {
   // Se valida ANTES de leer el evento: si el número no sirve, no hay razón
   // para tocar la base.
@@ -320,10 +348,13 @@ export async function fijarComisionTarjeta(id, valor) {
   return actualizado;
 }
 
-/* Qué comisión rige para un evento: la suya si ya se decidió, y si no, la
-   última que se usó (ajustes.js). El ?? y no un || es a propósito: un 0
-   guardado significa "sin comisión", no "falta el dato". Lo comparten el
-   informe y la pantalla de detalle, para que no puedan discrepar. */
+/* Qué comisión rige para un evento: la suya, que desde ahora se declara al
+   abrirlo. El fallback a la última usada es para los eventos abiertos antes
+   de ese cambio, que tienen cardFeePct en null.
+
+   El ?? y no un || es a propósito: un 0 guardado significa "sin comisión",
+   no "falta el dato". Lo comparten el informe y la pantalla de detalle,
+   para que no puedan discrepar. */
 export async function comisionDeTurno(turno) {
   return turno.cardFeePct ?? await ajustes.leerUltimaComision();
 }

@@ -423,7 +423,14 @@ Lo que apareció al aplicarlo:
 - `turnoActual()` se eliminó entera. Era la única función de la app que abría
   un evento sin que nadie lo pidiera.
 
-### C5 — La comisión, solo por evento `HECHO`
+### C5 — La comisión, solo por evento `HECHO` · superado en parte
+
+> **Superado por C8.** Lo que C5 decidió sigue en pie —la comisión vive en el
+> evento, `config` guarda solo el último valor usado—, pero su argumento
+> central ("el porcentaje real siempre se sabe después") resultó ser falso, y
+> con él se cae el *cuándo*: ya no se fotografía al cerrar sino que se declara
+> al abrir. Ver C8.
+
 
 Se **elimina el ajuste general** del panel de Configuración. La comisión vive
 únicamente en el evento, y el campo llega precargado con el último valor
@@ -523,6 +530,53 @@ primero obliga a prorratear entre bandas, que es maquinaria nueva.
 
 ---
 
+### C8 — La comisión se declara al abrir el evento `HECHO`
+
+Pasa de escribirse **al cerrar** (y corregirse semanas después) a ser un campo
+del formulario de apertura, al lado del efectivo inicial, precargado con el
+último valor usado.
+
+**Por qué se cae el diseño anterior.** C5 asumía que el porcentaje real llega
+con la liquidación del proveedor, o sea *después* del evento. No es así: la
+tasa es la misma durante meses y se sabe antes de la tocata. El supuesto era
+falso y el costo era caro — cerrar un evento dejaba **una tarea pendiente**
+(volver a corregir un número en unas semanas) que es fácil de olvidar, y el
+informe ya mandado quedaba mal sin que nadie se enterara. Era el único cabo
+suelto del proyecto.
+
+**Las dos cifras van juntas y en la misma fila** porque son las únicas que se
+deciden al montar la caja, antes de que exista una venta. Separarlas convertía
+una en decisión y a la otra en un trámite que se saltea.
+
+Lo que apareció al aplicarlo:
+
+- **`cerrarTurno` no cambió una línea.** Ya tenía `turno.cardFeePct ?? última`,
+  que ahora encuentra el valor puesto en la apertura. Lo que cambió es qué
+  significa ese `??`: dejó de ser "respeta la corrección manual" y pasó a ser
+  la **red para los eventos abiertos antes de este cambio**, que llegan con
+  `cardFeePct` en null. Mismo `??` en `comisionDeTurno`, por lo mismo.
+- **`fijarComisionTarjeta` sobrevive, pero cambia de estatus**: de paso normal
+  a reparación, para cuando el número declarado resulta estar mal. El botón
+  del detalle dice **Corregir** en vez de *Guardar para este evento*, y el chip
+  **De este evento** en vez de *Fijada para este evento*.
+- **Se descartó obligar a reabrir el evento para corregir.** Sería un solo
+  mecanismo en vez de una excepción, pero reabrir descarta el conteo: habría
+  que recontar la caja entera para cambiar un número que nunca estuvo en ella.
+- **La validación no se duplicó.** La pantalla de apertura llama a
+  `ajustes.normalizarComision`, la misma función que usa el que escribe la
+  comisión. Dos copias de la misma regla terminan discrepando.
+- **`abrirTurno` también llama a `ajustes.recordarComision`**, después de
+  guardar el evento y en ese orden: si se perdiera el precargado se vuelve a
+  escribir en la próxima apertura, pero un evento sin su porcentaje deja el
+  informe mintiendo.
+
+**Salió de la discusión de `SINCRONIZACION.md`** (§4.19), donde apareció como
+el único caso en que un evento cerrado seguía cambiando —lo más incómodo de
+sincronizar—. Pero **vale por sí solo**: se hizo aparte y antes que nada del
+servidor, porque arregla la app aunque la sincronización nunca se construya.
+
+---
+
 ## D · Limpieza interna
 
 Sin efecto visible.
@@ -555,6 +609,26 @@ con la forma fija: un registro acá, variantes allá, nada que borrar. El
 cierre pasa a `escribirLote` con esas dos operaciones y la función se va;
 la atomicidad es la misma, porque era la misma transacción escrita dos
 veces.
+
+---
+
+## E · Sincronización multidispositivo `EN DISEÑO`
+
+Vive en su propio documento: **`SINCRONIZACION.md`**. Es un cambio de otra
+escala que los de esta lista —aparecen un servidor, una cuenta y una segunda
+caja vendiendo el mismo evento—, así que tiene su acuerdo, su modelo de datos
+y su roadmap aparte.
+
+Lo que hay que saber acá, porque toca cosas ya decididas:
+
+- **`DB_VERSION` 4 la reclaman dos cambios a la vez**: la bandeja de salida de
+  la sincronización y C6 (movimientos de efectivo). Quien llegue primero se la
+  queda.
+- **C7 se cruza con la sincronización.** Cambiar precio desde la caja genera
+  una operación que hay que sincronizar como cualquier otra; conviene leer
+  `SINCRONIZACION.md` §4.2 antes de implementarlo.
+- **La falta de stock deja de bloquear la venta** y pasa a pedir confirmación
+  (`SINCRONIZACION.md` §4.16).
 
 ---
 
