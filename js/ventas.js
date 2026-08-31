@@ -11,8 +11,9 @@
       edite o se borre el producto, la venta sigue siendo fiel a lo que
       realmente pasó — que es lo que después cuenta el informe.
    3. Descuenta el stock de cada variante.
-   4. Guarda cabecera + líneas + stock en una sola transacción atómica
-      (db.guardarVenta): o entra todo, o no entra nada.
+   4. Guarda cabecera + líneas + stock —y la operación que hay que
+      subir— en una sola transacción atómica (db.guardarVenta): o entra
+      todo, o no entra nada.
 
    También vive acá la anulación de una venta (anularVenta), que devuelve
    el stock y —según qué haya pasado— con qué medios se devolvió el dinero.
@@ -23,6 +24,7 @@
    ============================================================ */
 
 import * as db from './db.js';
+import * as operaciones from './operaciones.js';
 
 const { STORES } = db;
 
@@ -221,7 +223,11 @@ export async function registrarVenta({ lineas, payments, shiftId }) {
     refunds: [],
   };
 
-  await db.guardarVenta(venta, saleItems, movimientos);
+  /* La operación va en la MISMA transacción que la venta. Si la venta se
+     confirmara y la operación no, la venta existiría acá y no subiría
+     nunca — y en pantalla se vería perfecta, que es lo peor de todo
+     (SINCRONIZACION.md §4.5). */
+  await db.guardarVenta(venta, saleItems, movimientos, [operaciones.deVenta(venta, saleItems)]);
   return venta;
 }
 
@@ -282,10 +288,10 @@ export async function anularVenta({ saleId, reason, refunds }) {
     refunds: devoluciones,
   };
 
-  // Misma transacción atómica que al vender: la marca de anulada y la
-  // devolución del stock entran juntas o no entran. (No pasamos ítems:
-  // las líneas de la venta quedan intactas.)
-  await db.guardarVenta(anulada, [], movimientos);
+  // Misma transacción atómica que al vender: la marca de anulada, la
+  // devolución del stock y la operación entran juntas o no entran. (No
+  // pasamos ítems: las líneas de la venta quedan intactas.)
+  await db.guardarVenta(anulada, [], movimientos, [operaciones.deAnulacion(anulada)]);
   return anulada;
 }
 

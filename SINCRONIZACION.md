@@ -14,7 +14,8 @@
 |---|---|
 | §4.19 · La comisión al abrir | **hecho**, y ya está en `main` — era útil por sí solo |
 | Fase 0 · Que exista un servidor | **hecha** |
-| Fase 1 en adelante | sin empezar |
+| Fase 1a · La bandeja de salida | **hecha** — se llena; todavía nada la vacía |
+| Fase 1b en adelante | sin empezar |
 
 **Cómo leerlo.** El §4 son las decisiones y el porqué de cada una; es lo que hay
 que consultar cuando algo del código no se entienda. El §6 es el orden en que se
@@ -768,20 +769,41 @@ exactamente igual que antes.
 
 ### Fase 1 · La cuenta existe y los datos suben
 
-- `DB_VERSION` 4: almacén `outbox`.
+Es la fase más grande del roadmap y no entra en un solo movimiento, así que
+va partida. El corte no es arbitrario: **1a no toca la red ni la interfaz**,
+y todo lo demás sí.
+
+**1a · La bandeja de salida** — hecha.
+
+- [x] `DB_VERSION` 4: almacén `outbox` (`js/operaciones.js`).
+- [x] Cada venta, anulación y movimiento escribe su operación en la `outbox`,
+      **en la misma transacción** que el dato (§4.5).
+
+**1b en adelante** — sin empezar.
+
 - `deviceId` en `config` (no entra al respaldo: es de este equipo).
-- Login usuario/contraseña → token de dispositivo guardado en `config`.
 - **El motor de envío**: cola persistente, reintento con espera creciente,
-  nunca bloquea la interfaz.
-- Latido con el estado de salud del equipo (§4.25).
-- **La importación del historial** (§4.21), con su confirmación.
-- Cada venta, anulación y movimiento escribe su operación en la `outbox`,
-  en la misma transacción.
+  nunca bloquea la interfaz. Con la perilla `?red=` del §7, que se escribe
+  junto con él.
+- Contador de "N sin subir" en Configuración. Va acá y no en 1a: sin nada
+  que vacíe la cola, el número solo crecería, y un cartel que dice "142 sin
+  subir" sin forma de resolverlo es una alarma falsa.
 - Servidor: `sello`, `dispositivo`, `operacion` + estado materializado.
   **El aislamiento por sello (§4.11) va desde el primer endpoint**, no se
   agrega después.
+- Login usuario/contraseña → token de dispositivo guardado en `config`.
+- **La importación del historial** (§4.21), con su confirmación.
+- Latido con el estado de salud del equipo (§4.25).
 - **Séptimo chequeo del diagnóstico: "el servidor responde"** (§4.24).
-- Contador de "N sin subir" en Configuración.
+
+**Lo que 1a dejó decidido, y que el §4 no había resuelto:**
+
+| | |
+|---|---|
+| **Tres tipos, no siete** | El §4.2 escribía `STOCK_DELTA` y `PRECIO` como tipos propios. Quedaron —con el alta, la baja y el nombre— dentro de un solo `MOVIMIENTO`: para el servidor son todos el mismo trabajo, guardar una línea de bitácora. El tipo real sigue estando, en el payload |
+| **La bandeja no entra al respaldo** | Por §4.22: incluirla convertiría restaurar un `.json` en una forma de *empujar* operaciones viejas al servidor. Sale gratis dejándola fuera de `db.ALMACENES_DATOS`, lo que además la mantiene fuera del contador de "lo que hay guardado" |
+| **Clave autoincremental** | Es el único almacén que rompe la regla de los UUID. Aquella regla existe porque dos cajas podrían juntar datos algún día; la bandeja nunca se junta con nada. Lo que sí necesita —y un UUID no da— es un **orden**: una venta y su anulación tienen que subir en ese orden |
+| **`id` nuevo por operación** | Y no el id del dato: si fuera el `saleId`, la anulación chocaría con la venta y el `ON CONFLICT` del §5.1 descartaría una de las dos en silencio |
 
 **Entregable: respaldo remoto real.** Si el notebook se muere a mitad de
 evento, las ventas están.
@@ -887,9 +909,6 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
 
 **Pendientes**
 
-- **`DB_VERSION` 4 la reclaman dos cambios**: la `outbox` de acá y C6
-  (movimientos de efectivo) en `LISTA-DE-CAMBIOS.md`. Se resuelve solo cuando
-  se decida cuál va primero.
 - **`registrarVenta` deja de lanzar error por stock insuficiente** y pasa a
   devolver algo que la pantalla pueda convertir en una confirmación (§4.16).
 - **`cerrarTurno` gana una condición previa**: todos los equipos al día
@@ -909,6 +928,20 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
 
 **Ya aplicadas**
 
+- **La `DB_VERSION` 4 se la quedó la `outbox`.** Se la disputaban dos cambios,
+  y ganó el que llegó primero: C6 (movimientos de efectivo, en
+  `LISTA-DE-CAMBIOS.md`) pasa a ser la **5**. No cuesta nada — las migraciones
+  son un `switch` sin `break` y se recorren en orden— pero está anotado porque
+  C6 dice "4" en su texto.
+- **La bitácora dejó de escribirse línea por línea.** `movimientos.registrar`
+  recibía una línea y abría su propia transacción; un "Guardar" que producía
+  tres movimientos eran tres transacciones sueltas, y un fallo en la tercera
+  dejaba las dos primeras escritas: media bitácora de un cambio que se aplicó
+  entero. Ahora recibe el lote de un acto del usuario y lo escribe con sus
+  operaciones de una vez. Era el mismo problema que `db.escribirLote` ya había
+  resuelto para el catálogo; la bitácora lo tenía igual y nadie lo había visto.
+- **`db.guardarVenta` tiene un cuarto argumento**, las operaciones que van a la
+  bandeja. Entran en la misma transacción, por §4.5.
 - **`sw.js` dejó de ser cache-first para todo**: `/api/*` es network-only
   (Fase 0). Es la única excepción, y está comentada en el archivo.
 - **La comisión de tarjeta cambió de momento** (§4.19). `abrirTurno` recibe
@@ -953,3 +986,13 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
 6. **`ajustes.leerUltimaComision` no sincroniza** (vive en `config`). Con §4.19
    el valor precargado pasa a ser el que queda, así que cada equipo podría
    abrir el evento con un porcentaje distinto. ¿Ese valor pasa a sincronizar?
+7. **Un `Movement` no dice a qué variante corresponde.** Guarda `productName`,
+   `bandName` y `talla` —snapshots, a propósito: el caso que más interesa
+   auditar, "se creó y se borró", dejaría ids apuntando a la nada— pero ningún
+   `variantId` ni `productId`. Apareció al construir la Fase 1a y todavía no
+   molesta: hoy el servidor solo archiva la bitácora, porque el catálogo no
+   vive allá. **Empieza a molestar en la Fase 3**, donde un movimiento de stock
+   tiene que aplicarse a *algo*. Las salidas son agregarle los ids (y convivir
+   con los movimientos viejos que no los tienen) o resolver la variante por
+   nombre y talla del lado del servidor, que es exactamente la clase de cosa
+   que los snapshots existen para no tener que hacer.

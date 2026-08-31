@@ -22,6 +22,7 @@
 
 import * as db from './db.js';
 import * as turnos from './turnos.js';
+import * as operaciones from './operaciones.js';
 
 const STORE = db.STORES.MOVIMIENTOS;
 
@@ -41,13 +42,15 @@ export const etiquetaTipo = (tipo) => TIPOS[tipo]?.etiqueta ?? tipo;
    Escritura
    ------------------------------------------------------------ */
 
-/* Guarda una línea. Igual que los SaleItem, lleva SNAPSHOTS de los
+/* Arma una línea. Igual que los SaleItem, lleva SNAPSHOTS de los
    nombres (productName, bandName) y no solo los ids: si mañana se borra
    el producto, la bitácora tiene que seguir siendo legible. Justamente
    el caso que más interesa auditar —"se creó y se borró"— es el que
-   dejaría ids apuntando a la nada. */
-async function registrar({ shiftId, tipo, productName, bandName, talla = null, desde = null, hasta = null, motivo }) {
-  const movimiento = {
+   dejaría ids apuntando a la nada.
+
+   No escribe: eso lo hace registrar(), abajo. */
+function armar({ shiftId, tipo, productName, bandName, talla = null, desde = null, hasta = null, motivo }) {
+  return {
     id: db.crearId(),
     shiftId,
     tipo,
@@ -59,15 +62,32 @@ async function registrar({ shiftId, tipo, productName, bandName, talla = null, d
     motivo: (motivo ?? '').trim(),
     createdAt: new Date().toISOString(),
   };
-  await db.guardar(STORE, movimiento);
-  return movimiento;
 }
 
-/* Escribe varias líneas de una vez. Editar un producto puede generar
-   más de un movimiento (bajó el precio Y se repusieron dos tallas), y
-   todos comparten el mismo motivo: fue un solo acto del usuario. */
-async function registrarVarias(lineas) {
-  for (const linea of lineas) await registrar(linea);
+/* Escribe las líneas de UN acto del usuario, con las operaciones que hay
+   que subir, en UNA sola transacción.
+
+   Que sean varias líneas es lo normal, no la excepción: editar un
+   producto puede bajar el precio Y reponer dos tallas, y las tres
+   comparten el mismo motivo porque fueron un solo "Guardar".
+
+   Antes esto era un bucle que llamaba a db.guardar una vez por línea, o
+   sea N transacciones sueltas. Un fallo en la tercera dejaba las dos
+   primeras escritas: media bitácora de un cambio que se aplicó entero.
+   Es el mismo problema que escribirLote ya resolvía para el catálogo, y
+   la bitácora lo tenía igual, sin que nadie lo hubiera notado.
+
+   Y ahora hay una segunda razón, más dura: la operación que va a subir
+   tiene que entrar con su línea o no entrar (SINCRONIZACION.md §4.5). */
+async function registrar(lineas) {
+  const filas = lineas.map(armar);
+  if (filas.length === 0) return filas;
+
+  await db.escribirLote([
+    { store: STORE, guardar: filas },
+    operaciones.paraLote(filas.map((fila) => operaciones.deMovimiento(fila))),
+  ]);
+  return filas;
 }
 
 /* ------------------------------------------------------------
@@ -85,17 +105,18 @@ export async function eventoEnCurso() {
    Alta de un producto durante el evento
    ------------------------------------------------------------ */
 export async function registrarAlta({ shiftId, producto, bandName, variantes, motivo }) {
-  await registrar({
-    shiftId, tipo: 'ALTA', productName: producto.name, bandName,
-    hasta: producto.basePrice, motivo,
-  });
-
-  // Una línea por talla, con el stock con el que entró. Así la bitácora
-  // suma igual que el inventario: todo lo que existe entró por algún lado.
-  await registrarVarias(variantes.map((v) => ({
-    shiftId, tipo: 'STOCK', productName: producto.name, bandName,
-    talla: v.talla, desde: 0, hasta: v.stock, motivo,
-  })));
+  await registrar([
+    {
+      shiftId, tipo: 'ALTA', productName: producto.name, bandName,
+      hasta: producto.basePrice, motivo,
+    },
+    // Una línea por talla, con el stock con el que entró. Así la bitácora
+    // suma igual que el inventario: todo lo que existe entró por algún lado.
+    ...variantes.map((v) => ({
+      shiftId, tipo: 'STOCK', productName: producto.name, bandName,
+      talla: v.talla, desde: 0, hasta: v.stock, motivo,
+    })),
+  ]);
 }
 
 /* ------------------------------------------------------------
@@ -103,22 +124,23 @@ export async function registrarAlta({ shiftId, producto, bandName, variantes, mo
    ------------------------------------------------------------ */
 export async function registrarBaja({ shiftId, producto, bandName, variantes, motivo }) {
   const unidades = variantes.reduce((s, v) => s + v.stock, 0);
-  await registrar({
-    shiftId, tipo: 'BAJA', productName: producto.name, bandName,
-    desde: unidades, hasta: 0, motivo,
-  });
-
-  /* Una línea por talla, igual que en el alta. Antes la baja escribía solo
-     el total y el alta escribía talla por talla: con esa asimetría, de un
-     producto que se creó y se borró en el mismo evento se podía reconstruir
-     qué entró pero no qué salió. Las tallas que ya estaban en cero no se
-     anotan: no se llevaron nada. */
-  await registrarVarias(variantes
-    .filter((v) => v.stock > 0)
-    .map((v) => ({
-      shiftId, tipo: 'STOCK', productName: producto.name, bandName,
-      talla: v.talla, desde: v.stock, hasta: 0, motivo,
-    })));
+  await registrar([
+    {
+      shiftId, tipo: 'BAJA', productName: producto.name, bandName,
+      desde: unidades, hasta: 0, motivo,
+    },
+    /* Una línea por talla, igual que en el alta. Antes la baja escribía solo
+       el total y el alta escribía talla por talla: con esa asimetría, de un
+       producto que se creó y se borró en el mismo evento se podía reconstruir
+       qué entró pero no qué salió. Las tallas que ya estaban en cero no se
+       anotan: no se llevaron nada. */
+    ...variantes
+      .filter((v) => v.stock > 0)
+      .map((v) => ({
+        shiftId, tipo: 'STOCK', productName: producto.name, bandName,
+        talla: v.talla, desde: v.stock, hasta: 0, motivo,
+      })),
+  ]);
 }
 
 /* ------------------------------------------------------------
@@ -166,7 +188,7 @@ export async function registrarEdicion({ shiftId, antes, despues, bandName, moti
     lineas.push({ shiftId, tipo: 'STOCK', productName: nombre, bandName, talla, desde, hasta, motivo });
   }
 
-  await registrarVarias(lineas);
+  await registrar(lineas);
   return lineas.length;
 }
 

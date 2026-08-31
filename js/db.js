@@ -39,8 +39,12 @@ const DB_NOMBRE = 'caja-doblecara';
           tarjeta usada; al ser clave/valor, un dato nuevo no pide
           migracion).
      v3 — se suma 'movements': la bitacora de cambios de stock y precio
-          hechos durante un evento. */
-const DB_VERSION = 3;
+          hechos durante un evento.
+     v4 — se suma 'outbox': la bandeja de salida de la sincronizacion.
+          Cada venta, anulacion y movimiento deja ahi la OPERACION que
+          le corresponde, escrita en la misma transaccion que el dato
+          (ver operaciones.js y SINCRONIZACION.md §4.5). */
+const DB_VERSION = 4;
 
 /* Nombres de los almacenes, centralizados. Se exportan para que el
    resto del codigo escriba STORES.BANDAS en vez de la cadena
@@ -56,6 +60,7 @@ export const STORES = {
   ITEMS:     'saleItems',   // propio de la caja (~ OrderItem de la tienda)
   MOVIMIENTOS: 'movements', // bitacora de cambios al catalogo durante un evento
   CONFIG:    'config',      // ajustes de la app, no datos del evento
+  OUTBOX:    'outbox',      // operaciones esperando subir al servidor
 };
 
 /* Los almacenes que contienen DATOS DEL EVENTO. Es a proposito que
@@ -70,7 +75,19 @@ export const STORES = {
    que llega precargado el proximo evento. No es grave: el porcentaje de
    cada evento se fotografia al cerrarlo (Shift.cardFeePct) y eso SI
    entra al respaldo. Lo que no se puede perder es el informe de un
-   evento ya cerrado, no un valor por defecto. */
+   evento ya cerrado, no un valor por defecto.
+
+   'outbox' queda afuera por una razon distinta y mas fuerte. Es la cola de
+   este equipo, no un dato del evento: los datos que describe ya estan en los
+   otros almacenes, y lo unico que agrega es "esto todavia no se subio", que
+   solo vale para la maquina que lo escribio. Meterla al respaldo convertiria
+   restaurar un .json en una forma de EMPUJAR operaciones viejas al servidor,
+   que es exactamente lo que el acuerdo prohibe (SINCRONIZACION.md §4.22:
+   restaurar significa "este equipo esta roto", nunca "subi esto").
+
+   Al quedar fuera de esta lista tampoco aparece en el contador del panel de
+   configuracion, que la recorre igual (exportar.resumenDatos). Eso es lo
+   correcto: la bandeja no es "lo que hay guardado". */
 export const ALMACENES_DATOS = [
   STORES.BANDAS, STORES.PRODUCTOS, STORES.VARIANTES,
   STORES.TURNOS, STORES.VENTAS, STORES.ITEMS, STORES.MOVIMIENTOS,
@@ -232,6 +249,28 @@ function migrar(db, versionVieja) {
       const movimientos = db.createObjectStore(STORES.MOVIMIENTOS, { keyPath: 'id' });
       movimientos.createIndex('shiftId', 'shiftId', { unique: false });
       movimientos.createIndex('createdAt', 'createdAt', { unique: false });
+    }
+
+    case 3: {
+      /* --- v4: Bandeja de salida ---
+         La cola de operaciones que faltan subir. Cada venta, anulacion y
+         movimiento escribe la suya DENTRO de la misma transaccion que el
+         dato, asi no puede quedar una venta registrada que nunca se vaya
+         a subir (SINCRONIZACION.md §4.5).
+
+         Es el UNICO almacen con clave autoincremental, y rompe a proposito
+         la regla de los UUID de mas arriba. Aquella regla existe porque los
+         datos de dos cajas podrian juntarse algun dia, y dos secuencias que
+         arrancan en 1 chocarian. La bandeja nunca se junta con nada: es de
+         esta maquina y se vacia sola a medida que sube. Lo que si necesita
+         —y un UUID no da— es un ORDEN: una venta y su anulacion tienen que
+         subir en ese orden, y ordenar por createdAt seria confiar en que
+         dos escrituras nunca caigan en el mismo milisegundo.
+
+         Ojo: la clave de idempotencia del servidor NO es esta, es el campo
+         'id' de cada operacion, que sigue siendo un UUID (§5.1). 'orden' es
+         la posicion en la cola de este equipo y no viaja a ningun lado. */
+      db.createObjectStore(STORES.OUTBOX, { keyPath: 'orden', autoIncrement: true });
     }
   }
 }
@@ -454,13 +493,25 @@ export async function reemplazarTodo(porStore) {
    movimientos: [{ variantId, delta, nombre }]. El signo hace el
    trabajo: negativo al vender, positivo al anular. 'nombre' es solo
    para poder redactar el error si no alcanza el stock.
+
+   ------------------------------------------------------------
+   El cuarto argumento, 'bandeja', son las operaciones que hay que subir
+   (ver operaciones.js). Entran en ESTA transaccion y no en una aparte a
+   proposito: es el mismo argumento que ya justifica la atomicidad de la
+   venta, corrido un casillero. Si la venta se confirmara y la operacion
+   no, la venta existiria en este equipo y no se subiria NUNCA — y nadie
+   se enteraria, porque en pantalla se veria perfecta. Un fallo entre las
+   dos escrituras no puede dejarlas desparejas (SINCRONIZACION.md §4.5).
    ------------------------------------------------------------ */
-export async function guardarVenta(venta, items, movimientos = []) {
+export async function guardarVenta(venta, items, movimientos = [], bandeja = []) {
   const db = await abrir();
   return new Promise((resolve, reject) => {
-    // La transaccion abarca los tres almacenes a la vez: esa es la
+    // La transaccion abarca los cuatro almacenes a la vez: esa es la
     // condicion para que todos se confirmen o se descarten juntos.
-    const tx = db.transaction([STORES.VENTAS, STORES.ITEMS, STORES.VARIANTES], 'readwrite');
+    const tx = db.transaction(
+      [STORES.VENTAS, STORES.ITEMS, STORES.VARIANTES, STORES.OUTBOX],
+      'readwrite'
+    );
 
     /* Si el stock no alcanza abortamos la transaccion entera, y con ella
        la venta. Guardamos el motivo en una variable porque tx.error queda
@@ -472,6 +523,12 @@ export async function guardarVenta(venta, items, movimientos = []) {
 
     const storeItems = tx.objectStore(STORES.ITEMS);
     for (const item of items) storeItems.put(item);
+
+    /* Sin 'orden' en el objeto, el generador de claves del almacen le pone
+       el siguiente numero y lo escribe adentro. Por eso las operaciones se
+       encolan solas, en el orden en que se emiten. */
+    const storeBandeja = tx.objectStore(STORES.OUTBOX);
+    for (const operacion of bandeja) storeBandeja.put(operacion);
 
     /* Leer y escribir encadenados dentro de la transaccion. Encadenar una
        escritura desde el onsuccess de una lectura es justamente lo que

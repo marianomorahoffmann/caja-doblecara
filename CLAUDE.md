@@ -79,6 +79,21 @@ vieja.
 **Persistencia de datos.** IndexedDB como almacén vivo, más respaldo a
 `.json` (pantalla "Datos", `js/exportar.js`).
 
+**La bandeja de salida (`js/operaciones.js`).** Cada venta, anulación y
+línea de bitácora deja además una **operación** en el almacén `outbox`,
+escrita **en la misma transacción que el dato**. Es el cimiento de la
+sincronización (`SINCRONIZACION.md` §4.5); hoy se llena y nada la vacía,
+porque el motor de envío todavía no existe.
+- **Se manda qué se hizo, no cómo quedó.** Los valores absolutos se
+  pisan entre dos cajas offline; los deltas se suman. Es la decisión de
+  la que cuelga todo lo demás (§4.2).
+- **No entra al respaldo ni al contador de "lo que hay guardado"**, las
+  dos cosas por quedar fuera de `db.ALMACENES_DATOS`. Los datos que
+  describe ya están en los otros almacenes; lo único que agrega es "esto
+  no se subió todavía", que solo vale para esta máquina. Y meterla al
+  respaldo convertiría restaurar un `.json` en una forma de **empujar**
+  operaciones viejas al servidor, que es justo lo que §4.22 prohíbe.
+
 **El diagnóstico se revisa en Configuración, pero corre al arrancar.**
 Los seis chequeos (`js/diagnostico.js`) son lo que se mira *antes* de
 salir a un evento, así que viven en el panel de configuración junto a los
@@ -410,6 +425,14 @@ nunca la toca directo. Decisiones clave:
     guarda también la última comisión de tarjeta usada; como es
     clave/valor, un dato nuevo no necesita migración.
   - **v3** — se suma `movements` (bitácora), con índice por `shiftId`.
+  - **v4** — se suma `outbox`, la bandeja de salida de la sincronización
+    (`js/operaciones.js`). Es el único almacén con clave autoincremental,
+    y rompe la regla de los UUID a propósito: nunca se junta con los datos
+    de otra caja, y lo que sí necesita —y un UUID no da— es un **orden**.
+    Una venta y su anulación tienen que subir en ese orden, y ordenar por
+    `createdAt` sería confiar en que dos escrituras nunca caigan en el
+    mismo milisegundo. La clave de idempotencia del servidor sigue siendo
+    un UUID, en el campo `id` de cada operación.
     Sí entra al respaldo: es dato del evento, no ajuste de la app.
 
 ## Identidad visual
@@ -522,6 +545,7 @@ js/catalogo.js          arma el árbol bandas → productos → variantes (lo co
 js/turnos.js            dominio de turnos: apertura, resumen, arqueo y cierre
 js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
 js/movimientos.js       bitácora: qué se tocó del catálogo durante un evento
+js/operaciones.js       la bandeja de salida: qué se le manda al servidor
 js/ajustes.js           ajustes de la app: hoy, la última comisión usada
 js/instalar.js          la oferta de instalar la PWA, compartida por dos pantallas
 js/exportar.js          salida de datos: respaldo .json y restauración

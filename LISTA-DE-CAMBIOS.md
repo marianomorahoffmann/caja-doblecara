@@ -468,7 +468,8 @@ Es la misma idea de la bitácora del catálogo —*que la diferencia se vea, no
 que se pueda tapar*— aplicada al otro lado. Un registro con monto, dirección y
 **motivo obligatorio**, y el arqueo lo muestra desglosado.
 
-**Va como acción discreta en la vista de caja.** Almacén nuevo, `DB_VERSION` 4.
+**Va como acción discreta en la vista de caja.** Almacén nuevo, `DB_VERSION` 5
+(la 4 se la quedó la bandeja de salida de la sincronización).
 
 ### C7 — Reworkear precio y stock durante un evento `FUTURO`
 
@@ -626,9 +627,11 @@ visible, que era justamente el entregable.
 
 Lo que hay que saber acá, porque toca cosas ya decididas:
 
-- **`DB_VERSION` 4 la reclaman dos cambios a la vez**: la bandeja de salida de
-  la sincronización y C6 (movimientos de efectivo). Quien llegue primero se la
-  queda.
+- **La `DB_VERSION` 4 se la quedó la bandeja de salida** de la sincronización.
+  Se la disputaba con C6 (movimientos de efectivo), y ganó el que llegó
+  primero: **C6 pasa a ser la 5**. No cuesta nada —las migraciones son un
+  `switch` sin `break` y se recorren en orden— pero conviene saberlo antes de
+  escribir el `case`.
 - **C7 se cruza con la sincronización.** Cambiar precio desde la caja genera
   una operación que hay que sincronizar como cualquier otra; conviene leer
   `SINCRONIZACION.md` §4.2 antes de implementarlo.
