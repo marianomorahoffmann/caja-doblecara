@@ -131,6 +131,22 @@ log de la función, en la pestaña **Functions** del sitio.
 - **El service worker no guarda nada bajo `/api/`.** Es la única excepción a
   "cache first" en toda la app, y está explicada en `sw.js`.
 
+**Probar la cadena de conexión sin publicar:**
+
+```bash
+node probar-base.mjs
+```
+
+Lee `DATABASE_URL` del archivo `.env` de la carpeta (que git ignora) y le hace
+un `select 1` a la base. Dice `viva` o `caida`, y avisa si la cadena no es la
+*pooled* — que es el error que **no** falla acá y recién revienta en
+producción, cuando varias funciones a la vez agotan las conexiones de Postgres.
+
+Contesta una pregunta distinta de la de `/api/salud`: esta es *"¿la credencial
+que tengo sirve?"*, aquella es *"¿el sitio publicado llega a la base?"*. La
+segunda depende además de que la variable esté bien puesta en Netlify, y eso
+solo se sabe desplegando.
+
 > **La API no existe en el servidor de desarrollo.** `python -m http.server`
 > sirve archivos y nada más: `/api/salud` responde 404 en `localhost`. Es lo
 > esperado, no un error. El día que haya que probar la API en local la

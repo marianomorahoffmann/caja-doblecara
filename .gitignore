@@ -19,5 +19,10 @@ marca/analisis/
 publicar/
 
 # Dependencias de las funciones del servidor (netlify/functions).
-# Hoy no hay ninguna, pero la Fase 1 trae el cliente de Postgres.
 node_modules/
+
+# Credenciales locales (la cadena de conexión a Postgres). NUNCA al repo:
+# la contraseña de la base viene adentro. En el sitio publicado no se usa
+# este archivo — ahí la variable la pone Netlify.
+.env
+.env.*
