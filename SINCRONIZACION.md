@@ -16,7 +16,8 @@
 | Fase 0 · Que exista un servidor | **hecha** |
 | Fase 1a · La bandeja de salida | **hecha** — se llena; todavía nada la vacía |
 | Fase 1b · El transporte y el chequeo | **hecha** |
-| Fase 1c en adelante | sin empezar |
+| Fase 1c · El servidor: cuentas y recepción | **hecha**, sin publicar |
+| Fase 1d en adelante | sin empezar |
 
 **Cómo leerlo.** El §4 son las decisiones y el porqué de cada una; es lo que hay
 que consultar cuando algo del código no se entienda. El §6 es el orden en que se
@@ -806,20 +807,46 @@ contra un servidor de mentira no prueba nada.** El chequeo de salud es el
 lo real. La cola de envío y su espera creciente van con el endpoint que
 las recibe.
 
-**1c en adelante** — sin empezar.
+**1c · El servidor** — hecha, todavía sin publicar.
 
-- Servidor: `sello`, `dispositivo`, `operacion` + estado materializado.
-  **El aislamiento por sello (§4.11) va desde el primer endpoint**, no se
-  agrega después.
+- [x] Las tablas `sello`, `dispositivo` y `operacion`, en `sql/`, que se
+      corren a mano en cada rama de Neon.
+- [x] `POST /api/sesion` — usuario y contraseña → token del equipo (§4.8).
+- [x] `POST /api/operaciones` — recibe el lote, idempotente por id (§5.1).
+- [x] **El aislamiento por sello desde el primer endpoint** (§4.11), con
+      una prueba dedicada a que mandar `sello_id` en el cuerpo no cambie
+      nada.
+- [x] `probar-api.mjs`, que corre las funciones en la máquina de uno
+      contra la base de `dev`, sin gastar un deploy.
+
+El estado materializado (`banda`, `producto`, `venta`…) **no** está: lo
+llena por primera vez la importación del historial, así que va con ella.
+Crear tablas que todavía nadie toca es escribir un esquema que nadie
+probó.
+
+**1d en adelante** — sin empezar.
+
 - `deviceId` en `config` (no entra al respaldo: es de este equipo).
+- Login usuario/contraseña desde la app, con el token guardado en `config`.
 - **El motor de envío**: cola persistente, reintento con espera creciente,
   nunca bloquea la interfaz.
 - Contador de "N sin subir" en Configuración. Va con el motor y no antes:
   sin nada que vacíe la cola, el número solo crecería, y un cartel que dice
   "142 sin subir" sin forma de resolverlo es una alarma falsa.
-- Login usuario/contraseña → token de dispositivo guardado en `config`.
-- **La importación del historial** (§4.21), con su confirmación.
+- **La importación del historial** (§4.21), con su confirmación, y las
+  tablas del estado materializado que la reciben.
 - Latido con el estado de salud del equipo (§4.25).
+
+**Lo que 1c dejó decidido:**
+
+| | |
+|---|---|
+| **Token opaco, no JWT** | Un JWT emitido no se retira: vale hasta que vence. La salida habitual es una lista de revocados, o sea una consulta a la base — justo lo que el JWT venía a evitar. Un token opaco es una llave sin significado propio: si el equipo está revocado, el servidor no la encuentra. Y no vence, porque un evento va de las 21:00 a las 03:00 |
+| **Un equipo revocado no vuelve a entrar** | Ni aunque sepa la contraseña. Si pudiera, el botón de revocar sería una mentira: se apretaría y el equipo se reactivaría solo en el siguiente arranque. Quien quiera empezar de nuevo borra los datos del navegador y aparece en el panel como un equipo nuevo, que es la visibilidad correcta para esa maniobra. **Refina el §4.8**, que no lo decía |
+| **El login tarda lo mismo exista o no el usuario** | Se verifica siempre, contra un señuelo si la cuenta no existe. Sin eso, el inexistente contesta al instante y el real paga los 200 ms de scrypt: esa diferencia es medible desde afuera y convierte el login en una lista de qué cuentas existen |
+| **Un lote mal formado se rechaza entero** | Diciendo cuál y por qué. Aceptar las buenas y descartar las malas obligaría al cliente a averiguar cuáles quedaron afuera, y esa reconciliación es más código —y más frágil— que no mandar basura |
+| **Sin CORS** | La app y la API viven en el mismo sitio. Agregarlo "por si acaso" sería dejar que cualquier página abierta le hable a esta API con el token del usuario |
+| **Migraciones a mano, numeradas** | Sin herramienta. Una que aplica sola lo que encuentra es cómoda hasta el día que aplica un `DROP` sobre las ventas de un evento. Y un archivo ya corrido **no se edita**: por eso el índice del token es `sql/02` y no una línea agregada al 01 |
 
 **Lo que 1b dejó decidido:**
 
