@@ -79,6 +79,26 @@ vieja.
 **Persistencia de datos.** IndexedDB como almacén vivo, más respaldo a
 `.json` (pantalla "Datos", `js/exportar.js`).
 
+**Toda llamada de red pasa por `js/red.js`, y por ningún otro lado.**
+Es el mismo principio que `db.js` aplica a IndexedDB: una sola puerta
+significa que las esperas y los reintentos se deciden en un archivo.
+- La consecuencia práctica es que **simular una red pésima es tocarle
+  una perilla al código que ya corre en producción**, y no montar un
+  mundo paralelo que se le parece. Se activa por URL:
+  `?red=off|lenta|intermitente|corta`.
+- **Por la URL y no por una tecla escondida, porque un parámetro no
+  sobrevive a una recarga.** Una combinación de teclas se puede quedar
+  activada sin que nadie se entere; esto se muere solo, y la app
+  instalada arranca desde el `start_url` del manifest, que no lo lleva.
+- El importante de los cuatro es **`corta`**: los otros tres fallan
+  *antes* de que el servidor se entere, así que del otro lado no pasó
+  nada. `corta` deja que la petición se procese entera y recién ahí tira
+  la respuesta. Es el único que prueba la idempotencia — el servidor
+  aplicó la operación, el equipo cree que falló, y va a reintentar.
+- Un fallo simulado se ve **igual que uno real** (un `TypeError`, lo que
+  tira `fetch` cuando no hay a quién hablarle). Si el código de arriba
+  pudiera distinguirlos, la simulación no probaría nada.
+
 **La bandeja de salida (`js/operaciones.js`).** Cada venta, anulación y
 línea de bitácora deja además una **operación** en el almacén `outbox`,
 escrita **en la misma transacción que el dato**. Es el cimiento de la
@@ -95,7 +115,7 @@ porque el motor de envío todavía no existe.
   operaciones viejas al servidor, que es justo lo que §4.22 prohíbe.
 
 **El diagnóstico se revisa en Configuración, pero corre al arrancar.**
-Los seis chequeos (`js/diagnostico.js`) son lo que se mira *antes* de
+Los siete chequeos (`js/diagnostico.js`) son lo que se mira *antes* de
 salir a un evento, así que viven en el panel de configuración junto a los
 respaldos, y no en un botón permanente del encabezado: un cartel que casi
 siempre dice "todo bien" no justifica una barra en la pantalla donde se
@@ -111,6 +131,14 @@ abierta.
 - Sin semáforo permanente, un **error** se anuncia en una franja arriba de
   todo (`#banner-error`). Solo errores: las advertencias se leen en el
   panel, que es donde se pueden resolver.
+- **El séptimo —"el servidor responde"— nunca devuelve `error`, y eso es
+  deliberado.** Un servidor muerto es una *degradación*, no un desastre:
+  la app vende, cierra, imprime y respalda igual (`SINCRONIZACION.md`
+  §4.24). Como el estado `error` es lo que enciende la franja roja,
+  reportarlo así pondría un cartel de alarma sobre la pantalla donde se
+  cobra por algo que no impide cobrar. Va último porque es el único que
+  necesita internet, y los otros seis contestan la pregunta importante
+  —¿aguanta sin señal?— sin esperarlo.
 
 **Quién carga los datos: el router, y solo el router.** Cada
 `montarVistaX` arma su estructura y devuelve `{ refrescar }`, pero **no**
@@ -546,6 +574,7 @@ js/turnos.js            dominio de turnos: apertura, resumen, arqueo y cierre
 js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
 js/movimientos.js       bitácora: qué se tocó del catálogo durante un evento
 js/operaciones.js       la bandeja de salida: qué se le manda al servidor
+js/red.js               la única puerta a la red: esperas y la perilla ?red=
 js/ajustes.js           ajustes de la app: hoy, la última comisión usada
 js/instalar.js          la oferta de instalar la PWA, compartida por dos pantallas
 js/exportar.js          salida de datos: respaldo .json y restauración

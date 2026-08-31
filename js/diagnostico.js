@@ -1,9 +1,10 @@
 /* ============================================================
    DIAGNOSTICO.JS — ¿puede esta app funcionar sin internet?
    ------------------------------------------------------------
-   Seis chequeos que confirman que la app va a aguantar un evento
+   Siete chequeos que confirman que la app va a aguantar un evento
    sin señal: el origen, el service worker, la base de datos, la
-   proteccion contra borrado, el espacio y la escritura a carpeta.
+   proteccion contra borrado, el espacio, la escritura a carpeta y
+   —el unico que necesita internet— si el servidor responde.
 
    Vive en el panel de Configuracion, junto a los respaldos: es lo
    que se revisa ANTES de salir, no mientras se vende. Antes ocupaba
@@ -25,6 +26,7 @@
 import { abrir } from './db.js';
 import { el } from './ui.js';
 import * as instalar from './instalar.js';
+import * as red from './red.js';
 
 /* ------------------------------------------------------------
    1. LOS CHEQUEOS
@@ -153,6 +155,64 @@ async function verificarEscrituraArchivos() {
 }
 
 /* ------------------------------------------------------------
+   ¿Responde el servidor?
+   ------------------------------------------------------------
+   El septimo chequeo, y el unico que necesita internet. Va ultimo a
+   proposito: los otros seis contestan "¿aguanta un evento sin señal?",
+   que es la pregunta importante, y ninguno tiene por que esperar a
+   este.
+
+   NUNCA DEVUELVE 'error', y eso no es un descuido. Un servidor muerto
+   es una DEGRADACION, no un desastre (SINCRONIZACION.md §4.24): la app
+   vende, cierra, imprime el informe y respalda a la carpeta exactamente
+   como siempre. Lo que se pierde es la sincronizacion, nunca el evento.
+   Y como el estado 'error' es lo que enciende la franja roja de arriba
+   de todo (ver app.js), reportarlo asi pondria un cartel de alarma
+   sobre la pantalla donde se cobra por algo que no impide cobrar.
+
+   Los tres desenlaces dicen cosas distintas y a personas distintas:
+   nadie contesta (puede que no haya señal), contesta pero su base no
+   (hay que ir a despertar Postgres), o esta todo bien.
+   ------------------------------------------------------------ */
+async function verificarServidor() {
+  const simulacion = red.modoDePrueba();
+  const salud = await red.salud();
+
+  if (!salud) {
+    return {
+      estado: 'warn',
+      titulo: 'El servidor no responde',
+      detalle: simulacion
+        ? `Es a propósito: la URL trae ?red=${simulacion}. Recarga sin ese parámetro para probar la red de verdad.`
+        : 'Puede que no haya señal. Se vende, se cierra y se imprime igual; lo único que no va a haber es sincronización.',
+    };
+  }
+
+  if (salud.base !== 'viva') {
+    return {
+      estado: 'warn',
+      titulo: 'El servidor responde, su base no',
+      detalle: salud.base === 'sin configurar'
+        ? 'Al servidor le falta la variable DATABASE_URL. Es un problema de configuración, no del equipo.'
+        : 'Postgres no contesta. Se vende igual; lo que no va a haber es sincronización.',
+    };
+  }
+
+  return {
+    estado: 'ok',
+    titulo: 'El servidor responde',
+    detalle: salud.entorno === 'production'
+      /* El entorno solo se nombra cuando NO es el normal. Como la
+         DATABASE_URL tiene un valor distinto por contexto, un preview
+         habla con otra base — y esa es la clase de cosa que hay que ver
+         antes de hacer algo grande, no una linea que se lee cincuenta
+         veces sin querer decir nada. */
+      ? 'Su base de datos también.'
+      : `Su base de datos también. Ojo: entorno «${salud.entorno}», que no usa la base de producción.`,
+  };
+}
+
+/* ------------------------------------------------------------
    2. ORQUESTACION
    ------------------------------------------------------------
    La lista de pasos, en el orden en que se muestran. El titulo de acá
@@ -168,6 +228,7 @@ const PASOS = [
   { titulo: 'Protección de los datos',     ejecutar: verificarPersistencia },
   { titulo: 'Espacio de almacenamiento',   ejecutar: verificarEspacio },
   { titulo: 'Escritura de archivos',       ejecutar: verificarEscrituraArchivos },
+  { titulo: 'Servidor de sincronización',  ejecutar: verificarServidor },
 ];
 
 /* alAvanzar se llama despues de cada paso con la lista completa. Sin

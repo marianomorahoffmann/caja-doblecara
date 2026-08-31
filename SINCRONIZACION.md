@@ -15,7 +15,8 @@
 | §4.19 · La comisión al abrir | **hecho**, y ya está en `main` — era útil por sí solo |
 | Fase 0 · Que exista un servidor | **hecha** |
 | Fase 1a · La bandeja de salida | **hecha** — se llena; todavía nada la vacía |
-| Fase 1b en adelante | sin empezar |
+| Fase 1b · El transporte y el chequeo | **hecha** |
+| Fase 1c en adelante | sin empezar |
 
 **Cómo leerlo.** El §4 son las decisiones y el porqué de cada una; es lo que hay
 que consultar cuando algo del código no se entienda. El §6 es el orden en que se
@@ -792,22 +793,43 @@ y todo lo demás sí.
 - [x] Cada venta, anulación y movimiento escribe su operación en la `outbox`,
       **en la misma transacción** que el dato (§4.5).
 
-**1b en adelante** — sin empezar.
+**1b · El transporte y el chequeo** — hecha.
 
-- `deviceId` en `config` (no entra al respaldo: es de este equipo).
-- **El motor de envío**: cola persistente, reintento con espera creciente,
-  nunca bloquea la interfaz. Con la perilla `?red=` del §7, que se escribe
-  junto con él.
-- Contador de "N sin subir" en Configuración. Va acá y no en 1a: sin nada
-  que vacíe la cola, el número solo crecería, y un cartel que dice "142 sin
-  subir" sin forma de resolverlo es una alarma falsa.
+- [x] `js/red.js`, la única puerta a la red: tiempos de espera y la perilla
+      `?red=off|lenta|intermitente|corta` del §7.
+- [x] **Séptimo chequeo del diagnóstico: "el servidor responde"** (§4.24),
+      contra el `/api/salud` que ya está publicado.
+
+Se cortó acá y no más adelante por una razón: **un transporte probado
+contra un servidor de mentira no prueba nada.** El chequeo de salud es el
+único consumidor real que existe hoy, así que 1b llega hasta donde llega
+lo real. La cola de envío y su espera creciente van con el endpoint que
+las recibe.
+
+**1c en adelante** — sin empezar.
+
 - Servidor: `sello`, `dispositivo`, `operacion` + estado materializado.
   **El aislamiento por sello (§4.11) va desde el primer endpoint**, no se
   agrega después.
+- `deviceId` en `config` (no entra al respaldo: es de este equipo).
+- **El motor de envío**: cola persistente, reintento con espera creciente,
+  nunca bloquea la interfaz.
+- Contador de "N sin subir" en Configuración. Va con el motor y no antes:
+  sin nada que vacíe la cola, el número solo crecería, y un cartel que dice
+  "142 sin subir" sin forma de resolverlo es una alarma falsa.
 - Login usuario/contraseña → token de dispositivo guardado en `config`.
 - **La importación del historial** (§4.21), con su confirmación.
 - Latido con el estado de salud del equipo (§4.25).
-- **Séptimo chequeo del diagnóstico: "el servidor responde"** (§4.24).
+
+**Lo que 1b dejó decidido:**
+
+| | |
+|---|---|
+| **El chequeo nunca es `error`** | Siempre `warn`. El estado `error` enciende la franja roja de arriba de todo, y §4.24 dice que un servidor muerto es una degradación: poner un cartel de alarma sobre la pantalla donde se cobra, por algo que no impide cobrar, es exactamente lo que ese acuerdo prohíbe |
+| **Va último de los siete** | Es el único que necesita internet. Los otros seis contestan "¿aguanta un evento sin señal?", que es la pregunta importante, y ninguno tiene por qué esperarlo |
+| **Diez segundos de espera** | Parece mucho, y lo es para un servidor sano. Está puesto para el caso incómodo: Neon se suspende sola y la primera consulta paga el despertar. Con un tiempo corto eso se reportaría como "no responde" — una alarma falsa en el panel que existe para avisar de problemas reales |
+| **Un fallo simulado se ve igual que uno real** | Un `TypeError`, lo que tira `fetch`. Si el código de arriba pudiera distinguirlos, la simulación no probaría nada |
+| **`intermitente` cuenta, no sortea** | Falla uno de cada tres con un contador y no con `Math.random()`: una prueba que da distinto cada vez no es una prueba |
 
 **Lo que 1a dejó decidido, y que el §4 no había resuelto:**
 

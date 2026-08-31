@@ -166,6 +166,31 @@ solo se sabe desplegando.
 > herramienta es `netlify dev` (que sí necesita Node instalado), y **no** un
 > endpoint falso escrito en Python: dos implementaciones del mismo endpoint
 > terminan discrepando justo cuando importa.
+>
+> **Consecuencia visible:** en local, el diagnóstico siempre va a mostrar *"El
+> servidor no responde"* en ámbar. Está bien — es cierto. Y no enciende la
+> franja roja: un servidor caído es una degradación, no un error
+> (`SINCRONIZACION.md` §4.24).
+
+## Simular una red mala
+
+Cualquier pantalla acepta un parámetro que le empeora la conexión a la app:
+
+| | |
+|---|---|
+| `?red=off` | sin conexión |
+| `?red=lenta` | cada petición tarda tres segundos |
+| `?red=intermitente` | falla una de cada tres |
+| `?red=corta` | la petición **llega** y se procesa; la respuesta se pierde |
+
+`?red=corta` es el importante: los otros tres fallan antes de que el servidor
+se entere, así que del otro lado no pasó nada. Este deja que la operación se
+aplique y recién ahí tira la respuesta, o sea que prueba lo único que hay que
+probar de un reintento — que no duplique.
+
+**No sobrevive a una recarga**, y por eso se eligió la URL en vez de una tecla
+escondida: no hay forma de llegar a un evento con el modo de prueba encendido.
+La app instalada arranca desde el `start_url` del manifest, que no lo lleva.
 
 ## Sobre el archivo `_headers`
 
