@@ -598,6 +598,9 @@ netlify.toml            build del sitio y enrutado de /api/* a las funciones
 netlify/functions/      la API. Hoy solo GET /api/salud — ver SINCRONIZACION.md
 package.json            dependencias del SERVIDOR. La app no usa ninguna
 probar-base.mjs         ¿anda la cadena de conexión? Lee .env, no publica nada
+hash-clave.mjs          crea la cuenta de un sello sin que la clave viaje
+servidor/               código del servidor que comparten varias funciones
+sql/                    el esquema de Postgres. Se corre a mano, numerado
 ```
 
 ## Convenciones

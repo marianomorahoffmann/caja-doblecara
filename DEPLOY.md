@@ -172,6 +172,45 @@ solo se sabe desplegando.
 > franja roja: un servidor caído es una degradación, no un error
 > (`SINCRONIZACION.md` §4.24).
 
+## Montar la base por primera vez
+
+Son dos pasos, y ninguno lo hace un script solo. Es a propósito: crear el
+esquema y crear una cuenta son de las cosas que conviene hacer mirando.
+
+**1 · El esquema.** Los archivos de `sql/` se corren *a mano*, en orden, en el
+editor SQL de Neon. Se copia el contenido, se pega y se corre. Son idempotentes
+(`if not exists`), así que correr uno dos veces no rompe nada — la duda "¿lo
+habré corrido ya?" va a aparecer.
+
+> **No hay herramienta de migraciones, y es una decisión.** Una que aplica sola
+> lo que encuentra es cómoda hasta el día que aplica un `DROP` sobre las ventas
+> de un evento. Con pocos archivos, leerlos antes de correrlos sale más barato
+> que la herramienta.
+
+**2 · La cuenta del sello.** En la carpeta del proyecto:
+
+```bash
+node hash-clave.mjs
+```
+
+Pregunta el nombre del sello, el usuario y la contraseña (dos veces, sin
+mostrarla), y escupe un `insert` listo para pegar en Neon.
+
+> **La contraseña se tipea ahí y no sale de esa máquina.** Lo que se guarda en
+> la base es una *huella*: un número calculado a partir de la contraseña, del
+> que no se puede volver atrás (`servidor/clave.mjs`). Por eso nadie más puede
+> crear la cuenta por vos — para calcular la huella hay que tipear la
+> contraseña, y esa contraseña no puede pasar por un chat, un correo ni el
+> historial de comandos.
+>
+> La huella tampoco conviene andar pegándola por ahí, pero si se filtra no
+> sirve para entrar.
+
+**Y ojo con cuál base.** `DATABASE_URL` tiene un valor por contexto, así que la
+rama de producción y la rama `dev` de Neon son dos bases distintas y **cada una
+necesita su propio esquema y su propia cuenta**. `curl -s <sitio>/api/salud` dice
+en qué entorno está parado un servidor.
+
 ## Simular una red mala
 
 Cualquier pantalla acepta un parámetro que le empeora la conexión a la app:
