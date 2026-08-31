@@ -144,7 +144,10 @@ create table if not exists operacion (
   evento_id   uuid,       -- el shiftId. Null en lo que no es de un evento.
   device_id   uuid        not null references dispositivo(id) on delete cascade,
 
-  tipo        text        not null,   -- VENTA | ANULACION | MOVIMIENTO
+  -- La lista de tipos vive en js/tipos-de-operacion.js, que importan
+  -- tanto el cliente como el endpoint. Acá no se repite: una lista
+  -- copiada en un comentario es una que algún día va a mentir.
+  tipo        text        not null,
   payload     jsonb       not null,
 
   -- El reloj del DISPOSITIVO. Se conserva para mostrar (el informe es

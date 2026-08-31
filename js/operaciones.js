@@ -50,16 +50,15 @@
    ============================================================ */
 
 import * as db from './db.js';
+import { TIPOS } from './tipos-de-operacion.js';
 
 const STORE = db.STORES.OUTBOX;
 
-/* Los tipos que el servidor sabe atender. Es una lista corta y tiene que
-   serlo: cada valor nuevo es código nuevo del otro lado. */
-export const TIPOS = {
-  VENTA:      'VENTA',       // se registró una venta, con sus líneas
-  ANULACION:  'ANULACION',   // una venta ya subida se anuló
-  MOVIMIENTO: 'MOVIMIENTO',  // una línea de la bitácora del catálogo
-};
+/* Los tipos viven en su propio archivo porque los importan los DOS
+   lados: este y el endpoint que los recibe. Ver el comentario de
+   tipos-de-operacion.js — eran dos listas iguales, y desincronizarlas
+   fallaba recién cuando alguien vendía. */
+export { TIPOS };
 
 /* ------------------------------------------------------------
    Armar una operación
@@ -128,6 +127,67 @@ export const deMovimiento = (movimiento) => crear({
   tipo: TIPOS.MOVIMIENTO,
   shiftId: movimiento.shiftId,
   payload: { movimiento },
+});
+
+/* ------------------------------------------------------------
+   El evento
+   ------------------------------------------------------------
+   Sin esto, el servidor tenía las ventas de un evento y no el evento:
+   cada operación llevaba su shiftId, y ese id no apuntaba a nada. La
+   consecuencia era que con el notebook muerto se podía reconstruir qué
+   se vendió, pero no el arqueo — faltaban el efectivo inicial, la
+   comisión, el conteo final y la diferencia.
+
+   El acuerdo (§6, Fase 1) decía "cada venta, anulación y movimiento", y
+   eso era exactamente lo que se hacía. El agujero estaba en el acuerdo.
+   ------------------------------------------------------------ */
+
+/* Se manda el turno ENTERO, incluido el openingStock. Es la foto del
+   inventario al abrir, y es contra lo que se compara todo el arqueo: sin
+   ella, el evento que llega al servidor no se puede cuadrar. Son unos
+   pocos KB — una línea chica por talla. */
+export const deAperturaDeEvento = (turno) => crear({
+  tipo: TIPOS.EVENTO_ABIERTO,
+  shiftId: turno.id,
+  payload: { turno },
+});
+
+/* Al cerrar viajan SOLO los campos que el cierre escribe, no el turno
+   corregido. Es la misma regla que la anulación: mandar el registro
+   entero pisaría cualquier cosa que otro equipo hubiera tocado. */
+export const deCierreDeEvento = (turno) => crear({
+  tipo: TIPOS.EVENTO_CERRADO,
+  shiftId: turno.id,
+  payload: {
+    closedAt: turno.closedAt,
+    countedCash: turno.countedCash,
+    difference: turno.difference,
+    closingStock: turno.closingStock,
+    // Viaja porque el cierre la fotografía cuando el evento venía sin
+    // ninguna (los abiertos antes de que la apertura la pidiera).
+    cardFeePct: turno.cardFeePct,
+  },
+});
+
+/* Reabrir DESCARTA el conteo del cierre, y por eso es un hecho propio y
+   no "un cierre con campos en null". El servidor tiene que poder contar
+   que ese arqueo dejó de valer; con un genérico "cambiaron unos campos"
+   esa historia se perdería. */
+export const deReaperturaDeEvento = (turno) => crear({
+  tipo: TIPOS.EVENTO_REABIERTO,
+  shiftId: turno.id,
+  payload: { reabiertoEn: new Date().toISOString() },
+});
+
+/* La corrección de la comisión (turnos.fijarComisionTarjeta). Es una
+   reparación y no el camino normal, pero tiene que subir igual: cambia
+   lo que el informe le descuenta a cada banda, y un servidor con el
+   porcentaje viejo le mostraría a un sello números distintos de los que
+   tiene impresos. */
+export const deComisionDeEvento = (turno) => crear({
+  tipo: TIPOS.EVENTO_COMISION,
+  shiftId: turno.id,
+  payload: { cardFeePct: turno.cardFeePct, corregidoEn: new Date().toISOString() },
 });
 
 /* Envuelve operaciones para meterlas en un db.escribirLote. Existe para

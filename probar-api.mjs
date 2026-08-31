@@ -253,16 +253,58 @@ try {
   }, { token: tokenA });
   comprobar('un lote de más de 500 se rechaza con 413', enorme.estado === 413);
 
+  /* --- La vida del evento --------------------------------------- */
+  titulo('Las operaciones del evento en sí');
+
+  const otroEvento = uuid();
+  const delEvento = [
+    { id: uuid(), tipo: 'EVENTO_ABIERTO',   shiftId: otroEvento, payload: { turno: { id: otroEvento, openingFloat: 50000, cardFeePct: 2.95 } }, createdAt: new Date().toISOString() },
+    { id: uuid(), tipo: 'EVENTO_CERRADO',   shiftId: otroEvento, payload: { countedCash: 74000, difference: 0 }, createdAt: new Date().toISOString() },
+    { id: uuid(), tipo: 'EVENTO_REABIERTO', shiftId: otroEvento, payload: { reabiertoEn: new Date().toISOString() }, createdAt: new Date().toISOString() },
+    { id: uuid(), tipo: 'EVENTO_COMISION',  shiftId: otroEvento, payload: { cardFeePct: 3.2 }, createdAt: new Date().toISOString() },
+  ];
+  const subeEvento = await llamar(operaciones, { operaciones: delEvento }, { token: tokenA });
+  comprobar('el servidor acepta los cuatro tipos del evento',
+    subeEvento.estado === 200 && subeEvento.cuerpo?.nuevas === 4, JSON.stringify(subeEvento));
+
+  const [{ delTurno }] = await sql`
+    select count(*)::int as "delTurno" from operacion where evento_id = ${otroEvento}`;
+  comprobar('y las cuatro quedan colgando del mismo evento', delTurno === 4, `hay ${delTurno}`);
+
+  /* La prueba que impide que las dos listas de tipos se desincronicen: el
+     servidor tiene que aceptar EXACTAMENTE los que el cliente sabe armar.
+     Si alguien agrega uno en js/tipos-de-operacion.js y el endpoint no lo
+     acepta, esto falla acá y no en un evento. */
+  const { TIPOS_VALIDOS } = await import('./js/tipos-de-operacion.js');
+  const unaDeCada = TIPOS_VALIDOS.map((tipo) => ({
+    id: uuid(), tipo, shiftId: null, payload: {}, createdAt: new Date().toISOString(),
+  }));
+  const todosLosTipos = await llamar(operaciones, { operaciones: unaDeCada }, { token: tokenA });
+  comprobar(`el servidor acepta los ${TIPOS_VALIDOS.length} tipos que el cliente sabe armar`,
+    todosLosTipos.estado === 200, JSON.stringify(todosLosTipos));
+
   /* --- El aislamiento (§4.11) ---------------------------------- */
   titulo('Aislamiento por sello (§4.11)');
+
+  /* Se miden los DELTAS y no totales fijos. Un número fijo acá amarraría
+     esta prueba a cuántas operaciones subieron las anteriores, y
+     cualquier prueba nueva más arriba la rompería sin que nada estuviera
+     mal — que es exactamente lo que pasó la primera vez. */
+  const contar = async (sello) => (await sql`
+    select count(*)::int as n from operacion where sello_id = ${sello}`)[0].n;
+
+  const aAntes = await contar(selloA.id);
+  const bAntes = await contar(selloB.id);
 
   await llamar(operaciones, {
     operaciones: [{ id: uuid(), tipo: 'VENTA', shiftId: uuid(), payload: {}, createdAt: new Date().toISOString() }],
   }, { token: tokenB });
 
-  const [{ deA }] = await sql`select count(*)::int as "deA" from operacion where sello_id = ${selloA.id}`;
-  const [{ deB }] = await sql`select count(*)::int as "deB" from operacion where sello_id = ${selloB.id}`;
-  comprobar('cada operación quedó bajo su propio sello', deA === 2 && deB === 1, `A=${deA} B=${deB}`);
+  const aDespues = await contar(selloA.id);
+  const bDespues = await contar(selloB.id);
+  comprobar('lo que sube B queda bajo B, y no toca lo de A',
+    bDespues - bAntes === 1 && aDespues === aAntes,
+    `A ${aAntes}→${aDespues}, B ${bAntes}→${bDespues}`);
 
   /* Lo que de verdad hay que probar: que el sello NO se pueda mandar en
      el cuerpo. Si el endpoint lo aceptara, un token cualquiera podría

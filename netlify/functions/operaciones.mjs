@@ -33,9 +33,15 @@ import { conectar } from '../../servidor/base.mjs';
 import { autenticar } from '../../servidor/auth.mjs';
 import { json, error, exigirPost, leerJson, fallaInterna } from '../../servidor/http.mjs';
 
-// Tiene que coincidir con TIPOS de js/operaciones.js. Es una lista corta
-// a propósito: cada valor nuevo es código nuevo de este lado.
-const TIPOS = ['VENTA', 'ANULACION', 'MOVIMIENTO'];
+/* La lista sale del MISMO archivo que usa el cliente para armarlas. Antes
+   estaba copiada acá, y esa copia era una trampa: agregar un tipo del
+   lado del cliente y olvidarse de este no rompía nada al escribirlo ni
+   al desplegar, y fallaba recién cuando alguien vendía — con un 400 que
+   trababa la cola entera y sin ninguna pista de por qué.
+
+   tipos-de-operacion.js no importa nada justamente para poder cargarse
+   en el navegador y en Node. */
+import { TIPOS_VALIDOS } from '../../js/tipos-de-operacion.js';
 
 const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -55,7 +61,7 @@ const MAXIMO = 500;
 function revisar(op) {
   if (!op || typeof op !== 'object') return 'no es un objeto';
   if (!ES_UUID.test(String(op.id ?? ''))) return 'el id no es un UUID';
-  if (!TIPOS.includes(op.tipo)) return `tipo desconocido: ${op.tipo}`;
+  if (!TIPOS_VALIDOS.includes(op.tipo)) return `tipo desconocido: ${op.tipo}`;
   if (!op.payload || typeof op.payload !== 'object') return 'el payload no es un objeto';
   if (op.shiftId != null && !ES_UUID.test(String(op.shiftId))) return 'el shiftId no es un UUID';
   if (Number.isNaN(Date.parse(op.createdAt))) return 'createdAt no es una fecha';

@@ -123,6 +123,19 @@ porque el motor de envío todavía no existe.
 - **Se manda qué se hizo, no cómo quedó.** Los valores absolutos se
   pisan entre dos cajas offline; los deltas se suman. Es la decisión de
   la que cuelga todo lo demás (§4.2).
+- **Sube también la vida del evento**, no solo lo que pasa adentro:
+  `EVENTO_ABIERTO`, `EVENTO_CERRADO`, `EVENTO_REABIERTO` y
+  `EVENTO_COMISION` (`js/turnos.js`). Sin ellas el servidor tenía las
+  ventas de un evento y no el evento —cada venta llevaba su `shiftId` y
+  ese id no apuntaba a nada—, así que con el notebook muerto se podía
+  reconstruir qué se vendió pero **no el arqueo**: faltaban el efectivo
+  inicial, la comisión, el conteo y la diferencia.
+- **Los tipos viven en `js/tipos-de-operacion.js`, que no importa nada.**
+  Eso es lo que permite que lo carguen los dos lados: el navegador y el
+  endpoint que los recibe. Cuando eran dos listas iguales en dos
+  archivos, agregar un tipo y olvidarse de uno no fallaba al escribirlo
+  ni al desplegar — fallaba cuando alguien vendía, con un 400 que trababa
+  la cola entera.
 - **No entra al respaldo ni al contador de "lo que hay guardado"**, las
   dos cosas por quedar fuera de `db.ALMACENES_DATOS`. Los datos que
   describe ya están en los otros almacenes; lo único que agrega es "esto
@@ -590,6 +603,7 @@ js/turnos.js            dominio de turnos: apertura, resumen, arqueo y cierre
 js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
 js/movimientos.js       bitácora: qué se tocó del catálogo durante un evento
 js/operaciones.js       la bandeja de salida: qué se le manda al servidor
+js/tipos-de-operacion.js  los tipos, compartidos con el servidor
 js/red.js               la única puerta a la red: esperas y la perilla ?red=
 js/dispositivo.js       quién es este equipo: su id, su nombre, su versión
 js/sesion.js            la cuenta del sello en este equipo: entrar y salir

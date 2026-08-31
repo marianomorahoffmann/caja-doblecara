@@ -844,6 +844,35 @@ dejar una caja sin poder abrir. Sacarlo de esta fase permite que todo lo
 demás se use, y se pruebe en un evento de verdad, antes de tomar ese
 riesgo.
 
+**1d bis · El evento también sube** — hecha.
+
+Un agujero que el acuerdo tenía y que apareció con una pregunta: *"las
+ventas tienen algún link a cada evento, ¿cierto?"*. Sí lo tenían —
+`operacion.evento_id`— pero **el evento en sí no subía**. `js/turnos.js`
+no escribía ninguna operación, así que el servidor guardaba las ventas de
+un evento y ese `evento_id` no apuntaba a nada.
+
+Con el notebook muerto se podía reconstruir qué se vendió, pero no el
+arqueo: faltaban el título, el efectivo inicial, la comisión, el conteo
+final, la diferencia y el orden de bandas.
+
+No era un bug —el §6 decía "cada venta, anulación y movimiento", y eso
+era exactamente lo que hacía. **El agujero estaba en el acuerdo.**
+
+- [x] `EVENTO_ABIERTO`, `EVENTO_CERRADO`, `EVENTO_REABIERTO` y
+      `EVENTO_COMISION`, escritas en la misma transacción que el turno.
+- [x] Los tipos pasaron a `js/tipos-de-operacion.js`, que **importan los
+      dos lados**. Eran dos listas iguales, y desincronizarlas no fallaba
+      al escribir ni al desplegar: fallaba cuando alguien vendía.
+
+**Por qué cuatro tipos y no uno**, al revés de los cinco movimientos que
+se colapsaron: allá el trabajo del servidor era idéntico para los cinco y
+el tipo real seguía adentro del registro. Acá cada uno hace algo distinto
+—crear, cerrar, descartar un cierre, corregir un número— y no hay ningún
+campo que los distinga. Y son historia que vale leer: *"este evento se
+reabrió"* dice que el conteo anterior se descartó, y un genérico *"le
+cambiaron unos campos"* lo perdería.
+
 **1e en adelante** — sin empezar.
 
 - **La importación del historial** (§4.21), con su confirmación, y las

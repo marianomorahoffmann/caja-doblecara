@@ -23,6 +23,7 @@
 import * as db from './db.js';
 import * as catalogo from './catalogo.js';
 import * as ajustes from './ajustes.js';
+import * as operaciones from './operaciones.js';
 // Alias porque 'ventas' es también el nombre natural de la variable local
 // con las ventas del turno, unas líneas más abajo.
 import * as dominioVentas from './ventas.js';
@@ -154,7 +155,15 @@ export async function abrirTurno({ openingFloat = 0, title = '', cardFeePct } = 
     })),
     closingStock: null,    // se llena al cerrar
   };
-  await db.guardar(STORE, turno);
+  /* El evento y su operación, en la misma transacción (§4.5). Sin esto el
+     servidor tenía las ventas de un evento y no el evento: cada venta
+     llevaba su shiftId y ese id no apuntaba a nada, así que con el
+     notebook muerto se podía reconstruir qué se vendió pero no el
+     arqueo. */
+  await db.escribirLote([
+    { store: STORE, guardar: [turno] },
+    operaciones.paraLote([operaciones.deAperturaDeEvento(turno)]),
+  ]);
 
   /* Y la comisión queda como el valor precargado del próximo evento. Va
      DESPUÉS de guardar el turno, por el mismo motivo que en
@@ -264,10 +273,12 @@ export async function cerrarTurno(id, { countedCash, conteoFinal = [] }) {
     cardFeePct: turno.cardFeePct ?? comisionTarjeta,
   };
 
-  // El evento cerrado y el stock ajustado entran juntos o no entran.
+  // El evento cerrado, el stock ajustado y la operación entran juntos o
+  // no entran.
   await db.escribirLote([
     { store: STORE, guardar: [cerrado] },
     { store: db.STORES.VARIANTES, guardar: variantesActualizadas },
+    operaciones.paraLote([operaciones.deCierreDeEvento(cerrado)]),
   ]);
   return { turno: cerrado, resumen };
 }
@@ -305,7 +316,10 @@ export async function reabrirTurno(id) {
        mano—. Borrarla obligaría a volver a fijarla después de cada
        reapertura, para llegar al mismo número. */
   };
-  await db.guardar(STORE, reabierto);
+  await db.escribirLote([
+    { store: STORE, guardar: [reabierto] },
+    operaciones.paraLote([operaciones.deReaperturaDeEvento(reabierto)]),
+  ]);
   return reabierto;
 }
 
@@ -336,7 +350,10 @@ export async function fijarComisionTarjeta(id, valor) {
   if (!turno) throw new Error('El evento ya no existe.');
 
   const actualizado = { ...turno, cardFeePct: pct };
-  await db.guardar(STORE, actualizado);
+  await db.escribirLote([
+    { store: STORE, guardar: [actualizado] },
+    operaciones.paraLote([operaciones.deComisionDeEvento(actualizado)]),
+  ]);
 
   /* Y queda como el valor con el que llega precargado el próximo evento.
      La tasa suele ser la misma varios eventos seguidos, así que escribirla
