@@ -15,9 +15,9 @@
       ver SINCRONIZACION.md §4.24). Ese chequeo tiene que distinguir
       "el servidor está caído" de "este equipo no tiene señal", y para
       eso necesita un endpoint que no dependa de nada más.
-   3. Confirmar QUÉ versión está publicada. DEPLOY.md le dedica varios
-      párrafos al problema de "publiqué y no sé si entró"; COMMIT_REF
-      lo contesta en una línea.
+   3. Confirmar QUÉ deploy está publicado y CONTRA QUÉ BASE habla.
+      DEPLOY.md le dedica varios párrafos al problema de "publiqué y no
+      sé si entró"; el par deploy/entorno lo contesta en una línea.
 
    Es una función v2 de Netlify: exporta una función por defecto y
    devuelve un Response estándar, el mismo objeto que usa fetch. La
@@ -27,7 +27,7 @@
 
 import { neon } from '@neondatabase/serverless';
 
-export default async () =>
+export default async (_peticion, contexto) =>
   Response.json(
     {
       /* 'ok' es de la FUNCIÓN, y nunca de la base. Que responda quiere
@@ -36,9 +36,32 @@ export default async () =>
          solo booleano borra justo la distinción que sirve para saber
          a quién hay que ir a despertar. */
       ok: true,
-      /* El commit publicado, corto. Netlify lo inyecta en el build;
-         corriendo local no existe, y decirlo es más útil que un null. */
-      version: process.env.COMMIT_REF?.slice(0, 7) ?? 'local',
+
+      /* En qué contexto corre: production, deploy-preview, branch-deploy
+         o dev. Es el campo más útil de los cuatro, y no por la razón
+         obvia: como la DATABASE_URL tiene un valor DISTINTO por contexto
+         (la de verdad en producción, la rama 'dev' en los previews), esto
+         es lo que confirma contra qué base está hablando. La Fase 1 trae
+         la importación del historial, que es grande e irreversible: antes
+         de correrla desde un preview conviene poder mirar acá y ver que
+         no dice 'production'.
+
+         ACÁ ESTUVO EL PRIMER ERROR DEL SERVIDOR, y vale anotarlo. Este
+         campo decía 'version' y salía de process.env.COMMIT_REF, con un
+         ?? 'local' de respaldo. Netlify define COMMIT_REF durante el
+         BUILD y no lo pasa al runtime de las funciones, así que el
+         respaldo se disparaba siempre: el sitio publicado contestaba
+         'local'. Y no fallaba ruidosamente —contestaba una mentira
+         plausible—, que es la peor forma de estar roto. El contexto y el
+         deploy, en cambio, llegan en el segundo argumento de la función,
+         que es información del runtime y no del build. */
+      entorno: contexto?.deploy?.context ?? 'local',
+
+      /* El id del deploy, para contestar "¿ya entró lo que publiqué?".
+         No es el commit —eso se quedó del lado del build— pero es único
+         por deploy y se busca tal cual en el panel de Netlify. */
+      deploy: contexto?.deploy?.id ?? null,
+
       base: await estadoDeLaBase(),
     },
     {

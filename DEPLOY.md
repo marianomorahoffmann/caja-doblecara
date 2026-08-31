@@ -83,9 +83,15 @@ rehacen cada vez que se abre el panel.
 curl -s https://<sitio>/api/salud
 ```
 
-Contesta `{"ok":true,"version":"ed07653"}` — los siete primeros caracteres del
-commit publicado. Si el commit no es el que acabás de subir, el build todavía
-no terminó o falló, y el log está en la pestaña **Deploys** del sitio.
+Contesta `{"ok":true,"entorno":"production","deploy":"…","base":"viva"}`. El
+`deploy` es el id del deploy publicado, y se busca tal cual en la pestaña
+**Deploys** del sitio. Si no es el que acabás de subir, el build todavía no
+terminó o falló, y el log está ahí mismo.
+
+**No dice el commit, y no es un olvido.** Netlify define `COMMIT_REF` durante
+el *build* y no lo pasa al runtime de las funciones, así que una función no
+tiene forma de saber de qué commit salió. Lo que sí llega es el id del deploy,
+que contesta la misma pregunta con un rodeo de un click.
 
 Que la app haya recibido los archivos nuevos es otra pregunta, y se contesta
 aparte:
@@ -101,17 +107,24 @@ mitad de un evento.
 
 ## 5. La API
 
-Hoy hay un solo endpoint, `GET /api/salud`. Contesta que existe, con qué
-commit, y si Postgres le responde. Es la Fase 0 de `SINCRONIZACION.md`.
+Hoy hay un solo endpoint, `GET /api/salud`. Contesta que existe, en qué
+contexto corre, qué deploy es y si Postgres le responde. Es la Fase 0 de
+`SINCRONIZACION.md`.
 
 ```json
-{ "ok": true, "version": "13c0649", "base": "viva" }
+{ "ok": true, "entorno": "production", "deploy": "6f2c…", "base": "viva" }
 ```
 
 `ok` es de la **función**, nunca de la base: si dice `true` con
 `"base": "caida"`, el sitio está bien y lo que hay que ir a despertar es
 Postgres. `base` también puede decir `sin configurar`, que quiere decir que a
-ese contexto de deploy le falta la variable `DATABASE_URL`. El motivo real del
+ese contexto de deploy le falta la variable `DATABASE_URL`.
+
+**`entorno` es el campo que más conviene mirar antes de hacer algo grande.**
+Como `DATABASE_URL` tiene un valor distinto por contexto, es lo que dice
+**contra qué base** está hablando ese servidor: `production` es la de verdad,
+`deploy-preview` y `branch-deploy` son la rama `dev` de Neon. Corriendo local
+dice `local`. El motivo real del
 fallo **no** viaja en la respuesta —el endpoint es público y sin token— sino al
 log de la función, en la pestaña **Functions** del sitio.
 

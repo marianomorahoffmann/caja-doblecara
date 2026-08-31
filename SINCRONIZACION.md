@@ -715,7 +715,7 @@ cuando la fase anterior está entendida y probada.
 > funciona exactamente igual que antes.
 
 - [x] `netlify/functions/salud.mjs` → `GET /api/salud` →
-      `{ ok, version, base }`. Casi el endpoint más tonto posible a propósito:
+      `{ ok, entorno, deploy, base }`. Casi el endpoint más tonto posible:
       prueba la cañería con algo que no puede fallar por su propia lógica.
       `ok` es de la **función** y nunca de la base; `base` va en su propio
       campo. Mezclarlas en un booleano borraría la distinción que sirve para
@@ -764,8 +764,21 @@ verdad va al log de la función y no a la respuesta: el endpoint es público y
 sin token, y un error de conexión nombra el host, el rol y a veces el motivo
 del rechazo.
 
-**Entregable:** abrís `sitio/api/salud`, ves `{ok:true}`, y la app funciona
-exactamente igual que antes.
+**Entregable: cumplido.** `https://cajadoblecara.netlify.app/api/salud`
+contesta `{"ok":true,…,"base":"viva"}` y la app funciona exactamente igual que
+antes.
+
+**Y dejó un error para la colección**, que es la clase de cosa que este
+documento existe para no repetir. El endpoint tenía un campo `version` sacado
+de `process.env.COMMIT_REF`, con un `?? 'local'` de respaldo. Netlify define
+`COMMIT_REF` durante el **build** y no lo pasa al runtime de las funciones, así
+que el respaldo se disparaba siempre y el sitio publicado contestaba `'local'`.
+No fallaba ruidosamente: **contestaba una mentira plausible**, que es la peor
+forma de estar roto y la que más tarda en descubrirse. Lo reemplazaron
+`entorno` y `deploy`, que llegan en el segundo argumento de la función —
+información del runtime y no del build. La moraleja aplica a todo lo que venga:
+un `??` que nunca se probó contra el sistema real es una suposición disfrazada
+de valor por defecto.
 
 ### Fase 1 · La cuenta existe y los datos suben
 
