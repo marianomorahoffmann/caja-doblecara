@@ -3,9 +3,16 @@
 
        node probar-base.mjs
 
-   Lee DATABASE_URL del archivo .env de esta carpeta (que git ignora)
-   y le hace a la base la pregunta más tonta posible: 'select 1'. No
-   lee ninguna tabla, no escribe y no crea nada.
+   Lee DATABASE_URL del archivo .env de esta carpeta (que git ignora),
+   le hace a la base la pregunta más tonta posible ('select 1') y de
+   paso le pregunta si tiene puesto el esquema. No escribe nada y no
+   crea nada.
+
+   Lo del esquema está acá por una razón concreta: hay DOS bases —la
+   rama de producción y la rama 'dev' de Neon— y los archivos de sql/
+   se corren a mano en cada una. La pregunta "¿ya lo corrí en esta?" va
+   a volver, y contestarla mirando el panel de Neon es más lento que
+   correr esto.
 
    POR QUÉ EXISTE, SI /api/salud YA HACE ESTO. Porque /api/salud corre
    en el servidor, y para llegar hasta ahí hay que publicar. Este corre
@@ -69,10 +76,42 @@ const esPooled = (() => {
   }
 })();
 
+/* Las tablas que sql/01 tiene que haber creado. Si mañana hay un sql/02,
+   sus tablas se suman acá: es la lista de "lo que deberia estar puesto". */
+const TABLAS = ['sello', 'dispositivo', 'operacion'];
+
 try {
   const sql = neon(cadena);
   await sql.query('select 1');
   console.log('viva');
+
+  /* Se pregunta por el catálogo del sistema en vez de hacerle un select
+     a cada tabla: una tabla que no existe hace fallar la transacción, y
+     entonces la primera que falte taparía a las demás. */
+  const puestas = (await sql.query(
+    `select table_name from information_schema.tables
+      where table_schema = 'public' and table_name = any($1)`,
+    [TABLAS]
+  )).map((f) => f.table_name);
+
+  const faltan = TABLAS.filter((t) => !puestas.includes(t));
+
+  if (faltan.length === TABLAS.length) {
+    console.log('\nesquema: NO está puesto en esta base.');
+    console.log('Corré sql/01-cuentas-y-operaciones.sql en el editor de Neon.');
+  } else if (faltan.length > 0) {
+    console.log(`\nesquema: a medias. Faltan: ${faltan.join(', ')}.`);
+    console.log('Volvé a correr sql/01 entero — es idempotente, no rompe lo que ya está.');
+  } else {
+    /* Solo la CANTIDAD de cuentas. Ni los usuarios ni —jamás— las
+       huellas de las contraseñas: la salida de esto es exactamente lo
+       que uno copia y pega para pedir ayuda. */
+    const [{ cuentas }] = await sql.query('select count(*)::int as cuentas from sello');
+    console.log('\nesquema: las tres tablas están.');
+    console.log(cuentas === 0
+      ? 'cuentas: ninguna todavía. Creá una con: node hash-clave.mjs'
+      : `cuentas: ${cuentas}.`);
+  }
 } catch (err) {
   /* Cuando la cadena no parsea, la librería la incluye entera en su
      mensaje —con la contraseña—, así que ese caso se cuenta aparte. */
