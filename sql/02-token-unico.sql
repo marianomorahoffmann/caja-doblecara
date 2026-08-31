@@ -1,0 +1,33 @@
+-- ============================================================
+-- 02 · Un token no puede pertenecer a dos equipos
+-- ------------------------------------------------------------
+-- Se corre igual que el 01: pegándolo en el editor SQL de Neon, en cada
+-- rama.
+--
+-- ------------------------------------------------------------
+-- Por qué esto es un archivo aparte y no una línea agregada al 01
+-- ------------------------------------------------------------
+-- Porque el 01 ya se corrió. Editar un archivo que alguien ya aplicó es
+-- exactamente el problema que las migraciones numeradas existen para
+-- evitar: quien lo corrió ayer tendría una base distinta de quien lo
+-- corra mañana, las dos creyendo tener "el esquema", y nada que lo
+-- delate hasta que algo falla.
+--
+-- Cuesta un archivo de tres líneas. La alternativa cuesta una tarde de
+-- no entender por qué en una base anda y en la otra no.
+--
+-- ------------------------------------------------------------
+-- Y por qué el índice, si la tabla va a tener veinte filas
+-- ------------------------------------------------------------
+-- No es por velocidad: sobre veinte filas Postgres las recorre todas más
+-- rápido de lo que consulta un índice. Es por la palabra UNIQUE.
+--
+-- Dos equipos con el mismo token_hash sería un equipo pudiendo actuar
+-- como otro, y la base es el único lugar donde eso se puede volver
+-- imposible en vez de improbable. El token sale de 32 bytes al azar, así
+-- que una colisión no va a pasar nunca — pero "no va a pasar nunca" es
+-- una expectativa, y esto es una garantía.
+-- ============================================================
+
+create unique index if not exists dispositivo_token_unico
+  on dispositivo (token_hash);

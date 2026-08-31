@@ -595,9 +595,10 @@ img/                    assets usados por la app
 icons/                  íconos PWA generados desde el logo
 marca/                  assets originales de marca (no los usa la app)
 netlify.toml            build del sitio y enrutado de /api/* a las funciones
-netlify/functions/      la API. Hoy solo GET /api/salud — ver SINCRONIZACION.md
+netlify/functions/      la API: /api/salud, /api/sesion, /api/operaciones
 package.json            dependencias del SERVIDOR. La app no usa ninguna
-probar-base.mjs         ¿anda la cadena de conexión? Lee .env, no publica nada
+probar-base.mjs         ¿anda la cadena? ¿está el esquema? Lee .env, no publica
+probar-api.mjs          corre los endpoints acá mismo, contra la base de dev
 hash-clave.mjs          crea la cuenta de un sello sin que la clave viaje
 servidor/               código del servidor que comparten varias funciones
 sql/                    el esquema de Postgres. Se corre a mano, numerado

@@ -1,0 +1,124 @@
+/* ============================================================
+   POST /api/operaciones — recibir lo que hizo un equipo
+   ------------------------------------------------------------
+   El otro extremo de la bandeja de salida (js/operaciones.js). Recibe
+   un lote de operaciones y las apila. En esta fase nada baja todavía,
+   así que no hay un solo conflicto que resolver: las ventas son
+   inmutables y solo se acumulan.
+
+   Pide, con Authorization: Bearer <token>:
+     { operaciones: [ { id, tipo, shiftId, payload, createdAt }, … ] }
+
+   Devuelve:
+     { recibidas, nuevas }
+
+   'nuevas' es cuántas no estaban. La diferencia entre las dos es cuántas
+   ya habían llegado en un intento anterior, y no es un error: es la
+   idempotencia funcionando.
+
+   ------------------------------------------------------------
+   Por qué se puede reintentar sin miedo
+   ------------------------------------------------------------
+   El insert va con ON CONFLICT (id) DO NOTHING, y el id es el que
+   generó el cliente (§5.1). Una subida que se cortó a mitad —el caso
+   que ?red=corta simula: el servidor recibió y aplicó, la respuesta se
+   perdió en el camino de vuelta— se reintenta entera y no duplica nada.
+
+   Es la propiedad de la que cuelga toda la cola de envío. Sin ella, la
+   única forma segura de reintentar sería preguntar antes qué llegó, y
+   esa pregunta también se puede cortar.
+   ------------------------------------------------------------ */
+
+import { conectar } from '../../servidor/base.mjs';
+import { autenticar } from '../../servidor/auth.mjs';
+import { json, error, exigirPost, leerJson, fallaInterna } from '../../servidor/http.mjs';
+
+// Tiene que coincidir con TIPOS de js/operaciones.js. Es una lista corta
+// a propósito: cada valor nuevo es código nuevo de este lado.
+const TIPOS = ['VENTA', 'ANULACION', 'MOVIMIENTO'];
+
+const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/* Un tope al lote. No es por la base sino por el camino: una función
+   serverless tiene un límite de tamaño de petición y otro de tiempo, y
+   pasarse de cualquiera de los dos falla de una forma fea —a mitad, sin
+   decir cuánto entró—. Con un tope, el que se pasa se entera antes de
+   mandar nada, y la cola parte el lote y sigue. */
+const MAXIMO = 500;
+
+/* Revisa una operación y devuelve el motivo del rechazo, o null.
+
+   Un lote con una sola operación mal formada se rechaza ENTERO. Aceptar
+   las buenas y descartar las malas obligaría al cliente a averiguar
+   cuáles quedaron afuera, y esa reconciliación es más código —y más
+   frágil— que simplemente no mandar basura. */
+function revisar(op) {
+  if (!op || typeof op !== 'object') return 'no es un objeto';
+  if (!ES_UUID.test(String(op.id ?? ''))) return 'el id no es un UUID';
+  if (!TIPOS.includes(op.tipo)) return `tipo desconocido: ${op.tipo}`;
+  if (!op.payload || typeof op.payload !== 'object') return 'el payload no es un objeto';
+  if (op.shiftId != null && !ES_UUID.test(String(op.shiftId))) return 'el shiftId no es un UUID';
+  if (Number.isNaN(Date.parse(op.createdAt))) return 'createdAt no es una fecha';
+  return null;
+}
+
+export default async (peticion) => {
+  const noEsPost = exigirPost(peticion);
+  if (noEsPost) return noEsPost;
+
+  try {
+    /* El sello y el equipo salen del TOKEN, nunca del cuerpo (§4.11).
+       Si vinieran en el JSON, cualquiera con un token válido escribiría
+       en los datos de otro sello cambiando un campo. */
+    const quien = await autenticar(peticion);
+    if (!quien) return error('Token inválido o equipo dado de baja.', 401);
+
+    const { datos, fallo } = await leerJson(peticion);
+    if (fallo) return fallo;
+
+    const lote = datos.operaciones;
+    if (!Array.isArray(lote)) return error('Falta el arreglo "operaciones".');
+    if (lote.length === 0) return json({ recibidas: 0, nuevas: 0 });
+    if (lote.length > MAXIMO) {
+      return error(`El lote no puede pasar de ${MAXIMO} operaciones. Mandá menos por vez.`, 413);
+    }
+
+    for (const [i, op] of lote.entries()) {
+      const motivo = revisar(op);
+      // Se dice CUÁL y POR QUÉ: un "lote inválido" a secas obliga a
+      // adivinar sobre 500 elementos.
+      if (motivo) return error(`La operación ${i} está mal: ${motivo}.`);
+    }
+
+    const sql = conectar();
+
+    /* Todo el lote en UNA transacción. Si algo falla, no entra nada y el
+       cliente reintenta el lote entero — que es seguro justamente por el
+       ON CONFLICT. Media subida aplicada sería el peor estado posible:
+       el cliente no sabría desde dónde seguir. */
+    const resultados = await sql.transaction(
+      lote.map((op) => sql`
+        insert into operacion (id, sello_id, evento_id, device_id, tipo, payload, creada_en)
+        values (
+          ${op.id}, ${quien.selloId}, ${op.shiftId ?? null}, ${quien.dispositivoId},
+          ${op.tipo}, ${JSON.stringify(op.payload)}::jsonb, ${op.createdAt}
+        )
+        on conflict (id) do nothing
+        returning id
+      `)
+    );
+
+    // Cada insert devuelve una fila si entró y ninguna si ya estaba.
+    const nuevas = resultados.reduce((suma, filas) => suma + filas.length, 0);
+
+    /* El equipo acaba de dar señales de vida, así que se anota. Es la
+       mitad barata del latido (§4.25): lo que reemplazó al concepto de
+       "sesión" es justamente la fecha del último contacto de cada
+       equipo, y subir operaciones ES contacto. */
+    await sql`update dispositivo set visto_en = now() where id = ${quien.dispositivoId}`;
+
+    return json({ recibidas: lote.length, nuevas });
+  } catch (err) {
+    return fallaInterna(err, 'POST /api/operaciones');
+  }
+};

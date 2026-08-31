@@ -107,9 +107,30 @@ mitad de un evento.
 
 ## 5. La API
 
-Hoy hay un solo endpoint, `GET /api/salud`. Contesta que existe, en qué
-contexto corre, qué deploy es y si Postgres le responde. Es la Fase 0 de
-`SINCRONIZACION.md`.
+Tres endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
+
+| | |
+|---|---|
+| `GET /api/salud` | Sin token. Dice que existe, en qué contexto corre y si Postgres responde |
+| `POST /api/sesion` | Usuario y contraseña → un token propio de ese equipo (§4.8) |
+| `POST /api/operaciones` | Con `Authorization: Bearer`. Recibe la cola de un equipo |
+
+**Probarlos sin publicar:**
+
+```bash
+node probar-api.mjs
+```
+
+Importa las funciones y las llama acá mismo, con peticiones armadas a mano,
+contra la base que diga el `.env`. Lo único que no prueba es el enrutado de
+`/api/*` y el empaquetado de Netlify, que ya quedaron probados con
+`/api/salud`. **Escribe en la base** (crea dos sellos de prueba y los borra),
+así que corrélo contra `dev`.
+
+### GET /api/salud
+
+Contesta que existe, en qué contexto corre, qué deploy es y si Postgres le
+responde. Es la Fase 0 de `SINCRONIZACION.md`.
 
 ```json
 { "ok": true, "entorno": "production", "deploy": "6f2c…", "base": "viva" }

@@ -80,6 +80,12 @@ const esPooled = (() => {
    sus tablas se suman acá: es la lista de "lo que deberia estar puesto". */
 const TABLAS = ['sello', 'dispositivo', 'operacion'];
 
+/* Y los indices que NO vienen con la tabla: los de sql/02 en adelante.
+   Van aparte porque su ausencia se nota distinto — todo sigue andando,
+   solo que sin la garantia que el indice imponia, y eso no se descubre
+   hasta que algo la necesita. */
+const INDICES = ['dispositivo_token_unico'];
+
 try {
   const sql = neon(cadena);
   await sql.query('select 1');
@@ -106,8 +112,19 @@ try {
     /* Solo la CANTIDAD de cuentas. Ni los usuarios ni —jamás— las
        huellas de las contraseñas: la salida de esto es exactamente lo
        que uno copia y pega para pedir ayuda. */
+    const indicesPuestos = (await sql.query(
+      `select indexname from pg_indexes
+        where schemaname = 'public' and indexname = any($1)`,
+      [INDICES]
+    )).map((f) => f.indexname);
+    const indicesQueFaltan = INDICES.filter((i) => !indicesPuestos.includes(i));
+
     const [{ cuentas }] = await sql.query('select count(*)::int as cuentas from sello');
     console.log('\nesquema: las tres tablas están.');
+    if (indicesQueFaltan.length > 0) {
+      console.log(`OJO: faltan índices (${indicesQueFaltan.join(', ')}).`);
+      console.log('Corré los archivos de sql/ que todavía no hayas corrido acá.');
+    }
     console.log(cuentas === 0
       ? 'cuentas: ninguna todavía. Creá una con: node hash-clave.mjs'
       : `cuentas: ${cuentas}.`);
