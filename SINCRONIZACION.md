@@ -17,7 +17,8 @@
 | Fase 1a · La bandeja de salida | **hecha** — se llena; todavía nada la vacía |
 | Fase 1b · El transporte y el chequeo | **hecha** |
 | Fase 1c · El servidor: cuentas y recepción | **hecha**, sin publicar |
-| Fase 1d en adelante | sin empezar |
+| Fase 1d · La app entra y sube | **hecha**, sin publicar |
+| Fase 1e en adelante | sin empezar |
 
 **Cómo leerlo.** El §4 son las decisiones y el porqué de cada una; es lo que hay
 que consultar cuando algo del código no se entienda. El §6 es el orden en que se
@@ -825,18 +826,41 @@ llena por primera vez la importación del historial, así que va con ella.
 Crear tablas que todavía nadie toca es escribir un esquema que nadie
 probó.
 
-**1d en adelante** — sin empezar.
+**1d · La app entra y sube** — hecha, todavía sin publicar.
 
-- `deviceId` en `config` (no entra al respaldo: es de este equipo).
-- Login usuario/contraseña desde la app, con el token guardado en `config`.
-- **El motor de envío**: cola persistente, reintento con espera creciente,
-  nunca bloquea la interfaz.
-- Contador de "N sin subir" en Configuración. Va con el motor y no antes:
-  sin nada que vacíe la cola, el número solo crecería, y un cartel que dice
-  "142 sin subir" sin forma de resolverlo es una alarma falsa.
+- [x] `deviceId` en `config` (`js/dispositivo.js`). No entra al respaldo.
+- [x] Login desde el panel de Configuración, con el token en `config`
+      (`js/sesion.js`).
+- [x] **El motor de envío** (`js/envio.js`): cola persistente, espera
+      creciente, y nunca bloquea la interfaz.
+- [x] Contador de "N sin subir", ahora que hay algo que lo hace bajar.
+- [x] `servidor-local.mjs`, que corre la app **y** la API en la máquina de
+      uno. No es un servidor de mentira: importa las mismas funciones.
+
+**El login todavía no bloquea el arranque, y esa parte se separó a
+propósito.** §4.9 dice que la app pida sesión antes que cualquier otra
+cosa, y se va a hacer — pero es el único cambio del proyecto que puede
+dejar una caja sin poder abrir. Sacarlo de esta fase permite que todo lo
+demás se use, y se pruebe en un evento de verdad, antes de tomar ese
+riesgo.
+
+**1e en adelante** — sin empezar.
+
 - **La importación del historial** (§4.21), con su confirmación, y las
   tablas del estado materializado que la reciben.
 - Latido con el estado de salud del equipo (§4.25).
+- **Hacer obligatorio el login** (§4.9). Es el despliegue delicado: con
+  internet y lejos de cualquier evento.
+
+**Lo que 1d dejó decidido:**
+
+| | |
+|---|---|
+| **El motor pregunta cada tanto, no le avisan** | Un temporizador cada quince segundos que mira si hay algo pendiente cuesta una consulta a IndexedDB. La alternativa —que `ventas.js` avise cuando escribe— haría que el dominio de las ventas conociera al de la sincronización, que es la clase de nudo que después no se desata |
+| **Se borra de la bandeja DESPUÉS de que el servidor confirma** | Si el proceso muere entre una cosa y la otra, esas operaciones se reenvían y allá se descartan por id. El orden es ese porque el error tolerable es subir dos veces; perder una venta no lo es |
+| **Un 400 traba la cola y lo dice; no descarta nada** | Significa que este equipo mandó algo que el servidor no acepta: un error nuestro, que no se arregla esperando. Descartar la operación sería perder una venta en silencio. Se deja trabada, el contador no baja y el panel explica por qué — un problema visible es mejor que un dato perdido |
+| **Sin señal no es un error que se anuncie** | `ultimoError` queda en null y el punto es ámbar, no rojo. Es el estado normal de un evento, y es exactamente lo que esta app está hecha para aguantar |
+| **Cerrar sesión no revoca nada** | Es "este navegador se olvida de la cuenta". Revocar es una decisión del sello que se toma desde el panel y afecta a un equipo que capaz está en otra ciudad. Y no borra la bandeja: si quedaron ventas sin subir, siguen ahí |
 
 **Lo que 1c dejó decidido:**
 

@@ -38,6 +38,7 @@ import * as respaldoAuto from './respaldo-auto.js';
 // Los chequeos de "¿puede esta app funcionar sin internet?". Se dibujan
 // dentro del panel de configuración; acá solo se leen los resultados.
 import * as diagnostico from './diagnostico.js';
+import * as envio from './envio.js';
 
 /* ------------------------------------------------------------
    0. REFERENCIAS AL DOM
@@ -351,6 +352,13 @@ async function iniciar() {
      carpeta ya no tiene permiso o el navegador no lo soporta, no debe
      retrasar el arranque de la app ni romper nada. */
   respaldoAuto.iniciar().catch((err) => console.warn('Respaldo automático:', err));
+
+  /* Y el motor que sube las ventas al servidor. Tampoco se espera, y por
+     el mismo motivo elevado a dos: no solo no debe retrasar el arranque,
+     es que NUNCA debe bloquear nada. Sin sesión no toca la red; sin señal
+     falla en silencio y reintenta con espera creciente. El estado se lee
+     en Configuración. */
+  envio.arrancar();
 
   /* El diagnóstico corre al arrancar aunque el panel esté cerrado: uno de
      los chequeos es el que registra el service worker, o sea el que

@@ -181,16 +181,17 @@ que tengo sirve?"*, aquella es *"¿el sitio publicado llega a la base?"*. La
 segunda depende además de que la variable esté bien puesta en Netlify, y eso
 solo se sabe desplegando.
 
-> **La API no existe en el servidor de desarrollo.** `python -m http.server`
-> sirve archivos y nada más: `/api/salud` responde 404 en `localhost`. Es lo
-> esperado, no un error. El día que haya que probar la API en local la
-> herramienta es `netlify dev` (que sí necesita Node instalado), y **no** un
-> endpoint falso escrito en Python: dos implementaciones del mismo endpoint
-> terminan discrepando justo cuando importa.
+> **Para tener la API en local, `node servidor-local.mjs`.** Sirve los
+> archivos y además corre las funciones bajo `/api/*`, contra la base que diga
+> el `.env`. Importa las **mismas** funciones que Netlify va a correr — no hay
+> una segunda implementación de ningún endpoint, que es la regla: dos
+> implementaciones del mismo endpoint terminan discrepando justo cuando
+> importa.
 >
-> **Consecuencia visible:** en local, el diagnóstico siempre va a mostrar *"El
-> servidor no responde"* en ámbar. Está bien — es cierto. Y no enciende la
-> franja roja: un servidor caído es una degradación, no un error
+> `python -m http.server` sigue sirviendo para trabajar solo el cliente, pero
+> ahí **la API no existe**: `/api/salud` responde 404 y el diagnóstico muestra
+> *"El servidor no responde"* en ámbar. Es cierto, no es un error, y no
+> enciende la franja roja: un servidor caído es una degradación
 > (`SINCRONIZACION.md` §4.24).
 
 ## Montar la base por primera vez

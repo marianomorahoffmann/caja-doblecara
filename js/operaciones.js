@@ -144,6 +144,18 @@ export const paraLote = (operaciones) => ({ store: STORE, guardar: operaciones }
    el orden de la cola. */
 export const pendientes = () => db.obtenerTodos(STORE);
 
-// Cuántas faltan. Es el número que el panel va a mostrar cuando haya
-// servidor al que subirlas.
+// Cuántas faltan. Es el número que el panel muestra como "sin subir".
 export const cuantasPendientes = () => db.contar(STORE);
+
+/* Saca de la bandeja las que ya están en el servidor.
+
+   Se llama DESPUÉS de que el servidor confirmó, nunca antes. Si el
+   proceso muere entre una cosa y la otra, esas operaciones se vuelven a
+   mandar en la próxima pasada y allá se descartan por id (§5.1). El
+   orden es ese porque el error tolerable es subir dos veces; perder una
+   venta no lo es.
+
+   Van todas en una transacción, no de a una: media bandeja borrada
+   dejaría al equipo reenviando un pedazo del lote sin razón. */
+export const descartar = (ordenes) =>
+  db.escribirLote([{ store: STORE, eliminar: ordenes }]);

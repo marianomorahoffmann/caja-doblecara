@@ -29,6 +29,8 @@ import * as exportar from './exportar.js';
 import * as respaldoAuto from './respaldo-auto.js';
 import * as diagnostico from './diagnostico.js';
 import * as instalar from './instalar.js';
+import * as sesion from './sesion.js';
+import * as envio from './envio.js';
 
 /* Nombres legibles de cada almacén, para el resumen. Son los nombres de
    la INTERFAZ, no los del modelo: 'shifts' se llama Turno en la base y en
@@ -53,12 +55,20 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
 
   let conteo = {};
   let auto = { modo: 'no-soportado' };
+  // La cuenta de este equipo y cómo va la subida. 'sinc' y no 'estado'
+  // porque ese nombre ya está tomado por el estado de la pantalla.
+  let cuenta = null;
+  let sinc = envio.verEstado();
+  let entrando = false;   // guarda de re-entrada del botón Entrar
+  let errorLogin = null;
   // Resultado de los chequeos; null mientras no hayan corrido nunca.
   let checks = null;
 
   async function refrescar() {
     conteo = await exportar.resumenDatos();
     auto = await respaldoAuto.estado();
+    cuenta = await sesion.actual();
+    sinc = envio.verEstado();
     pintar();
     // Al final y sin bloquear lo demás: el chequeo de modo offline puede
     // tardar, y el resto del panel no tiene por qué esperarlo.
@@ -90,11 +100,18 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
   // y el botón vive dentro del bloque de estado.
   instalar.alCambiar(pintar);
 
+  /* El motor de envío avisa cada vez que sube algo, para que el contador
+     baje a la vista en vez de quedarse en el número de cuando se abrió el
+     panel. Es lo único que hace visible que la sincronización existe. */
+  envio.alCambiar(() => { sinc = envio.verEstado(); pintar(); });
+  sesion.alCambiar(() => { sesion.actual().then((c) => { cuenta = c; pintar(); }); });
+
   function pintar() {
     contenedor.replaceChildren(...[
       encabezado(),
       estado.mensaje ? bloqueMensaje() : null,
       diagnostico.bloque(checks),
+      bloqueSincronizacion(),
       bloqueResumen(),
       bloqueAutomatico(),
       bloqueRespaldo(),
@@ -129,6 +146,115 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
   }
 
   /* ---------- Respaldo automático ---------- */
+
+  /* ------------------------------------------------------------
+     Sincronización: la cuenta de este equipo y qué falta subir
+     ------------------------------------------------------------
+     Vive en Configuración, junto al diagnóstico y los respaldos, porque
+     es de la misma familia: cosas que se revisan ANTES de salir a un
+     evento, no mientras se cobra.
+
+     El login todavía no bloquea el arranque de la app. §4.9 dice que va
+     a hacerlo, y se va a hacer, pero es el único cambio del proyecto que
+     puede dejar una caja sin poder abrir: separarlo permite que esto se
+     use —y se pruebe en un evento de verdad— antes de tomar ese riesgo.
+     ------------------------------------------------------------ */
+  function bloqueSincronizacion() {
+    return el('div', { class: 'tarjeta bloque' }, [
+      el('h3', { class: 'form-titulo', text: 'Sincronización' }),
+      ...(cuenta ? conCuenta() : sinCuenta()),
+    ]);
+  }
+
+  function sinCuenta() {
+    const usuario = el('input', { class: 'input', id: 'sinc-usuario', type: 'text',
+      autocomplete: 'username', placeholder: 'usuario' });
+    const clave = el('input', { class: 'input', id: 'sinc-clave', type: 'password',
+      autocomplete: 'current-password', placeholder: 'contraseña' });
+
+    async function entrar() {
+      // Guarda de re-entrada, como toda acción asincrónica de esta app:
+      // dos clicks son dos intentos, y los intentos están limitados.
+      if (entrando) return;
+      entrando = true;
+      errorLogin = null;
+      pintar();
+
+      const r = await sesion.entrar({ usuario: usuario.value, clave: clave.value });
+      entrando = false;
+      if (!r.ok) errorLogin = r.mensaje;
+      cuenta = await sesion.actual();
+      pintar();
+    }
+
+    return [
+      /* Se dice qué se gana, porque no es evidente y porque nada obliga
+         a hacerlo: sin esto, el bloque sería un formulario sin motivo. */
+      el('p', { class: 'ayuda', text: 'Con la cuenta del sello, las ventas de este equipo se copian al servidor mientras hay señal. La contraseña se tipea una sola vez por equipo.' }),
+      el('div', { class: 'form-fila' }, [
+        el('div', { class: 'campo campo-crece' }, [
+          el('label', { for: 'sinc-usuario', text: 'Usuario' }), usuario,
+        ]),
+        el('div', { class: 'campo campo-crece' }, [
+          el('label', { for: 'sinc-clave', text: 'Contraseña' }), clave,
+        ]),
+      ]),
+      errorLogin ? el('p', { class: 'aviso-error', role: 'alert', text: errorLogin }) : null,
+      pendientesSueltas(),
+      el('div', { class: 'form-acciones' }, [
+        el('button', {
+          class: 'btn btn-primary',
+          text: entrando ? 'Entrando…' : 'Entrar',
+          disabled: entrando,
+          onclick: entrar,
+        }),
+      ]),
+    ].filter(Boolean);
+  }
+
+  /* El contador cuando NO hay sesión. Se muestra igual —el dato es
+     cierto— pero diciendo qué falta para que baje. Un número que sube y
+     no se puede resolver sería una alarma falsa, y esta pantalla existe
+     para lo contrario. */
+  function pendientesSueltas() {
+    if (!sinc.pendientes) return null;
+    return el('p', { class: 'ayuda', text: `Hay ${sinc.pendientes} operación(es) guardadas esperando. Van a subir solas apenas este equipo inicie sesión.` });
+  }
+
+  function conCuenta() {
+    const alDia = sinc.pendientes === 0;
+
+    return [
+      el('div', { class: 'auto-estado' }, [
+        el('span', { class: `punto-estado ${alDia ? 'punto-ok' : 'punto-alerta'}` }),
+        el('div', {}, [
+          el('div', { text: `Cuenta: ${cuenta.sello?.nombre ?? 'sin nombre'}` }),
+          el('div', { class: 'ayuda', text: alDia
+            ? (sinc.ultimaSubida
+              ? `Todo subido. Última vez, ${new Date(sinc.ultimaSubida).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}.`
+              : 'Todo subido.')
+            /* El número se dice tal cual, sin suavizarlo. Que haya cosas
+               sin subir es NORMAL en un evento sin señal, y por eso el
+               punto es ámbar y no rojo: no es una falla, es el estado
+               que la app está hecha para aguantar. */
+            : `${sinc.pendientes} sin subir. Suben solas cuando haya señal.` }),
+        ]),
+      ]),
+
+      /* El único caso que sí hay que anunciar: el servidor rechazó algo
+         de lo que este equipo mandó. No se arregla esperando, y el
+         contador no va a bajar solo. */
+      sinc.ultimoError ? el('p', { class: 'aviso-error', role: 'alert', text: sinc.ultimoError }) : null,
+
+      el('div', { class: 'form-acciones' }, [
+        el('button', { class: 'btn', text: 'Cerrar sesión en este equipo', onclick: async () => {
+          await sesion.salir();
+          cuenta = null;
+          pintar();
+        } }),
+      ]),
+    ].filter(Boolean);
+  }
 
   function bloqueAutomatico() {
     const contenido = [

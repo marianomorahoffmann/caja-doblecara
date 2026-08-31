@@ -26,14 +26,28 @@ sin framework y sin dependencias de red en tiempo de ejecución.
   y varias APIs del navegador están bloqueados en `file://`.
 
 ```bash
-python -m http.server 8080 --bind 127.0.0.1
+node servidor-local.mjs
 # luego abrir http://localhost:8080
 ```
 
-El `--bind 127.0.0.1` no es opcional por comodidad: sin él, `http.server`
-escucha en toda la red local y Windows pide permiso de firewall.
+Sirve los archivos **y** corre las funciones de `netlify/functions/` bajo
+`/api/*`, contra la base que diga el `.env`. No es un servidor de mentira:
+importa las mismas funciones que Netlify va a correr. Sin `.env` arranca
+igual y la API contesta `sin configurar`, que es lo mismo que contestaría
+un despliegue al que le falta la variable.
 
-Python es **solo andamiaje de desarrollo**. El producto final no lo necesita.
+Para trabajar solo el cliente alcanza con lo de antes, que es más corto y
+no necesita Node ni credenciales:
+
+```bash
+python -m http.server 8080 --bind 127.0.0.1
+```
+
+El `--bind 127.0.0.1` no es opcional por comodidad: sin él, `http.server`
+escucha en toda la red local y Windows pide permiso de firewall. (El
+servidor de Node escucha en `127.0.0.1` por lo mismo.)
+
+Ninguno de los dos es parte del producto: son **andamiaje de desarrollo**.
 
 ⚠️ **Editaste un archivo y el navegador sigue mostrando lo de antes.** Pasa
 seguido y confunde mucho, porque parece que el cambio no funcionó. Son dos
@@ -45,8 +59,10 @@ cachés distintos, y hay que saltar los dos:
 2. **El caché HTTP del navegador.** `http.server` de Python no manda
    ninguna cabecera de `Cache-Control`, así que el navegador se guarda los
    `.js` por su cuenta y los reusa aunque cambien en el disco. Es la misma
-   trampa que `_headers` resuelve en producción con `no-cache`, pero en
-   desarrollo no la resuelve nadie.
+   trampa que `_headers` resuelve en producción con `no-cache`.
+   - **`servidor-local.mjs` sí manda `no-cache`**, igual que producción,
+     así que con él este segundo caché deja de estorbar. El del service
+     worker sigue estando: ese es cache-first a propósito.
 
 Lo que destraba las dos: en DevTools, **Application → Unregister** el
 service worker y **Ctrl+Shift+R** (recarga forzada). Si el cambio sigue sin
@@ -575,6 +591,9 @@ js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
 js/movimientos.js       bitácora: qué se tocó del catálogo durante un evento
 js/operaciones.js       la bandeja de salida: qué se le manda al servidor
 js/red.js               la única puerta a la red: esperas y la perilla ?red=
+js/dispositivo.js       quién es este equipo: su id, su nombre, su versión
+js/sesion.js            la cuenta del sello en este equipo: entrar y salir
+js/envio.js             el motor que vacía la bandeja contra el servidor
 js/ajustes.js           ajustes de la app: hoy, la última comisión usada
 js/instalar.js          la oferta de instalar la PWA, compartida por dos pantallas
 js/exportar.js          salida de datos: respaldo .json y restauración
@@ -599,6 +618,7 @@ netlify/functions/      la API: /api/salud, /api/sesion, /api/operaciones
 package.json            dependencias del SERVIDOR. La app no usa ninguna
 probar-base.mjs         ¿anda la cadena? ¿está el esquema? Lee .env, no publica
 probar-api.mjs          corre los endpoints acá mismo, contra la base de dev
+servidor-local.mjs      la app + la API en esta máquina, sin publicar nada
 hash-clave.mjs          crea la cuenta de un sello sin que la clave viaje
 servidor/               código del servidor que comparten varias funciones
 sql/                    el esquema de Postgres. Se corre a mano, numerado

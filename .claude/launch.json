@@ -3,6 +3,13 @@
   "configurations": [
     {
       "name": "caja",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["servidor-local.mjs"],
+      "port": 8080,
+      "autoPort": false
+    },
+    {
+      "name": "caja-sin-servidor",
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "http.server", "8080", "--bind", "127.0.0.1"],
       "port": 8080,
