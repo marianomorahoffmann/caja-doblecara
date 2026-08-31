@@ -816,8 +816,9 @@ las recibe.
 - [x] **El aislamiento por sello desde el primer endpoint** (§4.11), con
       una prueba dedicada a que mandar `sello_id` en el cuerpo no cambie
       nada.
+- [x] **Límite de intentos de login**, por IP y por usuario.
 - [x] `probar-api.mjs`, que corre las funciones en la máquina de uno
-      contra la base de `dev`, sin gastar un deploy.
+      contra la base de `dev`, sin gastar un deploy. 35 comprobaciones.
 
 El estado materializado (`banda`, `producto`, `venta`…) **no** está: lo
 llena por primera vez la importación del historial, así que va con ella.
@@ -846,6 +847,9 @@ probó.
 | **El login tarda lo mismo exista o no el usuario** | Se verifica siempre, contra un señuelo si la cuenta no existe. Sin eso, el inexistente contesta al instante y el real paga los 200 ms de scrypt: esa diferencia es medible desde afuera y convierte el login en una lista de qué cuentas existen |
 | **Un lote mal formado se rechaza entero** | Diciendo cuál y por qué. Aceptar las buenas y descartar las malas obligaría al cliente a averiguar cuáles quedaron afuera, y esa reconciliación es más código —y más frágil— que no mandar basura |
 | **Sin CORS** | La app y la API viven en el mismo sitio. Agregarlo "por si acaso" sería dejar que cualquier página abierta le hable a esta API con el token del usuario |
+| **El límite de intentos se revisa ANTES de scrypt** | Es lo que lo convierte en una defensa y no en un cartel. Revisarlo después dejaría a cada intento fallido costando los 200 ms de scrypt y una invocación facturada: el límite cambiaría la respuesta, no el gasto. La consulta cuesta un milisegundo, así que la diferencia es de doscientas veces |
+| **Y frena también a la contraseña correcta** | Si el bloqueo se levantara al acertar, no serviría para nada: el que adivina podría seguir probando y solo se detendría cuando ya no importa |
+| **Dos contadores, IP y usuario** | Solo por usuario, rociar un usuario distinto cada vez esquivaría el límite entero. Solo por IP, un ataque distribuido contra una cuenta pasaría. El precio de contar por usuario hay que decirlo: quien conozca el usuario de un sello puede trabarlo un rato sin saber la contraseña. Por eso el bloqueo dura quince minutos y **se levanta solo** — uno que haya que levantar a mano convertiría una molestia en un evento sin caja |
 | **Migraciones a mano, numeradas** | Sin herramienta. Una que aplica sola lo que encuentra es cómoda hasta el día que aplica un `DROP` sobre las ventas de un evento. Y un archivo ya corrido **no se edita**: por eso el índice del token es `sql/02` y no una línea agregada al 01 |
 
 **Lo que 1b dejó decidido:**
@@ -1048,7 +1052,14 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
 6. **`ajustes.leerUltimaComision` no sincroniza** (vive en `config`). Con §4.19
    el valor precargado pasa a ser el que queda, así que cada equipo podría
    abrir el evento con un porcentaje distinto. ¿Ese valor pasa a sincronizar?
-7. **Un `Movement` no dice a qué variante corresponde.** Guarda `productName`,
+7. **¿Alcanza el límite de intentos?** Frena la fuerza bruta y la
+   amplificación (cada intento le cuesta al servidor 200 ms y a quien
+   prueba un HTTP), pero **no es una defensa contra un DDoS**: una
+   inundación de tráfico la para el borde de Netlify mucho antes de que
+   una petición llegue a una función, y la tabla `intento_login` sería
+   una víctima más. Si algún día hace falta más que esto, lo que se mira
+   es la protección del borde, no más SQL.
+8. **Un `Movement` no dice a qué variante corresponde.** Guarda `productName`,
    `bandName` y `talla` —snapshots, a propósito: el caso que más interesa
    auditar, "se creó y se borró", dejaría ids apuntando a la nada— pero ningún
    `variantId` ni `productId`. Apareció al construir la Fase 1a y todavía no

@@ -31,6 +31,7 @@
 import { conectar } from '../../servidor/base.mjs';
 import { verificar, crearToken, hashearToken } from '../../servidor/clave.mjs';
 import { json, error, exigirPost, leerJson, fallaInterna } from '../../servidor/http.mjs';
+import * as limite from '../../servidor/limite.mjs';
 
 /* La huella de una cadena aleatoria de 32 bytes que nadie sabe ni va a
    saber nunca. Existe para que verificar una contraseña contra un
@@ -54,7 +55,7 @@ const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
    después empieza con las contraseñas. */
 const RECHAZO = 'Usuario o contraseña incorrectos.';
 
-export default async (peticion) => {
+export default async (peticion, contexto) => {
   const noEsPost = exigirPost(peticion);
   if (noEsPost) return noEsPost;
 
@@ -73,6 +74,29 @@ export default async (peticion) => {
   try {
     const sql = conectar();
 
+    /* De dónde viene la petición. En una función v2 de Netlify llega en
+       el segundo argumento; la cabecera es el respaldo para cuando estas
+       funciones se corren fuera de Netlify (probar-api.mjs). */
+    const ip = contexto?.ip ?? peticion.headers.get('x-nf-client-connection-ip');
+    const claves = limite.claves(ip, usuario);
+
+    /* ANTES DE TODO LO DEMÁS, y sobre todo antes de scrypt. Es lo que
+       hace que el límite sirva de algo: un intento rechazado acá cuesta
+       una consulta de un milisegundo en vez de los 200 ms de verificar
+       una contraseña. Revisarlo más abajo dejaría el gasto intacto y
+       solo cambiaría la respuesta. */
+    const bloqueadoPor = await limite.revisar(sql, claves);
+    if (bloqueadoPor) {
+      /* Un intento mientras está bloqueado NO suma al contador. Si
+         sumara, quien está esperando para volver a entrar extendería su
+         propio bloqueo cada vez que prueba — y el que más prueba es
+         justamente el que se equivocó de buena fe. */
+      return error(
+        `Demasiados intentos. Probá de nuevo en ${Math.ceil(bloqueadoPor / 60)} minuto(s).`,
+        429
+      );
+    }
+
     /* lower() en los dos lados, igual que el índice único de la tabla.
        Nadie se acuerda de si su usuario era Doblecara o doblecara. */
     const [sello] = await sql`
@@ -86,7 +110,16 @@ export default async (peticion) => {
        está desactivada. El resultado se descarta; lo que importa es que
        el reloj marque lo mismo en los tres casos. */
     const coincide = await verificar(clave, sello?.activo ? sello.clave_hash : SEÑUELO);
-    if (!sello || !sello.activo || !coincide) return error(RECHAZO, 401);
+    if (!sello || !sello.activo || !coincide) {
+      await limite.anotarFallo(sql, claves);
+      return error(RECHAZO, 401);
+    }
+
+    /* Entrar bien borra los contadores. Sin esto, quien se equivoca
+       nueve veces y acierta a la décima quedaría a un error del bloqueo
+       durante los siguientes quince minutos, sin ninguna razón: ya
+       demostró que sabe la contraseña. */
+    await limite.perdonar(sql, claves);
 
     /* ¿Ese id de equipo ya está tomado? Se mira antes del insert para
        poder decir QUÉ pasa, en vez de que un upsert silencioso no haga

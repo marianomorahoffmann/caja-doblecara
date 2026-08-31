@@ -50,6 +50,8 @@ const sql = neon(cadena);
 const PREFIJO = 'zz-prueba-api-';
 const CLAVE_A = 'clave-de-prueba-' + randomBytes(6).toString('hex');
 const CLAVE_B = 'clave-de-prueba-' + randomBytes(6).toString('hex');
+const CLAVE_C = 'clave-de-prueba-' + randomBytes(6).toString('hex');
+const CLAVE_D = 'clave-de-prueba-' + randomBytes(6).toString('hex');
 
 const uuid = () => crypto.randomUUID();
 
@@ -58,9 +60,18 @@ const uuid = () => crypto.randomUUID();
 const { default: sesion } = await import('./netlify/functions/sesion.mjs');
 const { default: operaciones } = await import('./netlify/functions/operaciones.mjs');
 
-function peticion(cuerpo, { metodo = 'POST', token = null, crudo = null } = {}) {
+/* Cada bloque de pruebas usa su propia IP. Sin eso se pisarían: el
+   límite de intentos cuenta por dirección además de por usuario, así que
+   los logins fallidos de una prueba irían sumando al contador de la
+   siguiente. Se usan direcciones del rango 198.51.100.0/24, reservado
+   por la norma justamente para ejemplos. */
+let siguienteIp = 0;
+const ipNueva = () => `198.51.100.${++siguienteIp}`;
+
+function peticion(cuerpo, { metodo = 'POST', token = null, crudo = null, ip = null } = {}) {
   const cabeceras = { 'content-type': 'application/json' };
   if (token) cabeceras.authorization = `Bearer ${token}`;
+  if (ip) cabeceras['x-nf-client-connection-ip'] = ip;
   return new Request('https://prueba.local/api/x', {
     method: metodo,
     headers: cabeceras,
@@ -95,6 +106,33 @@ const titulo = (t) => console.log(`\n${t}`);
 async function limpiar() {
   // El cascade se lleva dispositivos y operaciones.
   await sql`delete from sello where usuario like ${PREFIJO + '%'}`;
+  // Los contadores del límite no cuelgan de ningún sello, así que hay
+  // que barrerlos aparte: los de los usuarios de prueba y los de las
+  // direcciones de ejemplo.
+  await sql`
+    delete from intento_login
+     where clave like ${'usuario:' + PREFIJO + '%'}
+        or clave like 'ip:198.51.100.%'`;
+}
+
+/* Que el esquema esté al día es una PRECONDICIÓN, no algo que este
+   script arregle. Si faltara una tabla, las pruebas fallarían con un
+   error de Postgres y haría falta leerlo entero para entender que lo
+   único que pasa es que falta correr un archivo de sql/. */
+async function exigirEsquema() {
+  const necesarias = ['sello', 'dispositivo', 'operacion', 'intento_login'];
+  const hay = (await sql`
+    select table_name from information_schema.tables
+     where table_schema = 'public' and table_name = any(${necesarias})`
+  ).map((f) => f.table_name);
+
+  const faltan = necesarias.filter((t) => !hay.includes(t));
+  if (faltan.length > 0) {
+    console.error(`
+Faltan tablas en esta base: ${faltan.join(', ')}.`);
+    console.error('Corré los archivos de sql/ que falten en esta rama de Neon.\n');
+    process.exit(1);
+  }
 }
 
 /* ------------------------------------------------------------
@@ -102,6 +140,7 @@ async function limpiar() {
    ------------------------------------------------------------ */
 
 try {
+  await exigirEsquema();
   await limpiar();   // por si una corrida anterior murió a mitad
 
   const [selloA] = await sql`
@@ -266,6 +305,95 @@ try {
     usuario: PREFIJO + 'b', clave: CLAVE_B, dispositivo: { id: uuid() },
   });
   comprobar('y no puede iniciar sesión', desactivadoEntra.estado === 401);
+
+  /* --- El limite de intentos ----------------------------------- */
+  titulo('Límite de intentos');
+
+  const [selloC] = await sql`
+    insert into sello (nombre, usuario, clave_hash)
+    values ('Sello C de prueba', ${PREFIJO + 'c'}, ${await hashear(CLAVE_C)})
+    returning id`;
+  await sql`
+    insert into sello (nombre, usuario, clave_hash)
+    values ('Sello D de prueba', ${PREFIJO + 'd'}, ${await hashear(CLAVE_D)})`;
+
+  // IP propia para este bloque: si compartiera la de los otros, los
+  // fallos de allá contarían acá y el numero de este limite dependeria
+  // de en que orden corrieron las pruebas.
+  const ipC = ipNueva();
+  const comoC = (clave) => llamar(
+    sesion,
+    { usuario: PREFIJO + 'c', clave, dispositivo: { id: uuid() } },
+    { ip: ipC }
+  );
+
+  const primeros = [];
+  for (let i = 0; i < 10; i++) primeros.push((await comoC('no-es')).estado);
+  comprobar('los diez primeros fallos son 401 normales',
+    primeros.every((e) => e === 401), primeros.join(','));
+
+  const pasado = await comoC('no-es');
+  comprobar('pasado el tope, 429', pasado.estado === 429, JSON.stringify(pasado));
+  comprobar('y dice cuánto falta esperar', /minuto/.test(pasado.cuerpo?.error ?? ''));
+
+  /* Lo que hace útil al bloqueo: alcanza también a la contraseña BUENA.
+     Si el que adivina pudiera seguir probando y solo se frenara al
+     acertar, el límite no serviría absolutamente de nada. */
+  const conLaBuena = await comoC(CLAVE_C);
+  comprobar('el bloqueo frena también a la contraseña correcta', conLaBuena.estado === 429);
+
+  const [{ intentos }] = await sql`
+    select intentos from intento_login where clave = ${'usuario:' + PREFIJO + 'c'}`;
+  comprobar('un intento bloqueado no extiende el bloqueo', intentos === 10, `intentos=${intentos}`);
+
+  /* La prueba de que el límite se revisa ANTES de scrypt, que es lo que
+     lo convierte en una defensa y no en un cartel.
+
+     Se compara contra un rechazo NORMAL en vez de contra un número
+     fijo. Un umbral absoluto mediría la latencia hasta la base —que
+     desde una máquina cualquiera es un viaje a us-east-1, y dentro de
+     Netlify es la habitación de al lado— en vez de medir lo que se
+     quiere medir. La resta cancela esa constante y deja los 200 ms de
+     scrypt, que es lo único que está en discusión. */
+  const cronometrar = async (fn) => { const t = Date.now(); await fn(); return Date.now() - t; };
+
+  /* Con un usuario propio, que además no existe: da igual para el reloj
+     —un usuario inexistente paga el señuelo, que cuesta lo mismo— y así
+     esta medición no le suma un intento al contador de nadie. */
+  const msConScrypt = await cronometrar(() => llamar(
+    sesion,
+    { usuario: PREFIJO + 'cronometro', clave: 'no-es', dispositivo: { id: uuid() } },
+    { ip: ipNueva() }
+  ));
+  const msBloqueado = await cronometrar(() => comoC('no-es'));
+
+  comprobar('un rechazo por límite no paga los 200 ms de scrypt',
+    msConScrypt - msBloqueado > 100,
+    `bloqueado ${msBloqueado} ms vs con contraseña ${msConScrypt} ms`);
+
+  const [{ deC }] = await sql`
+    select count(*)::int as "deC" from dispositivo where sello_id = ${selloC.id}`;
+  comprobar('ningún equipo quedó registrado de tanto intentar', deC === 0, `hay ${deC}`);
+
+  /* Entrar bien borra el contador. */
+  const claveD = 'usuario:' + PREFIJO + 'd';
+  const ipD = ipNueva();
+  for (let i = 0; i < 3; i++) {
+    await llamar(sesion, { usuario: PREFIJO + 'd', clave: 'no-es', dispositivo: { id: uuid() } }, { ip: ipD });
+  }
+  const [{ antes }] = await sql`
+    select coalesce(max(intentos), 0)::int as antes from intento_login where clave = ${claveD}`;
+  comprobar('tres fallos quedan anotados', antes === 3, `antes=${antes}`);
+
+  const entraD = await llamar(
+    sesion,
+    { usuario: PREFIJO + 'd', clave: CLAVE_D, dispositivo: { id: uuid() } },
+    { ip: ipD }
+  );
+  const [{ despues }] = await sql`
+    select count(*)::int as despues from intento_login where clave = ${claveD}`;
+  comprobar('entrar bien borra el contador', entraD.estado === 200 && despues === 0,
+    'si no, equivocarse nueve veces y acertar dejaría a uno a un error del bloqueo');
 
 } finally {
   await limpiar();

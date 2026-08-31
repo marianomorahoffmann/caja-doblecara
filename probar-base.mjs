@@ -78,13 +78,13 @@ const esPooled = (() => {
 
 /* Las tablas que sql/01 tiene que haber creado. Si mañana hay un sql/02,
    sus tablas se suman acá: es la lista de "lo que deberia estar puesto". */
-const TABLAS = ['sello', 'dispositivo', 'operacion'];
+const TABLAS = ['sello', 'dispositivo', 'operacion', 'intento_login'];
 
 /* Y los indices que NO vienen con la tabla: los de sql/02 en adelante.
    Van aparte porque su ausencia se nota distinto — todo sigue andando,
    solo que sin la garantia que el indice imponia, y eso no se descubre
    hasta que algo la necesita. */
-const INDICES = ['dispositivo_token_unico'];
+const INDICES = ['dispositivo_token_unico', 'intento_login_vencidas'];
 
 try {
   const sql = neon(cadena);
@@ -104,7 +104,7 @@ try {
 
   if (faltan.length === TABLAS.length) {
     console.log('\nesquema: NO está puesto en esta base.');
-    console.log('Corré sql/01-cuentas-y-operaciones.sql en el editor de Neon.');
+    console.log('Corré los archivos de sql/ en el editor de Neon, en orden.');
   } else if (faltan.length > 0) {
     console.log(`\nesquema: a medias. Faltan: ${faltan.join(', ')}.`);
     console.log('Volvé a correr sql/01 entero — es idempotente, no rompe lo que ya está.');
@@ -120,7 +120,7 @@ try {
     const indicesQueFaltan = INDICES.filter((i) => !indicesPuestos.includes(i));
 
     const [{ cuentas }] = await sql.query('select count(*)::int as cuentas from sello');
-    console.log('\nesquema: las tres tablas están.');
+    console.log('\nesquema: las tablas están.');
     if (indicesQueFaltan.length > 0) {
       console.log(`OJO: faltan índices (${indicesQueFaltan.join(', ')}).`);
       console.log('Corré los archivos de sql/ que todavía no hayas corrido acá.');
