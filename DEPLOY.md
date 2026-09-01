@@ -105,6 +105,12 @@ En los dispositivos aparece el aviso "Hay una versión nueva"; al tocar
 llama a `skipWaiting()` a propósito, para que una versión nueva no entre a
 mitad de un evento.
 
+**El panel del operador (`/panel/`) es la excepción: se actualiza solo.** No
+está en el precache y `sw.js` lo deja pasar sin tocarlo, así que cada visita
+trae la versión publicada. Es lo correcto para lo que es —una página que se
+lee con internet o no se lee— y de paso significa que un cambio que solo toca
+`panel/` no obliga a subir `CACHE_VERSION`.
+
 ### La única versión que puede dejar una caja sin arrancar
 
 Desde el login obligatorio (`SINCRONIZACION.md` §4.9), **un equipo que nunca

@@ -18,7 +18,7 @@
    se crea un cache distinto y el viejo se borra en 'activate'.
    REGLA: subir esta version cada vez que se modifique cualquier
    archivo de PRECACHE. Si no, la gente sigue viendo la version vieja. */
-const CACHE_VERSION = 'caja-doblecara-v66';
+const CACHE_VERSION = 'caja-doblecara-v67';
 
 /* Lista de archivos que se guardan en el momento de instalar.
    Todo lo que la app necesita para arrancar debe estar aca.
@@ -43,6 +43,7 @@ const PRECACHE = [
   'js/turnos.js',
   'js/ventas.js',
   'js/movimientos.js',
+  'js/equipo.js',
   'js/operaciones.js',
   'js/tipos-de-operacion.js',
   'js/red.js',
@@ -193,6 +194,29 @@ self.addEventListener('fetch', (event) => {
      No hace falta filtrar por metodo: pasan el GET y el POST, que es lo
      que corresponde para una API. */
   if (url.origin === self.location.origin && url.pathname.startsWith('/api/')) return;
+
+  /* EL PANEL DEL OPERADOR TAMPOCO. Es la segunda excepcion, por razones
+     distintas de las de arriba.
+     ------------------------------------------------------------
+     /panel/ es una pagina aparte de este mismo sitio (ver
+     panel/panel.js): se lee en un telefono para mirar como va la noche.
+     No es la app y no es parte de este cache.
+
+     Sin esta linea pasarian dos cosas, las dos malas:
+
+     1. Cache first se la guardaria en el cache de la CAJA. A partir de
+        ahi el panel solo se actualizaria cuando alguien apriete
+        "Actualizar" en la app de la caja — o sea, en otro dispositivo,
+        en otro momento. Un panel que no se puede actualizar desde donde
+        se lo lee es un panel congelado.
+     2. Sin señal, el catch de mas abajo devuelve index.html a cualquier
+        navegacion. Pedir /panel/ en el subte abriria el punto de venta:
+        no un error, una app equivocada.
+
+     Y no hay nada que ganar del otro lado. La caja existe para funcionar
+     sin internet; el panel no tiene NADA que mostrar sin internet,
+     porque todo lo que muestra vive en el servidor. */
+  if (url.origin === self.location.origin && url.pathname.startsWith('/panel/')) return;
 
   // Solo interceptamos GET. Un POST nunca deberia responderse desde cache.
   if (req.method !== 'GET') return;

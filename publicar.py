@@ -27,8 +27,13 @@ RAIZ = Path(__file__).parent
 DESTINO = RAIZ / 'publicar'
 
 # Lo que sí va. Archivos sueltos y carpetas completas.
+#
+# panel/ es el panel del operador: una página aparte del mismo sitio,
+# que NO es la app (ver panel/panel.js). Por eso está acá y no en el
+# PRECACHE de sw.js — se publica junto a todo lo demás, pero el service
+# worker la deja pasar sin tocarla.
 ARCHIVOS = ['index.html', 'manifest.webmanifest', 'sw.js', '_headers']
-CARPETAS = ['css', 'js', 'img', 'icons', 'fonts']
+CARPETAS = ['css', 'js', 'img', 'icons', 'fonts', 'panel']
 
 # Dentro de las carpetas, lo que no corresponde publicar.
 EXCLUIR = {'README.md', '.gitkeep'}

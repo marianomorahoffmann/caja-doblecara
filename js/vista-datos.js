@@ -24,7 +24,8 @@
    que se escribe en el evento y ese es el único lugar.
    ============================================================ */
 
-import { el, descargarArchivo, formatearCLP } from './ui.js';
+import { el, descargarArchivo, formatearCLP, hace } from './ui.js';
+import { resumirEquipo } from './equipo.js';
 import * as exportar from './exportar.js';
 import * as respaldoAuto from './respaldo-auto.js';
 import * as diagnostico from './diagnostico.js';
@@ -408,7 +409,7 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
          sello que vendió una noche entera vería los mismos cinco eventos
          de siempre y concluiría —razonablemente— que no subió nada. */
       el('p', { class: 'fila-sub', text: datos.guardado.ultimaOperacion
-        ? `Última operación recibida ${servidor.hace(datos.guardado.ultimaOperacion)}.`
+        ? `Última operación recibida ${hace(datos.guardado.ultimaOperacion)}.`
         : 'Todavía no llegó ninguna operación.' }),
 
       ...(datos.eventos.length > 0 ? [
@@ -420,64 +421,22 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
 
   /* Un equipo, con lo que dijo su último latido.
 
-     EL PUNTO MIRA LO QUE EL EQUIPO REPORTÓ, no hace cuánto lo reportó.
-     Un notebook apagado desde el jueves está perfecto: los eventos son
-     los sábados. Si el color dependiera del silencio, este panel estaría
-     en ámbar todos los lunes y el ámbar dejaría de querer decir algo.
-     Cuándo se lo vio por última vez está en el texto, que es donde se
-     lee sin que parezca una alarma. */
+     Qué significa cada estado lo decide js/equipo.js, que es el mismo
+     archivo que consulta el panel del operador. Acá solo se elige con
+     qué se pinta: si la regla viviera copiada en los dos lados, los dos
+     paneles podrían decir cosas distintas de la misma noche. */
   function filaEquipo(equipo) {
-    const salud = equipo.salud ?? null;
-    const problemas = salud?.chequeos?.problemas ?? [];
-    const pendientes = salud?.pendientes ?? null;
-
-    const atencion = equipo.revocado
-      || Boolean(salud?.trabada)
-      || pendientes > 0
-      || problemas.length > 0;
-
-    /* Gris —y no verde— para el que nunca latió: no dijo que está bien,
-       no dijo nada. Entró antes de que el latido existiera, o entró y se
-       cerró sin llegar a mandar el primero. */
-    const punto = (salud || equipo.revocado)
-      ? (atencion ? 'punto-alerta' : 'punto-ok')
-      : 'punto-apagado';
-
-    const detalle = [
-      servidor.version(equipo.version),
-      salud?.instalada ? 'instalada' : null,
-      pendientes === null ? null : (pendientes === 0 ? 'al día' : `${pendientes} sin subir`),
-      espacioLibre(salud?.espacio),
-      servidor.hace(equipo.vistoEn),
-    ].filter(Boolean).join(' · ');
-
+    const resumen = resumirEquipo(equipo);
     const esteEquipo = equipo.id === cuenta?.dispositivoId;
 
     return el('div', { class: 'auto-estado' }, [
-      el('span', { class: `punto-estado ${punto}`, 'aria-hidden': 'true' }),
+      el('span', { class: `punto-estado punto-${resumen.punto}`, 'aria-hidden': 'true' }),
       el('div', {}, [
-        el('div', { text: (equipo.nombre || 'Equipo sin nombre') + (esteEquipo ? ' · este equipo' : '') }),
-        el('div', { class: 'fila-sub', text: detalle || 'Todavía no reportó nada.' }),
-        equipo.revocado
-          ? el('div', { class: 'fila-sub', text: 'Dado de baja: no puede subir ni volver a entrar.' })
-          : null,
-        salud?.trabada
-          ? el('div', { class: 'fila-sub', text: `Cola trabada: ${salud.trabada}` })
-          : null,
-        problemas.length > 0
-          ? el('div', { class: 'fila-sub', text: `Diagnóstico: ${problemas.map((p) => p.titulo).join(', ')}` })
-          : null,
-      ].filter(Boolean)),
+        el('div', { text: resumen.nombre + (esteEquipo ? ' · este equipo' : '') }),
+        el('div', { class: 'fila-sub', text: resumen.detalle }),
+        ...resumen.avisos.map((aviso) => el('div', { class: 'fila-sub', text: aviso })),
+      ]),
     ]);
-  }
-
-  /* El espacio se dice como lo que QUEDA y no como lo usado: la pregunta
-     de antes de salir es "¿aguanta la noche?", no "¿cuánto pesa la
-     base?". En GB arriba del giga, porque «58412 MB» no se lee. */
-  function espacioLibre(espacio) {
-    if (!espacio?.totalMB) return null;
-    const libres = espacio.totalMB - (espacio.usadoMB ?? 0);
-    return libres >= 1024 ? `${Math.round(libres / 1024)} GB libres` : `${libres} MB libres`;
   }
 
   /* Un evento, con lo VENDIDO y no con el arqueo: el arqueo lo arma el

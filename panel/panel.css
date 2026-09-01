@@ -1,0 +1,326 @@
+/* ============================================================
+   ESTILOS DEL PANEL DEL OPERADOR
+   ------------------------------------------------------------
+   Consume css/tokens.css, igual que la app. Ningún color literal vive
+   acá: lo que identifica a esta marca está en un solo archivo y este es
+   otro consumidor suyo.
+
+   NO carga css/app.css, y eso es lo único que se duplica a propósito.
+   app.css está escrito para la pantalla donde se cobra —una notebook,
+   con el catálogo y el carrito lado a lado— y esto se lee en un
+   teléfono, con una mano, mientras pasa una banda. Heredar esa maqueta
+   para después pelearla con overrides costaría más líneas que las
+   quince que se repiten acá, y ataría el panel a una hoja que va a
+   seguir cambiando por razones que no lo incluyen.
+
+   Lo que no se puede duplicar es el significado de los colores, y no se
+   duplica: el verde, el ámbar y el gris salen de --ok, --warn y
+   --border-soft, los mismos que usa la caja.
+
+   Mobile first: los estilos base son los del teléfono, que es el caso
+   real. Lo de más abajo del @media es el extra de una pantalla grande.
+   ============================================================ */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  line-height: 1.5;
+  min-height: 100vh;
+}
+
+/* ---------- Encabezado ---------- */
+
+.cabecera {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+/* El lockup viene blanco sobre transparente: se apoya directo en el
+   negro, sin fondo ni recorte. */
+.logo { display: block; height: auto; max-width: 150px; }
+
+.bajada {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.contenido {
+  padding: var(--space-4);
+  /* Una columna angosta incluso en un monitor: esto es una lista de
+     tarjetas, y una fila de 1400 px de ancho no se lee, se barre. */
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+/* ---------- Textos de estado ---------- */
+
+.apagado { color: var(--text-faint); font-size: 0.875rem; }
+.error   { color: var(--error); font-size: 0.875rem; }
+.aviso   { color: var(--warn); font-size: 0.875rem; }
+
+.sub {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+/* ---------- Botones ---------- */
+
+/* El relleno de un botón es el mismo color que --border, así que un
+   borde --border lo haría desaparecer sobre cualquier panel de ese
+   tono: un botón tiene que leerse como botón sobre cualquier fondo. */
+.btn {
+  min-height: var(--touch);
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface-alt);
+  color: var(--text);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  cursor: pointer;
+  transition: background var(--t);
+}
+
+.btn:hover { background: var(--border-soft); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+
+.btn-acento {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.btn-acento:hover:not(:disabled) { background: var(--accent-hover); }
+
+.btn-chico {
+  min-height: auto;
+  padding: var(--space-1) var(--space-3);
+  font-size: 0.875rem;
+}
+
+/* ---------- La puerta ---------- */
+
+.puerta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+.puerta label {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.puerta .btn { margin-top: var(--space-2); }
+
+.campo {
+  width: 100%;
+  min-height: var(--touch);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  /* 16px o más: por debajo de eso, iOS hace zoom al enfocar un campo y
+     deja la página corrida al costado. */
+  font: inherit;
+  font-size: 1rem;
+}
+
+.campo:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ---------- La barra de sesión ---------- */
+
+.barra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+/* ---------- Los sellos ---------- */
+
+.sellos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sello {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+/* Toda la fila es el botón. En un teléfono, un objetivo del ancho de la
+   pantalla se acierta sin mirar; un triangulito de 20 px, no. */
+.sello-cabecera {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: var(--space-3) var(--space-6) var(--space-3) var(--space-4);
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sello-cabecera:hover { background: var(--surface-alt); }
+
+.sello-cabecera:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.sello-nombre {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+  margin-bottom: var(--space-1);
+}
+
+.chip {
+  padding: 0 var(--space-2);
+  background: var(--surface-alt);
+  color: var(--text-faint);
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.flecha {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-4);
+  color: var(--text-faint);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+/* ---------- El detalle de un sello ---------- */
+
+.detalle {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.detalle h2 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
+}
+
+.detalle h2:first-child { margin-top: 0; }
+.detalle p { margin: var(--space-2) 0 0; }
+
+/* ---------- Un equipo ---------- */
+
+.equipo {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+
+.punto {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-top: 0.5em;
+  border-radius: var(--radius-full);
+}
+
+/* Los mismos tres tokens que la caja: lo que no puede diferir entre los
+   dos paneles es qué quiere decir cada color. */
+.punto-ok      { background: var(--ok); }
+.punto-alerta  { background: var(--warn); }
+/* Gris —y no verde— para el que nunca latió: no dijo que está bien, no
+   dijo nada. */
+.punto-apagado { background: var(--border-soft); }
+
+/* ---------- Lo que hay guardado ---------- */
+
+.conteos {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+}
+
+.conteo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-2);
+  background: var(--surface-alt);
+  border-radius: var(--radius-sm);
+}
+
+/* Monoespaciada, como todos los números de este proyecto: los dígitos de
+   una tipografía de texto a tamaño chico se confunden entre sí. */
+.conteo-num {
+  font-family: var(--font-mono);
+  font-size: 1.125rem;
+}
+
+.conteo-label {
+  color: var(--text-faint);
+  font-size: 0.75rem;
+}
+
+/* ---------- Un evento ---------- */
+
+.evento {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9375rem;
+}
+
+.evento:last-child { border-bottom: 0; }
+
+.monto {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+}
+
+/* ---------- Pantalla grande ---------- */
+
+@media (min-width: 640px) {
+  .cabecera {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .contenido { padding: var(--space-5) var(--space-4); }
+
+  .conteos { grid-template-columns: repeat(6, 1fr); }
+}

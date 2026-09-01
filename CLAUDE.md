@@ -171,6 +171,38 @@ caja no lo conoce ni lo va a conocer.
   caducar a mitad de un evento es un desastre y no se gana nada; acá lo
   que se abre es un teléfono con las ventas de todos los sellos.
 
+**El panel del operador (`panel/`), que no es la app.** Una página
+aparte del mismo sitio, `/panel/`, con su propio HTML, su CSS y su JS.
+Se abre en un teléfono para ver qué sellos hay, cuáles están vendiendo
+y cuánto llevan (`SINCRONIZACION.md` §4.25, Fase 2b).
+- **No puede ser una pantalla más de la caja**, por dos razones
+  independientes. Desde el login obligatorio, abrir la app registra el
+  equipo que la abre: mirar desde el celular dejaría ese celular
+  anotado como un equipo del sello. Y son dos cosas con requisitos
+  opuestos — la caja existe para funcionar sin señal, y el panel no
+  tiene nada que mostrar sin señal, porque todo lo que muestra vive del
+  otro lado.
+- **`sw.js` deja pasar `/panel/`**, la segunda excepción a cache-first
+  después de `/api/*`. Sin eso, cache-first guardaría el panel en el
+  caché de la **caja** —y entonces solo se actualizaría desde otro
+  dispositivo— y sin señal el `catch` del final devolvería
+  `index.html`: pedir el panel abriría el punto de venta.
+- **Comparte lo que no puede diferir y nada más**: `css/tokens.css`,
+  `js/red.js`, `js/ui.js` y `js/equipo.js`. **No** comparte la base: no
+  importa `db.js` ni `sesion.js` y no abre IndexedDB ni una vez. Es el
+  mismo origen que la app, así que podría; por eso está dicho.
+- **Una sola pantalla.** Los sellos se listan y cada uno se abre en el
+  lugar: sin rutas y sin vuelta atrás. Se usa con una mano, parado. Y
+  encaja con el registro del §4.12 — abrir una tarjeta *es* entrar a
+  ese sello, y eso es lo que queda anotado.
+- **La portada no lleva semáforo.** No sabe qué reportó ningún equipo,
+  solo cuántos hay: un punto de color ahí saldría del silencio, que es
+  justo lo que `js/equipo.js` prohíbe. El color aparece adentro, por
+  equipo.
+- **Su sesión vive en `localStorage`** y no en IndexedDB, con su propia
+  llave. Guardar una cadena en la base de la caja obligaría al panel a
+  conocer ese esquema, que es lo único que no tiene por qué conocer.
+
 **La puerta: sin cuenta no se entra (`js/vista-login.js`).** Lo primero
 y lo único que ve un equipo que nunca inició sesión. Sin cuenta no se
 carga catálogo, no se abre un evento y no se vende
@@ -711,7 +743,10 @@ js/vista-ventas.js      FASE 2 — historial del evento en curso y anulaciones
 js/vista-productos.js   FASE 2 — "Inventario": todo el catálogo en una página
 js/vista-cierre.js      FASE 3 — conteo a ciegas, arqueo y cierre
 js/vista-datos.js       panel de configuración: estado de la app y respaldos
+js/equipo.js            qué significa el estado de un equipo (lo miran dos paneles)
 js/app.js               service worker, router de fases y punto de entrada
+panel/                  EL PANEL DEL OPERADOR. No es la app: página aparte,
+                        fuera del service worker, se lee en un teléfono
 img/                    assets usados por la app
 icons/                  íconos PWA generados desde el logo
 marca/                  assets originales de marca (no los usa la app)

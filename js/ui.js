@@ -259,3 +259,47 @@ export function generarSlug(nombre) {
     .replace(/[^a-z0-9]+/g, '-')                       // no-alfanumerico -> guion
     .replace(/^-+|-+$/g, '');                          // sin guiones al borde
 }
+
+/* ------------------------------------------------------------
+   hace() — "hace 3 h", "ayer", "recién"
+   ------------------------------------------------------------
+   Cuánto pasó desde un instante, en palabras. Lo usan todas las
+   pantallas que muestran el último latido de un equipo o la última
+   operación que llegó al servidor.
+
+   Vive acá —y no en cuenta.js, que es de donde salió— porque también
+   lo necesita el panel del operador (panel/), que no abre la base ni
+   tiene sesión de caja y por eso no puede importar nada de esa cadena.
+   Dos copias del mismo formato serían dos pantallas de los mismos
+   datos que se leen distinto.
+   ------------------------------------------------------------ */
+export function hace(iso) {
+  if (!iso) return null;
+
+  const ms = Date.now() - new Date(iso).getTime();
+  if (Number.isNaN(ms)) return null;
+
+  /* Un futuro cercano no es un error: es el reloj del otro equipo
+     adelantado unos minutos, que es justamente uno de los datos que el
+     latido existe para delatar. Se lee como "recién" en vez de como un
+     "hace -3 min" que no significa nada. */
+  const minutos = Math.round(ms / 60_000);
+  if (minutos < 2) return 'recién';
+  if (minutos < 60) return `hace ${minutos} min`;
+
+  const horas = Math.round(minutos / 60);
+  if (horas < 24) return `hace ${horas} h`;
+
+  const dias = Math.round(horas / 24);
+  return dias === 1 ? 'ayer' : `hace ${dias} días`;
+}
+
+/* La version que corre un equipo, sin el prefijo. En la base se guarda
+   el nombre del cache entero ('caja-doblecara-v64') porque es de donde
+   sale (ver dispositivo.versionDeLaApp); en una lista de equipos el
+   nombre del producto se repite en todas las filas y lo unico que
+   distingue una de otra es el numero. */
+export function version(cache) {
+  if (!cache) return null;
+  return cache.replace(/^caja-doblecara-/, '');
+}

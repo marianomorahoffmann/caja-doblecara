@@ -1093,20 +1093,31 @@ no se tocó, así que nada de esto puede impedir que una caja arranque.
 - [x] `hash-clave.mjs` crea las dos clases de cuenta.
 - [x] 21 comprobaciones nuevas en `probar-api.mjs` (85 en total).
 
-**2b · Las pantallas** — sin empezar.
+**2b · Las pantallas** — hechas. Viven en `panel/`, una página aparte
+del mismo sitio.
 
-- Dónde vive el panel. **No puede ser una pantalla más de la caja**: la
-  app es un POS que se instala en un notebook, y desde que el login es
-  obligatorio, abrirla en un teléfono para mirar sería registrar ese
-  teléfono como un equipo. Lo más probable es una página aparte del
-  mismo sitio, fuera del precache del service worker — no tiene que
-  funcionar sin señal, porque sin señal no hay nada que leer.
-- Lista de sellos → los eventos de un sello → un evento con sus equipos y su
-  venta.
-- Nombres de dispositivos y revocación.
+- [x] `panel/index.html`, `panel/panel.js` y `panel/panel.css`: la
+      puerta, la lista de sellos y el detalle de cada uno.
+- [x] `sw.js` deja pasar `/panel/` sin tocarlo — la segunda excepción a
+      cache-first, después de `/api/*`.
+- [x] `js/equipo.js`, el significado del estado de un equipo,
+      compartido con el panel de Configuración de la caja.
+- [x] `publicar.py` publica la carpeta.
 
-**Entregable: el punto 1 de §1.** Desde el celular, en cualquier lado, ves qué
-eventos hay abiertos, cuáles en proceso y cuánto llevan vendido.
+**Entregable: el punto 1 de §1 — cumplido.** Desde el celular, en
+cualquier lado, se ve qué eventos hay abiertos, cuáles en proceso y
+cuánto llevan vendido.
+
+**2c · Lo que todavía no hay.** Son escrituras, y por eso quedan
+aparte: hasta acá el panel solo lee.
+
+- Ponerle nombre a un equipo y darlo de baja (§4.25 y §4.8). El campo
+  `dispositivo.nombre` existe desde `sql/01` y `revocado` también; lo
+  que falta es el endpoint que los escribe.
+- El detalle de un evento —sus equipos, su arqueo— en vez del renglón
+  con lo vendido. Depende de la Fase 3: hoy `evento` y `venta` solo las
+  llena la importación del historial, así que un evento en curso no
+  está ahí para mirar.
 
 **Dos tablas y no una columna `es_admin`.** §4.12 pide que sea un rol
 aparte y no un permiso más de una cuenta normal, y la diferencia es
@@ -1150,6 +1161,67 @@ que es la pregunta que un sello se hace de verdad —«¿entraron a mirar lo
 mío, y cuándo?»— y no la lista de peticiones HTTP, que no se la hace
 nadie. Por lo mismo, **la portada no cuenta como visita**: son nombres y
 números, y anotar quince filas por pantallazo arruinaría la pregunta.
+
+**Una página aparte, y no una pantalla más de la app.** Es la decisión
+de la que cuelga todo 2b, y tiene dos motivos independientes; con
+cualquiera de los dos alcanzaba.
+
+El primero es el que se veía venir desde §4.9: abrir la app registra el
+equipo que la abre. Mirar el panel desde el celular con la app de la
+caja dejaría ese celular anotado como un equipo del sello — un notebook
+fantasma en la lista que existe justamente para contar notebooks, con
+un token de caja adentro que nadie va a acordarse de revocar.
+
+El segundo es que son dos cosas con requisitos **opuestos**. La caja
+tiene que funcionar sin señal, y por eso vive dentro de un service
+worker cache-first. El panel no tiene nada que hacer sin señal: todo lo
+que muestra vive del otro lado. Un modo offline ahí sería una pantalla
+de datos viejos con cara de datos nuevos, que es exactamente lo que la
+Fase 0 prohibió para `/api/*` por escrito.
+
+De ahí que `sw.js` deje pasar `/panel/` como deja pasar `/api/*`. Sin
+esa línea pasaban dos cosas —las dos se vieron, no son hipótesis—:
+cache-first se guardaba el panel en el caché de la **caja**, con lo que
+solo se podría actualizar apretando el botón de actualizar en otro
+dispositivo; y sin señal el `catch` del final devuelve `index.html` a
+cualquier navegación, así que pedir `/panel/` abriría el punto de
+venta. No un error: una app equivocada.
+
+Lo que sí se comparte es lo que no puede diferir: `css/tokens.css` (la
+identidad), `js/red.js` (la única puerta a la red, con su perilla
+`?red=`), `js/ui.js` (los formatos de plata y de tiempo) y
+`js/equipo.js`. Lo que no se comparte, a propósito, es la base: el
+panel no importa `db.js` ni `sesion.js` y no abre IndexedDB ni una vez.
+Es el mismo origen que la app, así que *podría* — y justamente por eso
+conviene decirlo en voz alta.
+
+**Una sola pantalla, sin navegación.** El plan original decía «lista de
+sellos → los eventos de un sello → un evento». Son tres niveles, y esto
+se usa con una mano, parado, mientras toca una banda. Los sellos se
+listan y cada uno se abre **en el lugar**: no hay rutas, no hay vuelta
+atrás, y comparar dos sellos no cuesta salir de ninguno.
+
+De paso encaja con el registro del §4.12 sin que haya que forzar nada:
+abrir una tarjeta **es** entrar a ese sello, y eso —y no cargar la
+lista— es lo que queda anotado.
+
+**La portada no tiene semáforo, y es a propósito.**
+`/api/operador-sellos` sabe cuántos equipos hay y cuándo latió el
+último, pero no qué reportó ninguno. Pintar un punto de color con eso
+obligaría a deducir el estado del silencio, que es el error que
+`js/equipo.js` documenta: un notebook apagado desde el jueves está
+perfecto, porque los eventos son los sábados. Así que en la portada van
+hechos —cuántos equipos, cuántas operaciones, cuándo fue la última— y
+el color aparece adentro, por equipo, donde el dato existe.
+
+**El panel se refresca solo, y por eso las visitas se juntan.** Cada
+minuto, y solo con la pestaña a la vista: uno en el bolsillo
+consultando sin parar es batería y datos gastados en nada. Es lo que
+hace que esto sirva *durante* un evento —se deja abierto y los números
+se mueven— y es también lo que vuelve necesaria la ventana de treinta
+minutos de `acceso_operador`: sin ella, media hora de mirada dejaría
+treinta filas idénticas. La decisión de 2a se tomó sabiendo que esto
+iba a existir.
 
 **La sesión del operador vence; la de una caja no.** La asimetría es
 deliberada y las dos mitades salen del mismo razonamiento: qué pasa si
@@ -1258,6 +1330,19 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
   queda. Falta decidir si pasa a sincronizar (pregunta 6 del §10).
 
 **Ya aplicadas**
+
+- **El sitio publicado ya no es solo la app.** `publicar/` lleva además
+  `panel/`, que es una página aparte y no una pantalla de la caja (Fase
+  2b). `publicar.py` la copia; el precache de `sw.js` **no** la incluye,
+  y el handler de `fetch` la deja pasar igual que a `/api/*`.
+- **`hace()` y `version()` se mudaron de `js/cuenta.js` a `js/ui.js`.**
+  `cuenta.js` importa `sesion.js` y con él toda la cadena hasta
+  IndexedDB, y el panel del operador no puede tocar nada de eso. En
+  `ui.js`, que no importa nada, los usan los dos.
+- **El estado de un equipo se decide en `js/equipo.js`.** Antes vivía
+  dentro de `filaEquipo` en `js/vista-datos.js`. Lo miran dos pantallas
+  —el panel de Configuración y el del operador— y lo que no puede
+  diferir entre ellas es qué significa cada color.
 
 - **La `DB_VERSION` 4 se la quedó la `outbox`.** Se la disputaban dos cambios,
   y ganó el que llegó primero: C6 (movimientos de efectivo, en
