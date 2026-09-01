@@ -94,6 +94,44 @@ export async function versionDeLaApp() {
   }
 }
 
+/* ¿Está instalada como PWA, o es una pestaña más?
+
+   Importa para la revisión de antes de un evento (§4.25): una caja que
+   se abre desde una pestaña depende de que nadie cierre el navegador ni
+   toque la barra de direcciones, y de que el equipo tenga a mano la URL.
+   Instalada arranca sola desde el 'start_url' del manifest.
+
+   Se pregunta al display-mode y no a una marca guardada porque es la
+   pregunta correcta: no interesa si alguna vez se instaló, interesa cómo
+   está abierta AHORA. navigator.standalone es el equivalente de iOS, que
+   nunca implementó el display-mode de esta consulta. */
+export function estaInstalada() {
+  try {
+    return window.matchMedia('(display-mode: standalone)').matches
+      || window.matchMedia('(display-mode: window-controls-overlay)').matches
+      || navigator.standalone === true;
+  } catch {
+    return false;
+  }
+}
+
+/* Cuánto espacio hay, en MB. El mismo dato que mira el diagnóstico, pero
+   en números: del otro lado esto se compara entre equipos y se ordena,
+   y una cadena como «12.3 MB usados de 60000 MB» no se puede comparar
+   con nada.
+
+   Null si el navegador no sabe estimarlo. */
+export async function espacio() {
+  try {
+    if (!navigator.storage?.estimate) return null;
+    const { usage = 0, quota = 0 } = await navigator.storage.estimate();
+    const aMB = (b) => Math.round(b / 1024 / 1024);
+    return { usadoMB: aMB(usage), totalMB: aMB(quota) };
+  } catch {
+    return null;
+  }
+}
+
 // Lo que se le manda al servidor al iniciar sesión.
 export async function datosParaElServidor() {
   return {

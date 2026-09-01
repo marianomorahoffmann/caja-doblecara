@@ -115,6 +115,7 @@ Tres endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
 | `POST /api/sesion` | Usuario y contraseña → un token propio de ese equipo (§4.8). Con límite de intentos: 10 fallos por usuario o 20 por IP en 15 minutos, y quince minutos de espera |
 | `POST /api/operaciones` | Con `Authorization: Bearer`. Recibe la cola de un equipo |
 | `POST /api/historial` | Con `Authorization: Bearer`. La importación del estreno (§4.21): eventos pasados, sus ventas y —si es el primer equipo— el catálogo |
+| `POST /api/latido` | Con `Authorization: Bearer`. Cada cinco minutos, cómo está un equipo: versión, espacio, cuánto le falta subir y cómo le fue al diagnóstico (§4.25). No necesitó migración: las columnas ya estaban en `sql/01` |
 
 **Probarlos sin publicar:**
 

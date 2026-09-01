@@ -97,7 +97,20 @@ export async function pedir(ruta, { espera = ESPERA_POR_DEFECTO, ...opciones } =
 
   /* AbortSignal.timeout corta el pedido solo. Sin esto, un servidor que
      acepta la conexión y después se queda callado deja la promesa
-     colgada para siempre, y con ella la cola de envío entera. */
+     colgada para siempre, y con ella la cola de envío entera.
+
+     ⚠️ QUIEN LLAMA TIENE QUE CONSUMIR EL CUERPO, aunque no le interese
+     lo que dice (un .json() alcanza). Este temporizador NO se puede
+     cancelar: sigue armado hasta que vence, y si a esa altura el cuerpo
+     todavía no se leyó, aborta la respuesta. La petición ya se procesó
+     del otro lado, así que no se pierde nada — pero deja un
+     'net::ERR_ABORTED' en la consola por cada llamada que salió bien.
+     Un error falso cada cinco minutos es la mejor forma de que nadie
+     mire la consola el día que haya uno de verdad.
+
+     No se arregla acá cancelando el temporizador al llegar las
+     cabeceras: fetch resuelve con las cabeceras, así que eso dejaría un
+     cuerpo que se corta a mitad esperando para siempre, que es peor. */
   const respuesta = await fetch(ruta, { ...opciones, signal: AbortSignal.timeout(espera) });
 
   /* 'corta' va DESPUÉS del await a propósito: el servidor ya recibió y

@@ -19,7 +19,8 @@
 | Fase 1c · El servidor: cuentas y recepción | **hecha**, sin publicar |
 | Fase 1d · La app entra y sube | **hecha**, sin publicar |
 | Fase 1e · La importación del historial | **hecha**, sin publicar |
-| Fase 1f en adelante | sin empezar |
+| Fase 1f · El latido | **hecha**, sin publicar |
+| Fase 1g en adelante | sin empezar |
 
 **Cómo leerlo.** El §4 son las decisiones y el porqué de cada una; es lo que hay
 que consultar cuando algo del código no se entienda. El §6 es el orden en que se
@@ -903,11 +904,62 @@ o limpiar el navegador la borraría y la oferta volvería para algo ya
 hecho — y reimportar, aunque inocuo, subiría de nuevo megabytes que el
 servidor va a descartar uno por uno.
 
-**1f en adelante** — sin empezar.
+**1f · El latido** — hecha.
 
-- Latido con el estado de salud del equipo (§4.25).
+- [x] `POST /api/latido` y `js/latido.js`: cada cinco minutos, un equipo
+      con sesión iniciada cuenta qué versión corre, si está instalado,
+      cuánto espacio le queda, cuántas operaciones no logró subir y cómo
+      le fue al diagnóstico.
+- [x] **Sin migración.** `visto_en` y `salud` estaban en `sql/01` desde
+      el primer día, y `salud` es jsonb justamente por esto: lo que un
+      equipo reporta va a cambiar más veces que el esquema.
+
+**Es una petición aparte y no un campo colgado de `/api/operaciones`.**
+El equipo que más hace falta mirar es justo el que NO tiene nada para
+subir, y esa petición solo habla cuando hay cola: un notebook al día y
+uno muerto se verían igual, los dos callados. Que las otras peticiones
+también toquen `visto_en` no se contradice — lo que dice "hace cuánto se
+lo vio" es lo último que pasó, sea un latido o una venta; el latido cubre
+el silencio.
+
+**No corre el diagnóstico: lee el último.** Rehacerlo cada cinco minutos
+sería registrar el service worker de nuevo, volver a medir el espacio y
+—lo más absurdo— preguntar por red si el servidor responde, adentro de
+una petición que ya llegó al servidor. Por eso mismo **el séptimo
+chequeo se descarta antes de reportar**: si el equipo arrancó sin señal
+quedó en "el servidor no responde", y mandarlo sería contarle al
+servidor una advertencia que la llegada del mensaje desmiente.
+
+**El jsonb lo ARMA el servidor, campo por campo.** Que la columna sea
+jsonb es para que la forma cambie sin migración, no para que el cliente
+escriba lo que quiera adentro de la base: sin eso, un equipo con un bug
+dejaría dos megabytes de basura cada cinco minutos, para siempre.
+
+**Un latido perdido no es un problema y no se reintenta.** Es un equipo
+sin señal, o sea el estado que la app está hecha para aguantar. En cinco
+minutos se manda otro: un *"estoy bien"* viejo no vale la pena
+reintentarlo, vale la pena reemplazarlo. Es toda la diferencia con
+`envio.js`, que insiste porque lo que lleva son ventas.
+
+**El nombre del equipo no se toca nunca.** Lo pone una persona (§4.25) y
+el latido directamente no lo manda, igual que el login lo protege con un
+`coalesce`. `version` y `plataforma` sí se actualizan, pero también con
+`coalesce`: un null del cliente no puede borrar lo que anotó el login.
+
+**Y de paso apareció un defecto viejo:** `red.js` arma su
+`AbortSignal.timeout` y **no lo puede cancelar**, así que quien no
+consume el cuerpo de la respuesta se la ve abortada al vencer la espera.
+La petición ya se procesó del otro lado —no se pierde nada—, pero dejaba
+un `net::ERR_ABORTED` en la consola por cada llamada que salió bien.
+`envio.js` lo tenía desde 1d. Un error falso cada quince segundos es la
+mejor forma de que nadie mire la consola el día que haya uno de verdad.
+
+**1g en adelante** — sin empezar.
+
 - **Hacer obligatorio el login** (§4.9). Es el despliegue delicado: con
   internet y lejos de cualquier evento.
+- El panel que lee todo esto (§4.25). Hoy el latido y la importación
+  escriben, y lo único que los lee es una consulta a mano.
 
 **Lo que 1d dejó decidido:**
 

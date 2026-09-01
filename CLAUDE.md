@@ -609,6 +609,7 @@ js/dispositivo.js       quién es este equipo: su id, su nombre, su versión
 js/sesion.js            la cuenta del sello en este equipo: entrar y salir
 js/envio.js             el motor que vacía la bandeja contra el servidor
 js/historial.js         subir a la cuenta lo que este equipo ya tenía (§4.21)
+js/latido.js            cada cinco minutos: cómo está este equipo (§4.25)
 js/ajustes.js           ajustes de la app: hoy, la última comisión usada
 js/instalar.js          la oferta de instalar la PWA, compartida por dos pantallas
 js/exportar.js          salida de datos: respaldo .json y restauración
@@ -629,7 +630,7 @@ img/                    assets usados por la app
 icons/                  íconos PWA generados desde el logo
 marca/                  assets originales de marca (no los usa la app)
 netlify.toml            build del sitio y enrutado de /api/* a las funciones
-netlify/functions/      la API: /api/salud, /api/sesion, /api/operaciones
+netlify/functions/      la API: salud, sesion, operaciones, historial, latido
 package.json            dependencias del SERVIDOR. La app no usa ninguna
 probar-base.mjs         ¿anda la cadena? ¿está el esquema? Lee .env, no publica
 probar-api.mjs          corre los endpoints acá mismo, contra la base de dev

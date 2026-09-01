@@ -39,6 +39,7 @@ import * as respaldoAuto from './respaldo-auto.js';
 // dentro del panel de configuración; acá solo se leen los resultados.
 import * as diagnostico from './diagnostico.js';
 import * as envio from './envio.js';
+import * as latido from './latido.js';
 
 /* ------------------------------------------------------------
    0. REFERENCIAS AL DOM
@@ -367,6 +368,12 @@ async function iniciar() {
   if (diagnostico.hayError(await datos.diagnosticar())) {
     avisarError('Hay un problema con la aplicación. Revisa el estado en Configuración.');
   }
+
+  /* El latido va DESPUES del diagnostico, y el orden es lo unico que
+     importa de esta linea: lo que reporta son los chequeos que ya
+     corrieron (no los vuelve a correr, ver js/latido.js). Arrancandolo
+     antes, el primer latido de cada arranque llegaria sin ellos. */
+  latido.arrancar();
 }
 
 /* Ultima red de seguridad. diagnostico.correr ya aisla cada chequeo, asi

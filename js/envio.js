@@ -117,6 +117,12 @@ export async function sincronizar() {
         return false;
       }
 
+      /* Y si salió bien también se lee, aunque el número de aceptadas no
+         se use para nada: el cuerpo sin consumir termina abortado por el
+         temporizador de red.js (ver la advertencia de allá), y cada lote
+         que sube bien dejaría un error en la consola. */
+      await respuesta.json().catch(() => null);
+
       /* Recién ahora se borran, y solo las que se mandaron. Si el
          proceso muere entre la respuesta y este borrado, esas
          operaciones se vuelven a mandar en la próxima pasada y el

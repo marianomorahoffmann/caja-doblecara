@@ -59,6 +59,7 @@ const uuid = () => crypto.randomUUID();
 // exactamente lo que Netlify va a correr.
 const { default: sesion } = await import('./netlify/functions/sesion.mjs');
 const { default: operaciones } = await import('./netlify/functions/operaciones.mjs');
+const { default: latido } = await import('./netlify/functions/latido.mjs');
 
 /* Cada bloque de pruebas usa su propia IP. Sin eso se pisarían: el
    límite de intentos cuenta por dirección además de por usuario, así que
@@ -283,6 +284,84 @@ try {
   comprobar(`el servidor acepta los ${TIPOS_VALIDOS.length} tipos que el cliente sabe armar`,
     todosLosTipos.estado === 200, JSON.stringify(todosLosTipos));
 
+  /* --- El latido (§4.25) --------------------------------------- */
+  titulo('POST /api/latido');
+
+  const verEquipo = async (id) => (await sql`
+    select nombre, version, plataforma, salud,
+           extract(epoch from (now() - visto_en)) as hace
+      from dispositivo where id = ${id}`)[0];
+
+  comprobar('sin token no late', (await llamar(latido, {})).estado === 401);
+  comprobar('GET no sirve', (await llamar(latido, {}, { metodo: 'GET' })).estado === 405);
+
+  /* El nombre lo pone una persona (§4.25). Se le pone uno a mano y se
+     comprueba que ningún latido se lo lleve por delante — es la clase de
+     cosa que se rompe sin que nadie la note hasta que el panel muestra
+     "Windows · Chrome" donde decía "la caja de la barra". */
+  await sql`update dispositivo set nombre = 'la caja de la barra' where id = ${equipoA}`;
+
+  const late = await llamar(latido, {
+    version: 'caja-doblecara-v63',
+    plataforma: 'Windows',
+    en: new Date().toISOString(),
+    instalada: true,
+    espacio: { usadoMB: 12, totalMB: 60000 },
+    pendientes: 7,
+    trabada: null,
+    chequeos: { ok: 5, warn: 1, error: 0, problemas: [{ id: 'espacio', estado: 'warn', titulo: '¿Ventana de incógnito?' }] },
+  }, { token: tokenA });
+
+  comprobar('un latido entra', late.estado === 200 && late.cuerpo?.ok === true,
+    JSON.stringify(late));
+
+  const trasLatir = await verEquipo(equipoA);
+  comprobar('deja visto_en recién puesto', Number(trasLatir.hace) < 5,
+    `hace ${trasLatir.hace} s`);
+  comprobar('guarda la salud tal como se armó',
+    trasLatir.salud?.instalada === true
+    && trasLatir.salud?.pendientes === 7
+    && trasLatir.salud?.espacio?.totalMB === 60000
+    && trasLatir.salud?.chequeos?.problemas?.[0]?.id === 'espacio',
+    JSON.stringify(trasLatir.salud));
+  comprobar('actualiza la versión que corre el equipo',
+    trasLatir.version === 'caja-doblecara-v63', trasLatir.version);
+  comprobar('NO pisa el nombre que puso una persona',
+    trasLatir.nombre === 'la caja de la barra', trasLatir.nombre);
+
+  /* Un equipo que todavía no pudo leer el nombre del caché manda null, y
+     null no puede borrar lo que anotó el login: el panel mostraría la
+     versión en blanco por un motivo que no tiene nada que ver con el
+     equipo. */
+  await llamar(latido, { version: null, plataforma: null, pendientes: 0 }, { token: tokenA });
+  const trasNulos = await verEquipo(equipoA);
+  comprobar('mandar null no borra la versión ni la plataforma',
+    trasNulos.version === 'caja-doblecara-v63' && trasNulos.plataforma === 'Windows',
+    `${trasNulos.version} / ${trasNulos.plataforma}`);
+
+  /* La decisión que este bloque existe para probar: el jsonb lo arma el
+     SERVIDOR. Que la columna sea jsonb es para que la forma cambie sin
+     migración, no para que el cliente escriba lo que quiera adentro de
+     la base. */
+  await llamar(latido, {
+    pendientes: 'un montón',
+    trabada: 'x'.repeat(3000),
+    espacio: 'no es un objeto',
+    chequeos: { ok: 'muchos', problemas: new Array(500).fill({ id: 'y'.repeat(300), titulo: 'z'.repeat(900) }) },
+    basura: 'w'.repeat(100000),
+  }, { token: tokenA });
+
+  const trasBasura = (await verEquipo(equipoA)).salud;
+  comprobar('el servidor arma el jsonb: lo que no está en la lista no entra',
+    trasBasura.basura === undefined
+    && trasBasura.pendientes === 0
+    && trasBasura.espacio === null
+    && trasBasura.trabada.length === 500
+    && trasBasura.chequeos.ok === 0
+    && trasBasura.chequeos.problemas.length === 20
+    && trasBasura.chequeos.problemas[0].id.length === 40,
+    JSON.stringify(trasBasura).slice(0, 200));
+
   /* --- El aislamiento (§4.11) ---------------------------------- */
   titulo('Aislamiento por sello (§4.11)');
 
@@ -325,6 +404,8 @@ try {
   await sql`update dispositivo set revocado = true where id = ${equipoA}`;
 
   const revocadoSube = await llamar(operaciones, { operaciones: lote }, { token: tokenA });
+  comprobar('un equipo revocado tampoco late',
+    (await llamar(latido, { pendientes: 0 }, { token: tokenA })).estado === 401);
   comprobar('un equipo revocado no puede subir', revocadoSube.estado === 401);
 
   const revocadoEntra = await llamar(sesion, {

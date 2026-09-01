@@ -221,14 +221,20 @@ async function verificarServidor() {
    que suele ser mas especifico ("¿Ventana de incógnito?").
    ------------------------------------------------------------ */
 
+/* El 'id' no se muestra: es el nombre estable de cada chequeo. Hace
+   falta porque el titulo NO lo es —el mismo chequeo dice 'Espacio de
+   almacenamiento' o '¿Ventana de incógnito?' segun como le vaya— y
+   porque hay codigo que necesita señalar un chequeo puntual sin
+   depender de una cadena que se escribio para leerse. Lo usa el latido,
+   que descarta el del servidor antes de reportar (js/latido.js). */
 const PASOS = [
-  { titulo: 'Origen de la aplicación',     ejecutar: verificarOrigen },
-  { titulo: 'Modo offline',                ejecutar: verificarOffline },
-  { titulo: 'Base de datos local',         ejecutar: verificarBaseDeDatos },
-  { titulo: 'Protección de los datos',     ejecutar: verificarPersistencia },
-  { titulo: 'Espacio de almacenamiento',   ejecutar: verificarEspacio },
-  { titulo: 'Escritura de archivos',       ejecutar: verificarEscrituraArchivos },
-  { titulo: 'Servidor de sincronización',  ejecutar: verificarServidor },
+  { id: 'origen',       titulo: 'Origen de la aplicación',     ejecutar: verificarOrigen },
+  { id: 'offline',      titulo: 'Modo offline',                ejecutar: verificarOffline },
+  { id: 'base',         titulo: 'Base de datos local',         ejecutar: verificarBaseDeDatos },
+  { id: 'persistencia', titulo: 'Protección de los datos',     ejecutar: verificarPersistencia },
+  { id: 'espacio',      titulo: 'Espacio de almacenamiento',   ejecutar: verificarEspacio },
+  { id: 'archivos',     titulo: 'Escritura de archivos',       ejecutar: verificarEscrituraArchivos },
+  { id: 'servidor',     titulo: 'Servidor de sincronización',  ejecutar: verificarServidor },
 ];
 
 /* alAvanzar se llama despues de cada paso con la lista completa. Sin
@@ -238,6 +244,7 @@ const PASOS = [
    completando a la vista. */
 export async function correr({ registrarServiceWorker, alAvanzar } = {}) {
   const resultados = PASOS.map((paso) => ({
+    id: paso.id,
     estado: 'pending',
     titulo: paso.titulo,
     detalle: 'Comprobando…',
@@ -260,9 +267,15 @@ export async function correr({ registrarServiceWorker, alAvanzar } = {}) {
        algo anda mal. Aislando cada paso, un chequeo roto se reporta
        como un chequeo roto y los otros cinco siguen funcionando. */
     try {
-      resultados[i] = await paso.ejecutar(registrarServiceWorker);
+      /* El id lo pone la orquestacion y no cada chequeo: un chequeo
+         contesta como le fue, no como se llama. Y asi ninguno se puede
+         olvidar de ponerlo. El null sigue siendo null —ese chequeo no
+         aplica en este navegador y no ocupa una linea. */
+      const salida = await paso.ejecutar(registrarServiceWorker);
+      resultados[i] = salida ? { id: paso.id, ...salida } : null;
     } catch (err) {
       resultados[i] = {
+        id: paso.id,
         estado: 'error',
         titulo: paso.titulo,
         detalle: `No se pudo comprobar: ${err.message}`,
@@ -272,8 +285,26 @@ export async function correr({ registrarServiceWorker, alAvanzar } = {}) {
     alAvanzar?.(resultados);
   }
 
+  ultimo = resultados;
   return resultados;
 }
+
+/* El ultimo resultado completo, para quien lo necesite sin volver a
+   correr los chequeos.
+
+   Lo usa el latido (js/latido.js), que le reporta al servidor como esta
+   este equipo. Rehacer el diagnostico cada cinco minutos para eso seria
+   registrar el service worker de nuevo, volver a medir el espacio y
+   —lo mas absurdo— preguntar por red si el servidor responde, adentro
+   de una peticion que ya llego al servidor.
+
+   Se anota solo cuando termina entero: una lista a medias reportaria
+   como 'pending' chequeos que ya iban a contestar.
+
+   Null mientras no haya corrido nunca, que es lo unico honesto: es un
+   dato que todavia no existe, no un equipo sin problemas. */
+let ultimo = null;
+export const ultimoResultado = () => ultimo;
 
 // Los chequeos que devolvieron null no aplican en este navegador.
 export function hayError(resultados) {
