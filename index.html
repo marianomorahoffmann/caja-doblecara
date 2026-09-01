@@ -118,6 +118,11 @@
   <nav class="app-nav" id="nav-fase" aria-label="Secciones" hidden></nav>
 
   <main class="app-main" id="app-main">
+    <!-- LA PUERTA — Sin cuenta no se entra (SINCRONIZACION.md 4.9). No es
+         una fase: es la condicion para que haya alguna. Un equipo que ya
+         inicio sesion no vuelve a ver esta pantalla nunca. -->
+    <section class="view" data-view="login" hidden></section>
+
     <!-- FASE 1 — Eventos: abrir uno nuevo y revisar los anteriores. -->
     <section class="view" data-view="eventos" hidden></section>
 

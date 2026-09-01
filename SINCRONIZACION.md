@@ -954,8 +954,7 @@ un `net::ERR_ABORTED` en la consola por cada llamada que salió bien.
 `envio.js` lo tenía desde 1d. Un error falso cada quince segundos es la
 mejor forma de que nadie mire la consola el día que haya uno de verdad.
 
-**1g · Algo que lea todo esto** — hecha a medias, y lo que falta es la
-mitad delicada.
+**1g · Algo que lea todo esto, y la puerta** — hecha.
 
 - [x] `GET /api/cuenta` y el bloque «Lo que hay en el servidor», en
       Configuración: los equipos del sello con su último latido, lo que
@@ -966,8 +965,11 @@ mitad delicada.
       ninguna prueba automática: se sube un evento con su catálogo, se
       sube de nuevo y se comprueba que no duplicó nada. 64
       comprobaciones.
-- [ ] **Hacer obligatorio el login** (§4.9). Es el despliegue delicado:
-      con internet y lejos de cualquier evento.
+- [x] **El login es obligatorio** (§4.9). `js/vista-login.js` es lo
+      primero y lo único que ve un equipo sin cuenta; el engranaje de
+      Configuración no está mientras tanto. Es el despliegue delicado:
+      con internet y lejos de cualquier evento, y por eso quedó anotado
+      en `DEPLOY.md`.
 
 **No es todavía el panel del §4.25, y lo que falta es la identidad.**
 Aquel se lee desde el celular, a treinta cuadras, y ahí está su gracia.
@@ -989,6 +991,28 @@ visible, con la fecha de la última. Sin él, un sello que subió su
 historial y después vendió una noche entera vería cinco eventos viejos y
 ninguna señal de anoche, y la conclusión razonable —y equivocada— sería
 que no subió nada.
+
+**La puerta se decide en un solo lugar, y lee la base local.** La
+condición vive en el arranque de `js/app.js` y ninguna vista pregunta si
+hay sesión, porque ninguna se muestra sin ella. Lo que hace que esto no
+sea un riesgo permanente es qué se pregunta: `sesion.hayToken()` mira
+IndexedDB y **no toca la red**. Un equipo que entró alguna vez cruza esa
+línea sin señal, con el servidor caído y hasta con el token revocado —y
+así tiene que ser (§4.10)—; la puerta se cierra una sola vez en la vida
+del equipo, la primera.
+
+**Y en la puerta el engranaje no está.** Casi todo lo que hay adentro del
+panel habla de datos que ese equipo todavía no tiene, y lo único que sí
+aplicaría —el formulario de sesión— es exactamente la pantalla que se
+está mirando. Que el formulario viviera en los dos lados era la versión
+anterior: se eliminó de `vista-datos.js` en vez de dejarlo ahí sin
+alcanzar, que es como se pudren las ramas muertas.
+
+**Cerrar sesión pasó a ser una decisión, y por eso avisa.** Antes era
+inocuo: apagaba la subida al servidor y nada más. Ahora deja el equipo
+del lado de afuera, y volver a entrar necesita señal — justo lo que menos
+hay cuando alguien está montando una caja. El panel lo dice en una línea
+antes del botón, sin "¿estás seguro?", que se contesta sin leer.
 
 **El punto de color mira lo que el equipo reportó, no su silencio.** Un
 notebook apagado desde el jueves está perfecto: los eventos son los
@@ -1160,12 +1184,6 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
 - **`cerrarTurno` gana una condición previa**: todos los equipos al día
   (§4.18).
 - **`db.reemplazarTodo` cambia de significado** (§4.22).
-- **`config` gana dos claves de este equipo** (`deviceId`, token), y sigue sin
-  entrar al respaldo — que es exactamente lo que corresponde.
-- **`DEPLOY.md` necesita una advertencia nueva**: la versión que introduce el
-  login obligatorio se publica a propósito, con internet y lejos de cualquier
-  evento (§4.9). Es el único despliegue del proyecto que puede dejar una caja
-  sin arrancar.
 - **`ajustes.leerUltimaComision` vive en `config`, que no sincroniza.** Cada
   equipo recuerda su propia "última comisión usada", así que el mismo evento
   puede llegar precargado con un número distinto según desde dónde se abra. Con
@@ -1190,6 +1208,20 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
   bandeja. Entran en la misma transacción, por §4.5.
 - **`sw.js` dejó de ser cache-first para todo**: `/api/*` es network-only
   (Fase 0). Es la única excepción, y está comentada en el archivo.
+- **`config` ganó las dos claves de este equipo** (`deviceId` en
+  `js/dispositivo.js`, el token en `js/sesion.js`), y sigue sin entrar al
+  respaldo — que es exactamente lo que corresponde: restaurar un `.json` en
+  otra máquina la convertiría en un clon con el mismo token, o sea en dos
+  equipos que el servidor no puede distinguir.
+- **La app tiene una puerta, y el router una vista más.** `CLAUDE.md` describía
+  seis pantallas colgando de tres fases; ahora hay una séptima que no es una
+  fase sino la condición para que haya alguna (§4.9). Se nota en tres lugares:
+  el arranque de `js/app.js` decide por dónde se entra, el engranaje de
+  Configuración no está mientras no haya sesión, y el formulario de login que
+  vivía en `vista-datos.js` **se eliminó** — no quedó inalcanzable, se fue.
+- **`DEPLOY.md` ganó su advertencia**: «La única versión que puede dejar una
+  caja sin arrancar», con la regla que sale de §4.9 y que es de calendario y no
+  de código — un equipo se estrena con señal, y no el día del evento.
 - **La comisión de tarjeta cambió de momento** (§4.19). `abrirTurno` recibe
   `cardFeePct`, el formulario de apertura ganó un tercer campo, `cerrarTurno`
   dejó de fotografiarla y el bloque del detalle del evento pasó a decir

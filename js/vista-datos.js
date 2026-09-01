@@ -76,8 +76,6 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
   // porque ese nombre ya está tomado por el estado de la pantalla.
   let cuenta = null;
   let sinc = envio.verEstado();
-  let entrando = false;   // guarda de re-entrada del botón Entrar
-  let errorLogin = null;
   // El historial local y si ya se ofreció subirlo.
   let hist = { resumen: null, hecho: null, rechazado: false, subiendo: false, avance: null, mensaje: null };
   /* Lo que el servidor sabe de la cuenta: sus equipos y lo que quedó
@@ -296,71 +294,21 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
      es de la misma familia: cosas que se revisan ANTES de salir a un
      evento, no mientras se cobra.
 
-     El login todavía no bloquea el arranque de la app. §4.9 dice que va
-     a hacerlo, y se va a hacer, pero es el único cambio del proyecto que
-     puede dejar una caja sin poder abrir: separarlo permite que esto se
-     use —y se pruebe en un evento de verdad— antes de tomar ese riesgo.
+     Acá NO hay formulario de login: entrar es la puerta de la app
+     (js/vista-login.js, §4.9), y este panel solo se puede abrir del otro
+     lado de esa puerta. La única cara que existe es la de un equipo con
+     sesión iniciada.
      ------------------------------------------------------------ */
   function bloqueSincronizacion() {
+    /* Defensa y nada más: sin sesión el engranaje no está, así que este
+       caso no debería ocurrir. Si alguna vez ocurre, mejor una línea que
+       una pantalla a medias. */
+    if (!cuenta) return el('p', { class: 'ayuda', text: 'Este equipo no tiene sesión iniciada.' });
+
     return el('div', { class: 'tarjeta bloque' }, [
       el('h3', { class: 'form-titulo', text: 'Sincronización' }),
-      ...(cuenta ? conCuenta() : sinCuenta()),
+      ...conCuenta(),
     ]);
-  }
-
-  function sinCuenta() {
-    const usuario = el('input', { class: 'input', id: 'sinc-usuario', type: 'text',
-      autocomplete: 'username', placeholder: 'usuario' });
-    const clave = el('input', { class: 'input', id: 'sinc-clave', type: 'password',
-      autocomplete: 'current-password', placeholder: 'contraseña' });
-
-    async function entrar() {
-      // Guarda de re-entrada, como toda acción asincrónica de esta app:
-      // dos clicks son dos intentos, y los intentos están limitados.
-      if (entrando) return;
-      entrando = true;
-      errorLogin = null;
-      pintar();
-
-      const r = await sesion.entrar({ usuario: usuario.value, clave: clave.value });
-      entrando = false;
-      if (!r.ok) errorLogin = r.mensaje;
-      cuenta = await sesion.actual();
-      pintar();
-    }
-
-    return [
-      /* Se dice qué se gana, porque no es evidente y porque nada obliga
-         a hacerlo: sin esto, el bloque sería un formulario sin motivo. */
-      el('p', { class: 'ayuda', text: 'Con la cuenta del sello, las ventas de este equipo se copian al servidor mientras hay señal. La contraseña se tipea una sola vez por equipo.' }),
-      el('div', { class: 'form-fila' }, [
-        el('div', { class: 'campo campo-crece' }, [
-          el('label', { for: 'sinc-usuario', text: 'Usuario' }), usuario,
-        ]),
-        el('div', { class: 'campo campo-crece' }, [
-          el('label', { for: 'sinc-clave', text: 'Contraseña' }), clave,
-        ]),
-      ]),
-      errorLogin ? el('p', { class: 'aviso-error', role: 'alert', text: errorLogin }) : null,
-      pendientesSueltas(),
-      el('div', { class: 'form-acciones' }, [
-        el('button', {
-          class: 'btn btn-primary',
-          text: entrando ? 'Entrando…' : 'Entrar',
-          disabled: entrando,
-          onclick: entrar,
-        }),
-      ]),
-    ].filter(Boolean);
-  }
-
-  /* El contador cuando NO hay sesión. Se muestra igual —el dato es
-     cierto— pero diciendo qué falta para que baje. Un número que sube y
-     no se puede resolver sería una alarma falsa, y esta pantalla existe
-     para lo contrario. */
-  function pendientesSueltas() {
-    if (!sinc.pendientes) return null;
-    return el('p', { class: 'ayuda', text: `Hay ${sinc.pendientes} operación(es) guardadas esperando. Van a subir solas apenas este equipo inicie sesión.` });
   }
 
   function conCuenta() {
@@ -391,11 +339,19 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
       bloqueHistorial(),
       bloqueServidor(),
 
+      /* La advertencia existe desde que el login es obligatorio (§4.9):
+         antes, cerrar sesión solo apagaba la subida al servidor; ahora
+         deja el equipo del lado de afuera de la puerta. Volver a entrar
+         necesita señal, y la decisión se suele tomar montando la caja,
+         que es cuando menos señal hay. Es la frase que importa y nada
+         más — no un "¿estás seguro?", que se contesta sin leer. */
+      el('p', { class: 'ayuda', text: 'Para volver a entrar hace falta la contraseña y una conexión. Las ventas guardadas no se borran.' }),
+
       el('div', { class: 'form-acciones' }, [
         el('button', { class: 'btn', text: 'Cerrar sesión en este equipo', onclick: async () => {
+          /* No hace falta repintar: al soltar el token, app.js lleva
+             este equipo de vuelta a la puerta y cierra el panel. */
           await sesion.salir();
-          cuenta = null;
-          pintar();
         } }),
       ]),
     ].filter(Boolean);

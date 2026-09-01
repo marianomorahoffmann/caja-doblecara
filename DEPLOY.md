@@ -105,9 +105,32 @@ En los dispositivos aparece el aviso "Hay una versión nueva"; al tocar
 llama a `skipWaiting()` a propósito, para que una versión nueva no entre a
 mitad de un evento.
 
+### La única versión que puede dejar una caja sin arrancar
+
+Desde el login obligatorio (`SINCRONIZACION.md` §4.9), **un equipo que nunca
+inició sesión no abre la app sin internet**: el token lo emite el servidor y no
+hay forma de fabricarlo del lado del navegador. Un equipo que ya entró alguna
+vez no vuelve a pasar por ahí nunca —el token no vence, y la comprobación lee
+la base local y nada más—, así que el riesgo es exclusivamente el de un equipo
+nuevo, o uno al que alguien le cerró la sesión.
+
+De ahí la regla, que es de calendario y no de código:
+
+- **Un equipo se estrena con señal, y no el día del evento.** Se abre la app,
+  se inicia sesión y se acepta la subida del historial (§4.21). Después ese
+  notebook arranca offline para siempre.
+- **Cerrar sesión desde Configuración deja el equipo del lado de afuera.** La
+  pantalla lo advierte antes. No borra ninguna venta, pero para volver a entrar
+  hacen falta la contraseña y una conexión.
+
+Que `sw.js` no llame a `skipWaiting()` ya juega a favor: una versión nueva se
+queda esperando a que alguien apriete "Actualizar", así que nadie se topa con
+esto en medio de una tocata por sorpresa. El riesgo real es apretar ese botón
+en mal momento, en un equipo que todavía no tiene cuenta.
+
 ## 5. La API
 
-Tres endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
+Seis endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
 
 | | |
 |---|---|
@@ -116,6 +139,7 @@ Tres endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
 | `POST /api/operaciones` | Con `Authorization: Bearer`. Recibe la cola de un equipo |
 | `POST /api/historial` | Con `Authorization: Bearer`. La importación del estreno (§4.21): eventos pasados, sus ventas y —si es el primer equipo— el catálogo |
 | `POST /api/latido` | Con `Authorization: Bearer`. Cada cinco minutos, cómo está un equipo: versión, espacio, cuánto le falta subir y cómo le fue al diagnóstico (§4.25). No necesitó migración: las columnas ya estaban en `sql/01` |
+| `GET /api/cuenta` | Con `Authorization: Bearer`. Solo lee: los equipos del sello con su último latido, lo que quedó guardado y los últimos eventos. El único con token que es GET, por eso mismo |
 
 **Probarlos sin publicar:**
 

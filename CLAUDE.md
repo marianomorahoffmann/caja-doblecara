@@ -143,6 +143,33 @@ porque el motor de envío todavía no existe.
   respaldo convertiría restaurar un `.json` en una forma de **empujar**
   operaciones viejas al servidor, que es justo lo que §4.22 prohíbe.
 
+**La puerta: sin cuenta no se entra (`js/vista-login.js`).** Lo primero
+y lo único que ve un equipo que nunca inició sesión. Sin cuenta no se
+carga catálogo, no se abre un evento y no se vende
+(`SINCRONIZACION.md` §4.9).
+- **Se decide en el arranque de `app.js`, y en ningún otro lado.**
+  Ninguna vista pregunta si hay sesión, porque ninguna se muestra sin
+  ella.
+- **Lo que se pregunta es local.** `sesion.hayToken()` lee IndexedDB y
+  **no toca la red**. Un equipo que entró alguna vez cruza esa línea sin
+  señal, con el servidor caído y hasta con el token revocado, que es lo
+  que §4.10 exige. La puerta se cierra una sola vez en la vida del
+  equipo: la primera. Lo que queda de riesgo —un equipo nuevo sin
+  internet no arranca— no tiene arreglo en el código, porque el token lo
+  emite el servidor; se maneja en `DEPLOY.md`, estrenando los equipos
+  con señal y lejos de un evento.
+- **Es una pantalla entera y no un cartel.** Un cartel se ignora, y lo
+  que quedaría detrás es una app cobrando de verdad sobre un catálogo
+  que no pertenece a nadie: equipos invisibles con ventas reales
+  adentro, que es lo que este proyecto vino a resolver.
+- **Ahí el engranaje no está.** Casi todo el panel habla de datos que
+  ese equipo todavía no tiene, y lo único que aplicaría —el formulario
+  de sesión— es la pantalla que se está mirando. Por eso ese formulario
+  se **eliminó** de `vista-datos.js` en vez de quedar inalcanzable.
+- **Cerrar sesión dejó de ser inocuo y ahora avisa.** Antes solo apagaba
+  la subida; ahora deja el equipo afuera, y volver a entrar necesita
+  señal — que es lo que menos hay montando una caja.
+
 **Lo que el servidor sabe de la cuenta (`js/cuenta.js`).** Dentro del
 bloque de Sincronización, con sesión iniciada: los equipos del sello con
 lo que reportó el último latido de cada uno, lo que quedó guardado del
@@ -648,6 +675,7 @@ js/respaldo-auto.js     copia automática a una carpeta real, cada 15 minutos
 js/piezas-evento.js     la pantalla de un evento: sus bloques y cómo se arma
                         (la comparten la fase de venta y el detalle de uno pasado)
 js/diagnostico.js       los seis chequeos de "¿funciona sin internet?"
+js/vista-login.js       LA PUERTA — sin cuenta no se entra (§4.9)
 js/vista-eventos.js     FASE 1 — lista de eventos y detalle de uno pasado
 js/vista-apertura.js    FASE 1b — efectivo inicial y revisión del stock
 js/vista-caja.js        FASE 2 — catálogo + carrito, cobro y descuento de stock

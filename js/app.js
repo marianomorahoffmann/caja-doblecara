@@ -17,13 +17,16 @@
 import { el } from './ui.js';
 import * as turnos from './turnos.js';
 
-/* Las pantallas, una por fase del proceso:
+/* Las pantallas, una por fase del proceso, mas la puerta:
+     login      — sin cuenta no se entra (§4.9). No es una fase: es la
+                  condicion para que haya alguna.
      eventos    — abrir uno nuevo y revisar los anteriores
      caja       — la venta (pantalla principal mientras hay evento abierto)
      ventas     — historial y anulaciones del evento en curso
      inventario — productos y stock
      cierre     — contar y cerrar
    La configuración no es una fase: vive en un panel del encabezado. */
+import { montarVistaLogin } from './vista-login.js';
 import { montarVistaEventos } from './vista-eventos.js';
 import { montarVistaApertura } from './vista-apertura.js';
 import { montarVistaCaja } from './vista-caja.js';
@@ -38,6 +41,7 @@ import * as respaldoAuto from './respaldo-auto.js';
 // Los chequeos de "¿puede esta app funcionar sin internet?". Se dibujan
 // dentro del panel de configuración; acá solo se leen los resultados.
 import * as diagnostico from './diagnostico.js';
+import * as sesion from './sesion.js';
 import * as envio from './envio.js';
 import * as latido from './latido.js';
 
@@ -207,6 +211,18 @@ function configurarPanel({ alAbrir } = {}) {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !panel.hidden) alternar(false);
   });
+
+  return {
+    /* En la puerta el engranaje no esta. Casi todo lo que hay adentro
+       —los respaldos, el estado de la cuenta, la bitacora de lo que
+       falta subir— habla de datos que este equipo todavia no tiene, y
+       lo unico que si aplicaria es el formulario de sesion, que es
+       exactamente la pantalla que se esta mirando. */
+    disponible(si) {
+      boton.hidden = !si;
+      if (!si) alternar(false);
+    },
+  };
 }
 
 /* ------------------------------------------------------------
@@ -304,6 +320,8 @@ async function iniciar() {
   const irA = (nombre) => router.mostrar(nombre);
 
   const vistas = {
+    // La puerta. alEntrar la cruza: de ahi en adelante manda el estado.
+    login: montarVistaLogin(seccion('login'), { alEntrar: () => abrirLaApp() }),
     eventos: montarVistaEventos(seccion('eventos'), {
       alIrAApertura: () => irA('apertura'),
       // Reabrir un evento cerrado lo vuelve el evento en curso: se sigue
@@ -338,16 +356,53 @@ async function iniciar() {
      pasa como dependencia. */
   const datos = montarVistaDatos(document.getElementById('panel-config'), { registrarServiceWorker });
 
-  configurarPanel({
+  const panelConfig = configurarPanel({
     alAbrir: () => datos.refrescar().catch((err) => {
       console.error('No se pudo cargar la configuración:', err);
     }),
   });
 
-  // Dónde arrancar lo decide el estado real: si quedó un evento abierto
-  // (por ejemplo, se cerró el navegador a mitad), se vuelve a la caja.
-  const eventoAbierto = await turnos.turnoAbierto();
-  irA(eventoAbierto ? 'caja' : 'eventos');
+  /* ------------------------------------------------------------
+     Por dónde se entra
+     ------------------------------------------------------------
+     Sin cuenta no hay app: ni catálogo, ni evento, ni venta (§4.9). Esa
+     decisión vive acá y en ningún otro lado — ninguna vista pregunta si
+     hay sesión, porque ninguna se muestra sin ella.
+
+     Lo que hace que esto no sea un riesgo permanente: hayToken() lee la
+     base local y nada más. NO pregunta nada por la red. Un equipo que
+     entró alguna vez cruza esta línea sin señal, con el servidor caído
+     y con el token revocado — y así tiene que ser (§4.10). La puerta se
+     cierra una sola vez en la vida del equipo, la primera.
+     ------------------------------------------------------------ */
+  async function abrirLaApp() {
+    if (!(await sesion.hayToken())) {
+      panelConfig.disponible(false);
+      irA('login');
+      return;
+    }
+
+    panelConfig.disponible(true);
+
+    // Dónde arrancar lo decide el estado real: si quedó un evento abierto
+    // (por ejemplo, se cerró el navegador a mitad), se vuelve a la caja.
+    const eventoAbierto = await turnos.turnoAbierto();
+    irA(eventoAbierto ? 'caja' : 'eventos');
+  }
+
+  /* Cerrar sesión desde el panel devuelve a la puerta, que es el único
+     camino de vuelta. Se escucha solo la desaparición del token: entrar
+     ya lo maneja alEntrar, y reaccionar a las dos cosas acá haría que
+     cada login navegara dos veces. */
+  sesion.alCambiar(() => {
+    sesion.hayToken().then((hay) => {
+      if (hay) return;
+      panelConfig.disponible(false);
+      irA('login');
+    });
+  });
+
+  await abrirLaApp();
 
   /* Arranca el reloj del respaldo automático. No se espera (await): si la
      carpeta ya no tiene permiso o el navegador no lo soporta, no debe
