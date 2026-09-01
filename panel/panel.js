@@ -46,6 +46,19 @@
    Y coincide con lo que el servidor cuenta como una visita (§4.12):
    abrir una tarjeta es entrar a ese sello, y eso —y no cargar la
    lista— es lo que queda registrado.
+
+   ------------------------------------------------------------
+   Lo único que escribe: el nombre y la baja de un equipo
+   ------------------------------------------------------------
+   Todo lo demás es lectura. Estas dos cosas están acá y no en la app de
+   la caja por el caso para el que revocar existe (§4.8): el equipo que
+   se perdió. Si solo pudiera revocar una caja, haría falta OTRA caja
+   del mismo sello — y un sello con un solo notebook, que es el caso
+   normal, se quedaría sin ninguna forma de hacerlo justo cuando lo
+   necesita. Ver netlify/functions/operador-equipo.mjs.
+
+   Cada cambio queda anotado, sin la ventana de media hora que se comen
+   las visitas.
    ============================================================ */
 
 import { el, formatearCLP, hace } from '../js/ui.js';
@@ -116,13 +129,24 @@ function olvidarSesion() {
    y la pantalla vuelve sola a la puerta. Dejar el token muerto guardado
    convertiría cada refresco en un error que no se puede resolver.
    ------------------------------------------------------------ */
-async function pedirApi(ruta) {
+async function pedirApi(ruta, aMandar = null) {
   const s = leerSesion();
   if (!s) return { ok: false, mensaje: 'No hay sesión.' };
 
+  /* Con algo que mandar es un POST; sin nada, un GET. La regla la fija
+     el servidor (ver exigirPost/exigirGet en servidor/http.mjs) y acá se
+     deduce en vez de repetirse: un método que hay que acordarse de
+     pasar es un método que algún día va a estar mal. */
+  const opciones = { headers: { authorization: `Bearer ${s.token}` } };
+  if (aMandar) {
+    opciones.method = 'POST';
+    opciones.headers['content-type'] = 'application/json';
+    opciones.body = JSON.stringify(aMandar);
+  }
+
   let respuesta;
   try {
-    respuesta = await red.pedir(ruta, { headers: { authorization: `Bearer ${s.token}` } });
+    respuesta = await red.pedir(ruta, opciones);
   } catch (err) {
     return {
       ok: false,
@@ -164,6 +188,15 @@ let entrando = false;
 let errorPuerta = null;
 let pidiendo = false;
 
+/* Lo único que este panel escribe (§4.8 y §4.25). Tres variables y no
+   una: se puede estar renombrando un equipo y confirmando la baja de
+   otro, y meterlas en un solo "modo" obligaría a cerrar una para
+   empezar la otra sin ninguna razón. */
+let editando = null;      // id del equipo cuyo nombre se está tipeando
+let confirmando = null;   // id del equipo al que se le preguntó "¿seguro?"
+let guardando = false;
+let errorEquipo = null;
+
 const raiz = document.getElementById('panel');
 
 /* Los campos de la puerta se crean UNA vez y se reusan. Si se
@@ -175,6 +208,16 @@ const campoUsuario = el('input', {
 });
 const campoClave = el('input', {
   type: 'password', id: 'clave', class: 'campo', autocomplete: 'current-password',
+});
+
+/* Uno solo para todos los equipos, por lo mismo: se edita de a uno, y
+   un nodo que sobrevive a las pintadas es un nodo que no pierde el foco
+   ni lo tipeado. Su value se carga al ENTRAR en edición, nunca al
+   dibujar — si se cargara al dibujar, cada repintado borraría lo que la
+   persona acaba de escribir. */
+const campoNombre = el('input', {
+  type: 'text', class: 'campo campo-nombre', maxlength: '60',
+  autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Nombre del equipo',
 });
 
 function pintar() {
@@ -346,6 +389,12 @@ function tarjetaSello(sello) {
 }
 
 function alternar(id) {
+  // Cerrar o cambiar de sello descarta lo que hubiera a medio cambiar:
+  // esas variables guardan el id de un equipo que ya no está en pantalla.
+  editando = null;
+  confirmando = null;
+  errorEquipo = null;
+
   if (abierto === id) {
     abierto = null;
     detalle = null;
@@ -399,18 +448,149 @@ function cuerpoDetalle() {
 
 /* El estado sale de js/equipo.js, que es el mismo archivo que consulta
    el panel de Configuración de la caja. Acá solo se elige con qué se
-   pinta. */
+   pinta — y, desde la Fase 2c, qué se puede cambiar. */
 function filaEquipo(equipo) {
   const resumen = resumirEquipo(equipo);
+  const abierto = editando === equipo.id;
+  const error = errorEquipo?.id === equipo.id ? errorEquipo.mensaje : null;
 
   return el('div', { class: 'equipo' }, [
     el('span', { class: `punto punto-${resumen.punto}`, 'aria-hidden': 'true' }),
-    el('div', {}, [
-      el('div', { text: resumen.nombre }),
+    el('div', { class: 'equipo-cuerpo' }, [
+      el('div', { class: 'equipo-titulo' }, abierto
+        ? [campoNombre]
+        : [
+          el('span', { text: resumen.nombre }),
+          /* Un solo botón, y adentro todo lo que se le puede hacer a
+             ese equipo. Con el nombre y la baja sueltos en la fila,
+             cuatro equipos son ocho botones sobre datos que se leen de
+             un vistazo. */
+          el('button', {
+            class: 'btn btn-chico', text: 'Cambiar',
+            onclick: () => abrirEdicion(equipo),
+          }),
+        ]),
+
       el('div', { class: 'sub', text: resumen.detalle }),
       ...resumen.avisos.map((aviso) => el('div', { class: 'sub', text: aviso })),
-    ]),
+
+      ...(abierto ? [bloqueEdicion(equipo)] : []),
+      error ? el('p', { class: 'error', text: error }) : null,
+    ].filter(Boolean)),
   ]);
+}
+
+function bloqueEdicion(equipo) {
+  /* La baja pregunta antes, y pregunta EN EL LUGAR en vez de abrir un
+     confirm() del navegador: un cuadro del sistema en un teléfono se
+     acepta sin leerlo. Es reversible —Reactivar está al lado— pero un
+     toque equivocado deja un equipo sin poder subir, y eso se descubre
+     tarde y en silencio, que es la peor forma de descubrir algo. */
+  const preguntando = confirmando === equipo.id;
+
+  return el('div', { class: 'equipo-acciones' }, [
+    el('div', { class: 'botones' }, [
+      el('button', {
+        class: 'btn btn-chico btn-acento',
+        text: guardando ? 'Guardando…' : 'Guardar nombre',
+        disabled: guardando ? true : null,
+        onclick: () => guardarNombre(equipo),
+      }),
+      el('button', {
+        class: 'btn btn-chico', text: 'Cancelar',
+        disabled: guardando ? true : null,
+        onclick: cerrarEdicion,
+      }),
+    ]),
+
+    equipo.revocado
+      ? el('div', { class: 'botones' }, [
+        el('button', {
+          class: 'btn btn-chico', text: 'Devolverle el acceso',
+          disabled: guardando ? true : null,
+          onclick: () => cambiarBaja(equipo, false),
+        }),
+      ])
+      : preguntando
+        ? el('div', { class: 'botones' }, [
+          el('span', { class: 'sub', text: 'No borra ninguna venta; deja de poder subir.' }),
+          el('button', {
+            class: 'btn btn-chico btn-peligro', text: 'Sí, dar de baja',
+            disabled: guardando ? true : null,
+            onclick: () => cambiarBaja(equipo, true),
+          }),
+          el('button', {
+            class: 'btn btn-chico', text: 'No',
+            onclick: () => { confirmando = null; pintar(); },
+          }),
+        ])
+        : el('div', { class: 'botones' }, [
+          el('button', {
+            class: 'btn btn-chico', text: 'Dar de baja',
+            onclick: () => { confirmando = equipo.id; errorEquipo = null; pintar(); },
+          }),
+        ]),
+  ]);
+}
+
+function abrirEdicion(equipo) {
+  editando = equipo.id;
+  confirmando = null;
+  errorEquipo = null;
+  // El value se carga acá y en ningún otro lado: ver campoNombre.
+  campoNombre.value = equipo.nombre ?? '';
+  pintar();
+  campoNombre.focus();
+}
+
+function cerrarEdicion() {
+  editando = null;
+  confirmando = null;
+  errorEquipo = null;
+  pintar();
+}
+
+async function guardarNombre(equipo) {
+  const nombre = campoNombre.value.trim();
+  /* Vacío manda null y no "": para el servidor son cosas distintas
+     —borrar el nombre contra no tocarlo— y acá borrarlo es una orden
+     válida, que devuelve el autodescriptivo del login. */
+  await mandarEquipo(equipo, { id: equipo.id, nombre: nombre || null });
+}
+
+async function cambiarBaja(equipo, revocado) {
+  await mandarEquipo(equipo, { id: equipo.id, revocado });
+}
+
+/* La única escritura del panel. Guarda de re-entrada como todas las de
+   este proyecto: un doble toque no son dos bajas. */
+async function mandarEquipo(equipo, cuerpo) {
+  if (guardando) return;
+  guardando = true;
+  errorEquipo = null;
+  pintar();
+
+  const r = await pedirApi('/api/operador-equipo', cuerpo);
+  guardando = false;
+
+  if (!sesion) return pintar();   // un 401 ya nos mandó a la puerta
+
+  if (!r.ok) {
+    errorEquipo = { id: equipo.id, mensaje: r.mensaje };
+    return pintar();
+  }
+
+  /* Se reemplaza la fila con lo que contestó el servidor en vez de
+     volver a pedir el sello entero: es el mismo dato, llega sin otro
+     viaje y sin que la lista parpadee. El resto —el contador de bajas
+     de la portada— lo corrige el refresco de siempre. */
+  const equipos = detalle?.datos?.equipos;
+  const i = equipos?.findIndex((e) => e.id === equipo.id) ?? -1;
+  if (i >= 0) equipos[i] = r.datos.equipo;
+
+  editando = null;
+  confirmando = null;
+  pintar();
 }
 
 /* Un evento, con lo VENDIDO y no con el arqueo. El arqueo lo arma el
@@ -475,6 +655,11 @@ async function cargarDetalle() {
    ------------------------------------------------------------ */
 async function tic() {
   if (!sesion || pidiendo || document.visibilityState !== 'visible') return;
+  /* Con algo abierto para cambiar, el refresco se salta el turno. Una
+     lista que se rehace sola mientras alguien tipea un nombre le borra
+     lo tipeado, y una que se rehace mientras está la pregunta de la
+     baja mueve el botón justo antes del toque. */
+  if (editando || confirmando || guardando) return;
   pidiendo = true;
   try {
     await cargarPortada();

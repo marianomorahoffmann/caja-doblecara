@@ -222,14 +222,21 @@ async function queSello(peticion, sql) {
   /* El registro del §4.12, coalescido por visita. El insert ... select
      con el not exists hace la decisión y la escritura en un solo viaje:
      con un select y después un insert, dos refrescos simultáneos del
-     panel escribirían dos filas igual. */
+     panel escribirían dos filas igual.
+
+     El 'accion = VISITA' del not exists no es decorativo: desde sql/06
+     la misma tabla guarda también lo que el operador CAMBIA, y esas
+     filas no se coalescen. Sin ese filtro, una baja reciente taparía la
+     próxima visita — el registro perdería la mitad más inocente
+     justamente por haber anotado bien la más grave. */
   await sql`
-    insert into acceso_operador (operador_id, sello_id)
-    select ${operador.operadorId}, ${pedido}
+    insert into acceso_operador (operador_id, sello_id, accion)
+    select ${operador.operadorId}, ${pedido}, 'VISITA'
      where not exists (
        select 1 from acceso_operador
         where sello_id = ${pedido}
           and operador_id = ${operador.operadorId}
+          and accion = 'VISITA'
           and entrado_en > now() - ${`${MINUTOS_ENTRE_VISITAS} minutes`}::interval
      )
   `;

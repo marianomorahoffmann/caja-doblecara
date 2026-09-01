@@ -1108,16 +1108,22 @@ del mismo sitio.
 cualquier lado, se ve qué eventos hay abiertos, cuáles en proceso y
 cuánto llevan vendido.
 
-**2c · Lo que todavía no hay.** Son escrituras, y por eso quedan
-aparte: hasta acá el panel solo lee.
+**2c · El nombre y la baja de un equipo** — hechas. Es lo único que el
+operador escribe; todo lo demás que hace es lectura.
 
-- Ponerle nombre a un equipo y darlo de baja (§4.25 y §4.8). El campo
-  `dispositivo.nombre` existe desde `sql/01` y `revocado` también; lo
-  que falta es el endpoint que los escribe.
-- El detalle de un evento —sus equipos, su arqueo— en vez del renglón
-  con lo vendido. Depende de la Fase 3: hoy `evento` y `venta` solo las
-  llena la importación del historial, así que un evento en curso no
-  está ahí para mirar.
+- [x] `POST /api/operador-equipo`: nombre y `revocado`, con token de
+      operador y de nadie más.
+- [x] `sql/06`: `acceso_operador` gana `accion`, `dispositivo_id` y
+      `detalle`. Las visitas se siguen juntando de a media hora; las
+      acciones **no**.
+- [x] Los controles en el panel, en la misma fila del equipo: un botón
+      *Cambiar* y adentro todo lo que se le puede hacer.
+- [x] 18 comprobaciones nuevas en `probar-api.mjs` (103 en total).
+
+**Lo que sigue faltando de la Fase 2**, y depende de la 3: el detalle
+de un evento —sus equipos, su arqueo— en vez del renglón con lo
+vendido. Hoy `evento` y `venta` solo las llena la importación del
+historial, así que un evento en curso no está ahí para mirar.
 
 **Dos tablas y no una columna `es_admin`.** §4.12 pide que sea un rol
 aparte y no un permiso más de una cuenta normal, y la diferencia es
@@ -1222,6 +1228,43 @@ se mueven— y es también lo que vuelve necesaria la ventana de treinta
 minutos de `acceso_operador`: sin ella, media hora de mirada dejaría
 treinta filas idénticas. La decisión de 2a se tomó sabiendo que esto
 iba a existir.
+
+**Escribe el operador, y no la caja.** Estuvo a punto de ser al revés,
+y vale anotar por qué no. «El operador solo lee» es una promesa más
+fácil de hacerle a un sello, y decidir cuál de sus notebooks queda
+afuera parece asunto suyo y de nadie más.
+
+Lo que la tira abajo es el caso para el que revocar existe (§4.8): el
+equipo que se perdió. Si solo pudiera revocar una caja, habría que
+hacerlo desde OTRA caja del mismo sello, y un sello con un solo
+notebook —que es el caso normal— se quedaría sin ninguna forma
+justamente cuando la necesita. La otra salida sería que el panel
+aceptara la cuenta del sello, y eso vuelve al problema del §4.9:
+entrar desde el teléfono registraría el teléfono como un equipo.
+
+Así que escribe el operador. La contrapartida es la que sostiene el
+§4.12: **cada nombre y cada baja escriben su fila**, con el equipo y
+con el texto que quedó. La app de la caja sigue sin poder tocar ningún
+equipo, ni el propio: su panel de Configuración los muestra y nada más.
+
+**Las acciones no se coalescen; las visitas sí.** Es la misma tabla y
+son dos cosas distintas. Una visita repetida es el panel refrescándose
+solo, y juntarlas de a media hora es lo que hace legible el registro.
+Una acción es deliberada, son pocas, y esconder la segunda dentro de la
+ventana de la primera sería perder el dato por ahorrar una fila. Un log
+que no distingue «miró» de «dio de baja el notebook» falla justo en el
+momento en que hace falta.
+
+De ahí también el `accion = 'VISITA'` en el `not exists` de
+`cuenta.mjs`: sin ese filtro, una baja recién anotada taparía la
+próxima visita — el registro perdería la mitad más inocente por haber
+anotado bien la más grave.
+
+**Un cambio que no cambia nada no escribe nada.** Mandar el mismo
+nombre que ya estaba contesta 200 con `cambios: []` y no toca el
+registro. Un 400 obligaría al panel a comparar antes de mandar, que es
+trabajo que el servidor ya hizo; y anotar la fila igual llenaría el log
+de líneas que no cuentan ningún hecho.
 
 **La sesión del operador vence; la de una caja no.** La asimetría es
 deliberada y las dos mitades salen del mismo razonamiento: qué pasa si
@@ -1330,6 +1373,16 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
   queda. Falta decidir si pasa a sincronizar (pregunta 6 del §10).
 
 **Ya aplicadas**
+
+- **`acceso_operador` ya no es solo «visitas».** Desde `sql/06` guarda
+  también lo que el operador cambia (`accion`, `dispositivo_id`,
+  `detalle`). Las filas viejas quedan como `VISITA`, que es lo que
+  eran.
+- **`dispositivo.nombre` por fin lo escribe alguien.** El campo existía
+  desde `sql/01` y `sesion.mjs` ya lo protegía con un `coalesce` para
+  que un login no lo pisara; `latido.mjs` ni lo manda. Los dos
+  comentarios decían «lo pone una persona (§4.25)» y hasta la Fase 2c
+  no había ninguna forma de que una persona lo pusiera.
 
 - **El sitio publicado ya no es solo la app.** `publicar/` lleva además
   `panel/`, que es una página aparte y no una pantalla de la caja (Fase

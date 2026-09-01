@@ -261,6 +261,48 @@ body {
    dijo nada. */
 .punto-apagado { background: var(--border-soft); }
 
+/* min-width: 0 es lo que deja que el nombre largo de un equipo se corte
+   en vez de estirar la fila y sacar el botón fuera de la pantalla. */
+.equipo-cuerpo { flex: 1 1 auto; min-width: 0; }
+
+.equipo-titulo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* El campo ocupa la fila entera del título: es el mismo lugar donde
+   estaba el nombre, así que se edita donde se lee. */
+.campo-nombre { min-height: 36px; font-size: 1rem; }
+
+.equipo-acciones {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.botones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Rojo en el borde y en el texto, no de relleno. La saturación plena
+   quiere decir "mírame" en este proyecto, y un botón rojo macizo en una
+   lista de cuatro equipos grita antes de que pase nada. */
+.btn-peligro {
+  color: var(--error);
+  border-color: var(--error);
+}
+
+.btn-peligro:hover:not(:disabled) {
+  background: var(--error);
+  color: var(--on-error);
+}
+
 /* ---------- Lo que hay guardado ---------- */
 
 .conteos {

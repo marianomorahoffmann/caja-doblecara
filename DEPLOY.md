@@ -136,7 +136,7 @@ en mal momento, en un equipo que todavía no tiene cuenta.
 
 ## 5. La API
 
-Ocho endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
+Nueve endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
 
 | | |
 |---|---|
@@ -148,6 +148,7 @@ Ocho endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
 | `GET /api/cuenta` | Con `Authorization: Bearer`. Solo lee: los equipos del sello con su último latido, lo que quedó guardado y los últimos eventos. El único con token que es GET, por eso mismo |
 | `POST /api/operador-sesion` | El login del rol que administra el servicio (§4.12). Otra tabla que la de los sellos, y su sesión **sí vence**: 30 días |
 | `GET /api/operador-sellos` | Con token de operador. La portada del panel: todos los sellos con sus equipos, sus operaciones y su último evento |
+| `POST /api/operador-equipo` | Con token de operador. Lo **único** que el operador escribe: el nombre de un equipo y su baja (§4.8). Cada cambio deja su fila en `acceso_operador` |
 
 **Y una línea que no es un endpoint nuevo:** `GET /api/cuenta?sello=<id>`, con
 token de **operador**, contesta lo mismo para el sello que se le pida. Es la
@@ -244,6 +245,11 @@ esquema y crear una cuenta son de las cosas que conviene hacer mirando.
 editor SQL de Neon. Se copia el contenido, se pega y se corre. Son idempotentes
 (`if not exists`), así que correr uno dos veces no rompe nada — la duda "¿lo
 habré corrido ya?" va a aparecer.
+
+> **Esto vale también para una base que ya existe.** Los archivos nuevos hay
+> que correrlos igual, en las dos ramas, y antes de que se publique el código
+> que los necesita. `probar-api.mjs` lo comprueba de entrada y dice cuál falta,
+> en vez de dejar que las pruebas revienten con un error crudo de Postgres.
 
 > **No hay herramienta de migraciones, y es una decisión.** Una que aplica sola
 > lo que encuentra es cómoda hasta el día que aplica un `DROP` sobre las ventas

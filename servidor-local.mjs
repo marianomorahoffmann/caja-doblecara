@@ -68,6 +68,7 @@ const FUNCIONES = {
   '/api/cuenta':      (await import('./netlify/functions/cuenta.mjs')).default,
   '/api/operador-sesion': (await import('./netlify/functions/operador-sesion.mjs')).default,
   '/api/operador-sellos': (await import('./netlify/functions/operador-sellos.mjs')).default,
+  '/api/operador-equipo': (await import('./netlify/functions/operador-equipo.mjs')).default,
 };
 
 const TIPOS = {

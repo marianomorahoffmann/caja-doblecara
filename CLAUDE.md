@@ -202,6 +202,17 @@ y cuánto llevan (`SINCRONIZACION.md` §4.25, Fase 2b).
 - **Su sesión vive en `localStorage`** y no en IndexedDB, con su propia
   llave. Guardar una cadena en la base de la caja obligaría al panel a
   conocer ese esquema, que es lo único que no tiene por qué conocer.
+- **Lo único que escribe es el nombre y la baja de un equipo**
+  (`POST /api/operador-equipo`). Está acá y no en la caja por el caso
+  para el que revocar existe: el equipo que se perdió. Si solo pudiera
+  revocar una caja, haría falta **otra** caja del mismo sello, y un
+  sello con un solo notebook se quedaría sin forma de hacerlo justo
+  cuando la necesita. La contrapartida es que cada cambio queda
+  anotado, con el equipo y con el texto que quedó.
+- **Las acciones no se juntan; las visitas sí.** Una visita repetida es
+  el panel refrescándose solo. Una baja es deliberada, y esconder la
+  segunda dentro de la ventana de la primera sería perder el dato por
+  ahorrar una fila.
 
 **La puerta: sin cuenta no se entra (`js/vista-login.js`).** Lo primero
 y lo único que ve un equipo que nunca inició sesión. Sin cuenta no se
@@ -752,7 +763,7 @@ icons/                  íconos PWA generados desde el logo
 marca/                  assets originales de marca (no los usa la app)
 netlify.toml            build del sitio y enrutado de /api/* a las funciones
 netlify/functions/      la API: salud, sesion, operaciones, historial, latido,
-                        cuenta, operador-sesion, operador-sellos
+                        cuenta, operador-sesion, operador-sellos, operador-equipo
 package.json            dependencias del SERVIDOR. La app no usa ninguna
 probar-base.mjs         ¿anda la cadena? ¿está el esquema? Lee .env, no publica
 probar-api.mjs          corre los endpoints acá mismo, contra la base de dev

@@ -64,6 +64,7 @@ const { default: historial } = await import('./netlify/functions/historial.mjs')
 const { default: cuenta } = await import('./netlify/functions/cuenta.mjs');
 const { default: operadorSesion } = await import('./netlify/functions/operador-sesion.mjs');
 const { default: operadorSellos } = await import('./netlify/functions/operador-sellos.mjs');
+const { default: operadorEquipo } = await import('./netlify/functions/operador-equipo.mjs');
 
 /* Cada bloque de pruebas usa su propia IP. Sin eso se pisarían: el
    límite de intentos cuenta por dirección además de por usuario, así que
@@ -154,6 +155,29 @@ async function exigirEsquema() {
 Faltan tablas en esta base: ${faltan.join(', ')}.`);
     console.error('Corré los archivos de sql/ que falten en esta rama de Neon.\n');
     process.exit(1);
+  }
+
+  /* Y las columnas, cuando un archivo de sql/ no trae tabla nueva sino
+     campos sobre una que ya está. La lista de tablas no lo nota: la
+     tabla existe, y el error aparece recién a mitad de las pruebas, con
+     un mensaje de Postgres sobre una columna que nadie sabe de dónde
+     salió. Se comprueba una por archivo, que alcanza — los alter van
+     todos juntos o no va ninguno. */
+  const columnas = [
+    ['acceso_operador', 'accion', 'sql/06-acciones-del-operador.sql'],
+  ];
+
+  for (const [tabla, columna, archivo] of columnas) {
+    const [existe] = await sql`
+      select 1 from information_schema.columns
+       where table_schema = 'public'
+         and table_name = ${tabla}
+         and column_name = ${columna}`;
+    if (!existe) {
+      console.error(`\nA la tabla '${tabla}' le falta la columna '${columna}'.`);
+      console.error(`Corré ${archivo} en esta rama de Neon.\n`);
+      process.exit(1);
+    }
   }
 }
 
@@ -640,6 +664,130 @@ try {
 
   comprobar('ni el ajeno, obviamente',
     (await llamar(cuenta, {}, { metodo: 'GET', token: tokenA, query: { sello: selloB.id } })).estado === 403);
+
+  /* --- Lo único que el operador ESCRIBE (§4.8, §4.25) ---------- */
+  titulo('POST /api/operador-equipo — el nombre y la baja de un equipo');
+
+  const accesos = async (accion) => (await sql`
+    select count(*)::int as n from acceso_operador
+     where operador_id = ${elOperador.id} and accion = ${accion}`)[0].n;
+
+  const comoEsta = async () => (await sql`
+    select nombre, revocado from dispositivo where id = ${equipoA}`)[0];
+
+  const antesDeTodo = await comoEsta();
+
+  comprobar('sin token no se toca nada',
+    (await llamar(operadorEquipo, { id: equipoA, nombre: 'x' })).estado === 401);
+
+  /* La mitad que sostiene la decisión: escribir equipos es del operador
+     y de nadie más. La app de la caja no puede tocar ningún equipo, ni
+     el propio. */
+  comprobar('y con un token de CAJA tampoco, ni sobre su propio equipo',
+    (await llamar(operadorEquipo, { id: equipoA, nombre: 'x' }, { token: tokenA })).estado === 401);
+
+  comprobar('por GET da 405: esto escribe',
+    (await llamar(operadorEquipo, {}, { metodo: 'GET', token: tokenOp })).estado === 405);
+
+  comprobar('un id que no es UUID es 400',
+    (await llamar(operadorEquipo, { id: 'el-de-la-barra', nombre: 'x' }, { token: tokenOp })).estado === 400);
+
+  comprobar('un equipo inventado es 404',
+    (await llamar(operadorEquipo, { id: uuid(), nombre: 'x' }, { token: tokenOp })).estado === 404);
+
+  comprobar('sin nombre ni revocado es 400: no hay nada que cambiar',
+    (await llamar(operadorEquipo, { id: equipoA }, { token: tokenOp })).estado === 400);
+
+  comprobar('revocado tiene que ser true o false, no un texto',
+    (await llamar(operadorEquipo, { id: equipoA, revocado: 'si' }, { token: tokenOp })).estado === 400);
+
+  /* --- El nombre --- */
+  const nombresAntes = await accesos('NOMBRE');
+
+  const puso = await llamar(
+    operadorEquipo, { id: equipoA, nombre: '  Notebook de la barra  ' }, { token: tokenOp });
+
+  comprobar('le pone nombre, sin los espacios de los costados',
+    puso.estado === 200 && puso.cuerpo?.equipo?.nombre === 'Notebook de la barra',
+    JSON.stringify(puso.cuerpo?.equipo?.nombre));
+
+  const [ultimoNombre] = await sql`
+    select detalle, dispositivo_id from acceso_operador
+     where accion = 'NOMBRE' order by id desc limit 1`;
+
+  comprobar('y queda anotado, con el equipo y con el nombre que quedó (§4.12)',
+    (await accesos('NOMBRE')) === nombresAntes + 1
+    && ultimoNombre?.detalle === 'Notebook de la barra'
+    && ultimoNombre?.dispositivo_id === equipoA,
+    JSON.stringify(ultimoNombre));
+
+  const repite = await llamar(
+    operadorEquipo, { id: equipoA, nombre: 'Notebook de la barra' }, { token: tokenOp });
+
+  comprobar('mandar el mismo nombre no anota nada: un cambio que no cambia no es un hecho',
+    repite.estado === 200
+    && repite.cuerpo?.cambios?.length === 0
+    && (await accesos('NOMBRE')) === nombresAntes + 1,
+    JSON.stringify(repite.cuerpo?.cambios));
+
+  const recortado = await llamar(
+    operadorEquipo, { id: equipoA, nombre: 'x'.repeat(200) }, { token: tokenOp });
+
+  comprobar('un nombre larguísimo se recorta en vez de rechazarse',
+    recortado.cuerpo?.equipo?.nombre?.length === 60,
+    String(recortado.cuerpo?.equipo?.nombre?.length));
+
+  const enBlanco = await llamar(operadorEquipo, { id: equipoA, nombre: '   ' }, { token: tokenOp });
+
+  comprobar('un nombre en blanco lo BORRA: vuelve al autodescriptivo del login',
+    enBlanco.cuerpo?.equipo?.nombre === null,
+    JSON.stringify(enBlanco.cuerpo?.equipo?.nombre));
+
+  /* --- La baja (§4.8) --- */
+  const baja = await llamar(operadorEquipo, { id: equipoA, revocado: true }, { token: tokenOp });
+
+  comprobar('lo da de baja',
+    baja.estado === 200 && baja.cuerpo?.equipo?.revocado === true
+    && (await comoEsta()).revocado === true);
+
+  comprobar('y el token de ese equipo deja de servir en el acto',
+    (await llamar(cuenta, {}, { metodo: 'GET', token: tokenA })).estado === 401,
+    'es lo único que revocar tiene que lograr');
+
+  const [ultimaBaja] = await sql`
+    select accion, dispositivo_id from acceso_operador order by id desc limit 1`;
+
+  comprobar('la baja queda anotada, y dice de qué equipo',
+    ultimaBaja?.accion === 'BAJA' && ultimaBaja?.dispositivo_id === equipoA,
+    JSON.stringify(ultimaBaja));
+
+  const alta = await llamar(operadorEquipo, { id: equipoA, revocado: false }, { token: tokenOp });
+
+  comprobar('devolverle el acceso lo revive, y el token vuelve a servir',
+    alta.cuerpo?.equipo?.revocado === false
+    && (await llamar(cuenta, {}, { metodo: 'GET', token: tokenA })).estado === 200);
+
+  comprobar('baja y alta son DOS filas: las acciones no se juntan como las visitas',
+    (await accesos('BAJA')) === 1 && (await accesos('ALTA')) === 1,
+    'esconder la segunda dentro de la ventana de la primera sería perder el dato');
+
+  /* La prueba del filtro 'accion = VISITA' de cuenta.mjs. Se envejecen
+     las visitas para que la próxima tenga que anotarse; si el not
+     exists mirara la tabla entera, la acción recién escrita —que es de
+     hace un segundo— la taparía. */
+  await sql`update acceso_operador set entrado_en = now() - interval '2 hours'
+             where accion = 'VISITA'`;
+  const visitasAntes = await accesos('VISITA');
+  await llamar(cuenta, {}, { metodo: 'GET', token: tokenOp, query: { sello: selloA.id } });
+
+  comprobar('una acción reciente no tapa la próxima visita',
+    (await accesos('VISITA')) === visitasAntes + 1,
+    'el registro perdería la mitad más inocente por haber anotado bien la más grave');
+
+  // Se deja el equipo como estaba: lo que sigue lo usa.
+  await sql`update dispositivo
+               set nombre = ${antesDeTodo.nombre}, revocado = ${antesDeTodo.revocado}
+             where id = ${equipoA}`;
 
   /* Una sesión vencida no entra. Se la vence a mano en vez de esperar
      treinta días, que es la única forma de probar esto en un test. */
