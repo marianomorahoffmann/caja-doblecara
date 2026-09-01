@@ -24,7 +24,7 @@
    que se escribe en el evento y ese es el único lugar.
    ============================================================ */
 
-import { el, descargarArchivo } from './ui.js';
+import { el, descargarArchivo, formatearCLP } from './ui.js';
 import * as exportar from './exportar.js';
 import * as respaldoAuto from './respaldo-auto.js';
 import * as diagnostico from './diagnostico.js';
@@ -32,6 +32,10 @@ import * as instalar from './instalar.js';
 import * as sesion from './sesion.js';
 import * as envio from './envio.js';
 import * as historial from './historial.js';
+/* 'servidor' y no 'cuenta': acá 'cuenta' ya nombra a la sesión de este
+   equipo, y son dos cosas distintas — el token que tengo yo contra lo
+   que sabe el servidor de todos. */
+import * as servidor from './cuenta.js';
 
 /* Nombres legibles de cada almacén, para el resumen. Son los nombres de
    la INTERFAZ, no los del modelo: 'shifts' se llama Turno en la base y en
@@ -46,6 +50,18 @@ const ETIQUETAS = {
   sales: 'Ventas',
   saleItems: 'Líneas vendidas',
   movements: 'Movimientos',
+};
+
+/* Lo mismo para lo que hay del otro lado. Es la misma familia de
+   números a propósito: puestos uno debajo del otro, la comparación
+   —¿está todo arriba?— se hace sola y sin explicar nada. */
+const ETIQUETAS_SERVIDOR = {
+  bandas: 'Bandas',
+  productos: 'Productos',
+  eventos: 'Eventos',
+  ventas: 'Ventas',
+  movimientos: 'Movimientos',
+  operaciones: 'Operaciones',
 };
 
 export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
@@ -64,6 +80,9 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
   let errorLogin = null;
   // El historial local y si ya se ofreció subirlo.
   let hist = { resumen: null, hecho: null, rechazado: false, subiendo: false, avance: null, mensaje: null };
+  /* Lo que el servidor sabe de la cuenta: sus equipos y lo que quedó
+     guardado allá. 'sin-pedir' | 'pidiendo' | 'ok' | 'falla'. */
+  let enElServidor = { estado: 'sin-pedir' };
   // Resultado de los chequeos; null mientras no hayan corrido nunca.
   let checks = null;
 
@@ -79,9 +98,27 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
       rechazado: Boolean(await historial.fueRechazado()),
     };
     pintar();
-    // Al final y sin bloquear lo demás: el chequeo de modo offline puede
-    // tardar, y el resto del panel no tiene por qué esperarlo.
-    await diagnosticar();
+    /* Al final y sin bloquear lo demás: el diagnóstico y la consulta a
+       la cuenta salen a la red, y todo lo anterior es local. Las dos a
+       la vez porque son independientes; en serie, el panel tardaría la
+       suma de las dos esperas. */
+    await Promise.all([diagnosticar(), consultarServidor()]);
+  }
+
+  /* Lo que el servidor sabe de la cuenta. Se pide al abrir el panel y
+     nada más: no hay temporizador ni reintento. Es una pantalla que se
+     mira un rato y se cierra, y lo que muestra no cambia solo. */
+  async function consultarServidor() {
+    if (!cuenta) { enElServidor = { estado: 'sin-pedir' }; return; }
+
+    enElServidor = { estado: 'pidiendo' };
+    pintar();
+
+    const r = await servidor.traer();
+    enElServidor = r.ok
+      ? { estado: 'ok', datos: r.datos }
+      : { estado: 'falla', mensaje: r.mensaje };
+    pintar();
   }
 
   /* Los chequeos se rehacen cada vez que se abre el panel, no una sola vez
@@ -113,7 +150,16 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
      baje a la vista en vez de quedarse en el número de cuando se abrió el
      panel. Es lo único que hace visible que la sincronización existe. */
   envio.alCambiar(() => { sinc = envio.verEstado(); pintar(); });
-  sesion.alCambiar(() => { sesion.actual().then((c) => { cuenta = c; pintar(); }); });
+  /* Entrar y salir repintan, y además vuelven a preguntarle al
+     servidor: recién iniciada la sesión hay algo que preguntar y antes
+     no lo había, y al salir lo que se mostraba deja de ser de nadie. */
+  sesion.alCambiar(() => {
+    sesion.actual().then((c) => {
+      cuenta = c;
+      pintar();
+      return consultarServidor();
+    });
+  });
 
   function pintar() {
     contenedor.replaceChildren(...[
@@ -343,6 +389,7 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
       sinc.ultimoError ? el('p', { class: 'aviso-error', role: 'alert', text: sinc.ultimoError }) : null,
 
       bloqueHistorial(),
+      bloqueServidor(),
 
       el('div', { class: 'form-acciones' }, [
         el('button', { class: 'btn', text: 'Cerrar sesión en este equipo', onclick: async () => {
@@ -352,6 +399,144 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
         } }),
       ]),
     ].filter(Boolean);
+  }
+
+  /* ------------------------------------------------------------
+     Lo que el servidor sabe de la cuenta (§4.25)
+     ------------------------------------------------------------
+     Los equipos del sello con lo que reportó el último latido de cada
+     uno, y lo que quedó guardado del otro lado.
+
+     Todavía NO es el panel del §4.25, que se lee desde el celular y a
+     treinta cuadras: para eso hace falta una identidad que no sea una
+     caja (el operador del §4.12, Fase 2), porque entrar desde el
+     teléfono con la cuenta del sello registraría ese teléfono como un
+     equipo más — un notebook fantasma en la lista que existe justo para
+     contar notebooks.
+
+     Lo que sí contesta, con la identidad que ya hay, son las mismas
+     preguntas desde un equipo que entró. Con dos cajas en un evento,
+     parado en una se ve cómo va la otra.
+     ------------------------------------------------------------ */
+  function bloqueServidor() {
+    if (enElServidor.estado === 'pidiendo') {
+      return el('p', { class: 'ayuda', text: 'Consultando la cuenta…' });
+    }
+
+    /* Sin señal esto no se puede contestar, y sin señal es el estado
+       normal de un evento: no hay nada roto, hay menos información. Una
+       línea gris, no un aviso rojo, y el resto del panel sigue — todo lo
+       demás que muestra es local. */
+    if (enElServidor.estado === 'falla') {
+      return el('p', { class: 'ayuda', text: enElServidor.mensaje });
+    }
+    if (enElServidor.estado !== 'ok') return null;
+
+    const datos = enElServidor.datos;
+
+    return el('div', { class: 'bloque-servidor' }, [
+      el('h4', { class: 'form-titulo', text: 'Los equipos de la cuenta' }),
+      ...datos.equipos.map(filaEquipo),
+
+      el('h4', { class: 'form-titulo', text: 'Lo que hay en el servidor' }),
+      el('div', { class: 'conteos' }, Object.entries(ETIQUETAS_SERVIDOR).map(([clave, etiqueta]) =>
+        el('div', { class: 'conteo' }, [
+          el('span', { class: 'conteo-num', text: String(datos.guardado[clave] ?? 0) }),
+          el('span', { class: 'conteo-label', text: etiqueta }),
+        ]))),
+
+      /* El renglón que evita la lectura equivocada. Los eventos y las
+         ventas de arriba salen de la importación del historial; lo que
+         pasa desde que este equipo entró se apila como operaciones y
+         todavía nadie las aplica (eso es la Fase 3). Sin esta línea, un
+         sello que vendió una noche entera vería los mismos cinco eventos
+         de siempre y concluiría —razonablemente— que no subió nada. */
+      el('p', { class: 'fila-sub', text: datos.guardado.ultimaOperacion
+        ? `Última operación recibida ${servidor.hace(datos.guardado.ultimaOperacion)}.`
+        : 'Todavía no llegó ninguna operación.' }),
+
+      ...(datos.eventos.length > 0 ? [
+        el('h4', { class: 'form-titulo', text: 'Los últimos eventos' }),
+        ...datos.eventos.map(filaEvento),
+      ] : []),
+    ]);
+  }
+
+  /* Un equipo, con lo que dijo su último latido.
+
+     EL PUNTO MIRA LO QUE EL EQUIPO REPORTÓ, no hace cuánto lo reportó.
+     Un notebook apagado desde el jueves está perfecto: los eventos son
+     los sábados. Si el color dependiera del silencio, este panel estaría
+     en ámbar todos los lunes y el ámbar dejaría de querer decir algo.
+     Cuándo se lo vio por última vez está en el texto, que es donde se
+     lee sin que parezca una alarma. */
+  function filaEquipo(equipo) {
+    const salud = equipo.salud ?? null;
+    const problemas = salud?.chequeos?.problemas ?? [];
+    const pendientes = salud?.pendientes ?? null;
+
+    const atencion = equipo.revocado
+      || Boolean(salud?.trabada)
+      || pendientes > 0
+      || problemas.length > 0;
+
+    /* Gris —y no verde— para el que nunca latió: no dijo que está bien,
+       no dijo nada. Entró antes de que el latido existiera, o entró y se
+       cerró sin llegar a mandar el primero. */
+    const punto = (salud || equipo.revocado)
+      ? (atencion ? 'punto-alerta' : 'punto-ok')
+      : 'punto-apagado';
+
+    const detalle = [
+      servidor.version(equipo.version),
+      salud?.instalada ? 'instalada' : null,
+      pendientes === null ? null : (pendientes === 0 ? 'al día' : `${pendientes} sin subir`),
+      espacioLibre(salud?.espacio),
+      servidor.hace(equipo.vistoEn),
+    ].filter(Boolean).join(' · ');
+
+    const esteEquipo = equipo.id === cuenta?.dispositivoId;
+
+    return el('div', { class: 'auto-estado' }, [
+      el('span', { class: `punto-estado ${punto}`, 'aria-hidden': 'true' }),
+      el('div', {}, [
+        el('div', { text: (equipo.nombre || 'Equipo sin nombre') + (esteEquipo ? ' · este equipo' : '') }),
+        el('div', { class: 'fila-sub', text: detalle || 'Todavía no reportó nada.' }),
+        equipo.revocado
+          ? el('div', { class: 'fila-sub', text: 'Dado de baja: no puede subir ni volver a entrar.' })
+          : null,
+        salud?.trabada
+          ? el('div', { class: 'fila-sub', text: `Cola trabada: ${salud.trabada}` })
+          : null,
+        problemas.length > 0
+          ? el('div', { class: 'fila-sub', text: `Diagnóstico: ${problemas.map((p) => p.titulo).join(', ')}` })
+          : null,
+      ].filter(Boolean)),
+    ]);
+  }
+
+  /* El espacio se dice como lo que QUEDA y no como lo usado: la pregunta
+     de antes de salir es "¿aguanta la noche?", no "¿cuánto pesa la
+     base?". En GB arriba del giga, porque «58412 MB» no se lee. */
+  function espacioLibre(espacio) {
+    if (!espacio?.totalMB) return null;
+    const libres = espacio.totalMB - (espacio.usadoMB ?? 0);
+    return libres >= 1024 ? `${Math.round(libres / 1024)} GB libres` : `${libres} MB libres`;
+  }
+
+  /* Un evento, con lo VENDIDO y no con el arqueo: el arqueo lo arma el
+     informe con el efectivo inicial, la comisión y las devoluciones por
+     medio de pago, y calcularlo en un segundo lugar es la forma
+     garantizada de que algún día los dos números no coincidan. */
+  function filaEvento(evento) {
+    const cuando = evento.abiertoEn
+      ? new Date(evento.abiertoEn).toLocaleDateString('es-CL')
+      : null;
+
+    return el('div', { class: 'linea-calculo' }, [
+      el('span', { text: `${evento.titulo || cuando || 'Evento'}${evento.cerradoEn ? '' : ' · abierto'}` }),
+      el('span', { class: 'precio', text: `${evento.ventas} venta(s) · ${formatearCLP(evento.vendido)}` }),
+    ]);
   }
 
   function bloqueAutomatico() {

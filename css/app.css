@@ -1266,6 +1266,19 @@ body {
 }
 .punto-ok     { background: var(--ok); }
 .punto-alerta { background: var(--warn); }
+/* Un equipo que nunca reportó: no dijo que está bien, no dijo nada. Un
+   punto verde ahí sería afirmar algo que el servidor no sabe. */
+.punto-apagado { background: var(--border-soft); }
+
+/* Lo que el servidor sabe de la cuenta, dentro del bloque de
+   Sincronización. La línea de arriba lo separa de la sesión de ESTE
+   equipo, que es local y no depende de nadie: son dos cosas distintas
+   en la misma tarjeta. */
+.bloque-servidor {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
 
 /* Respeta a quien configuro su sistema para reducir animaciones
    (mareos, epilepsia fotosensible). Es una linea y es lo correcto. */

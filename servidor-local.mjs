@@ -65,6 +65,7 @@ const FUNCIONES = {
   '/api/operaciones': (await import('./netlify/functions/operaciones.mjs')).default,
   '/api/historial':   (await import('./netlify/functions/historial.mjs')).default,
   '/api/latido':      (await import('./netlify/functions/latido.mjs')).default,
+  '/api/cuenta':      (await import('./netlify/functions/cuenta.mjs')).default,
 };
 
 const TIPOS = {

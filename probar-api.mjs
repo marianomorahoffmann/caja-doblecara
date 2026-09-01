@@ -60,6 +60,8 @@ const uuid = () => crypto.randomUUID();
 const { default: sesion } = await import('./netlify/functions/sesion.mjs');
 const { default: operaciones } = await import('./netlify/functions/operaciones.mjs');
 const { default: latido } = await import('./netlify/functions/latido.mjs');
+const { default: historial } = await import('./netlify/functions/historial.mjs');
+const { default: cuenta } = await import('./netlify/functions/cuenta.mjs');
 
 /* Cada bloque de pruebas usa su propia IP. Sin eso se pisarían: el
    límite de intentos cuenta por dirección además de por usuario, así que
@@ -121,7 +123,15 @@ async function limpiar() {
    error de Postgres y haría falta leerlo entero para entender que lo
    único que pasa es que falta correr un archivo de sql/. */
 async function exigirEsquema() {
-  const necesarias = ['sello', 'dispositivo', 'operacion', 'intento_login'];
+  /* Las de sql/04 entran a la lista desde que se prueban /api/historial
+     y /api/cuenta: sin ellas las pruebas fallarían con un error crudo de
+     Postgres, que es exactamente lo que esta función existe para
+     evitar. */
+  const necesarias = [
+    'sello', 'dispositivo', 'operacion', 'intento_login',
+    'banda', 'producto', 'variante', 'evento', 'venta', 'venta_item',
+    'movimiento', 'importacion',
+  ];
   const hay = (await sql`
     select table_name from information_schema.tables
      where table_schema = 'public' and table_name = any(${necesarias})`
@@ -362,6 +372,141 @@ try {
     && trasBasura.chequeos.problemas[0].id.length === 40,
     JSON.stringify(trasBasura).slice(0, 200));
 
+  /* --- El historial y la cuenta (§4.21, §4.25) ----------------- */
+  titulo('POST /api/historial + GET /api/cuenta');
+
+  comprobar('la cuenta sin token da 401',
+    (await llamar(cuenta, {}, { metodo: 'GET' })).estado === 401);
+
+  /* El único endpoint con token que es GET, así que vale probar el otro
+     lado: que por POST no conteste. Un endpoint que acepta cualquier
+     verbo es uno que algún día va a recibir un cuerpo y hacer algo
+     con él. */
+  comprobar('y por POST da 405: este solo lee',
+    (await llamar(cuenta, {}, { token: tokenA })).estado === 405);
+
+  const bandaId = uuid();
+  const productoId = uuid();
+  const varianteId = uuid();
+  const eventoViejo = uuid();
+  const ventaVigente = uuid();
+  const ventaAnulada = uuid();
+  const ahora = new Date().toISOString();
+
+  /* Un evento entero como lo manda js/historial.js: el turno, sus ventas
+     con las líneas de cada una, su bitácora, y el catálogo aparte. Se
+     arma una sola vez para poder mandarlo DOS veces y comprobar que la
+     segunda no duplica nada. */
+  const elHistorial = {
+    catalogo: {
+      bandas: [
+        { id: bandaId, name: 'Banda de prueba', slug: 'banda-de-prueba', active: true, createdAt: ahora },
+      ],
+      productos: [
+        { id: productoId, bandId: bandaId, name: 'Polera', slug: 'polera', basePrice: 12000, type: 'SHIRT', active: true, createdAt: ahora, updatedAt: ahora },
+      ],
+      variantes: [
+        { id: varianteId, productId: productoId, size: 'M', stock: 5, priceOverride: null },
+      ],
+    },
+    eventos: [{
+      turno: {
+        id: eventoViejo, title: 'Tocata de prueba',
+        openedAt: ahora, closedAt: ahora,
+        openingFloat: 50000, cardFeePct: 2.95,
+        countedCash: 74000, difference: 0,
+        bandOrder: [bandaId], openingStock: [], closingStock: [],
+      },
+      ventas: [
+        {
+          venta: { id: ventaVigente, total: 12000, payments: [{ method: 'CASH', amount: 12000 }], createdAt: ahora },
+          items: [{
+            id: uuid(), saleId: ventaVigente,
+            productId: productoId, variantId: varianteId,
+            productName: 'Polera', productType: 'SHIRT', variantDescription: 'M',
+            bandName: 'Banda de prueba', bandId: bandaId,
+            quantity: 1, unitPrice: 12000,
+          }],
+        },
+        {
+          // Anulada por ERROR: nunca ocurrió, así que no cuenta ni suma.
+          venta: { id: ventaAnulada, total: 9000, payments: [{ method: 'CASH', amount: 9000 }], createdAt: ahora, voidedAt: ahora, voidReason: 'ERROR', refunds: [] },
+          items: [],
+        },
+      ],
+      movimientos: [{
+        id: uuid(), tipo: 'STOCK', productName: 'Polera', bandName: 'Banda de prueba',
+        talla: 'M', desde: '5', hasta: '4', motivo: 'faltó una', createdAt: ahora,
+      }],
+    }],
+  };
+
+  const subeHistorial = await llamar(historial, elHistorial, { token: tokenA });
+  comprobar('el historial de un equipo entra',
+    subeHistorial.estado === 200 && subeHistorial.cuerpo?.eventos === 1 && subeHistorial.cuerpo?.ventas === 2,
+    JSON.stringify(subeHistorial));
+  comprobar('y trae el catálogo, porque el sello no tenía ninguno',
+    subeHistorial.cuerpo?.catalogo === 'importado', JSON.stringify(subeHistorial.cuerpo));
+
+  const otraVezHistorial = await llamar(historial, elHistorial, { token: tokenA });
+  comprobar('subirlo de nuevo no duplica nada: se puede reintentar sin miedo',
+    otraVezHistorial.estado === 200 && otraVezHistorial.cuerpo?.eventos === 0 && otraVezHistorial.cuerpo?.ventas === 0,
+    JSON.stringify(otraVezHistorial.cuerpo));
+  comprobar('y el catálogo de la segunda vez se ignora',
+    otraVezHistorial.cuerpo?.catalogo === 'ya-estaba',
+    'lo decide el servidor, no la pantalla');
+
+  const vista = await llamar(cuenta, {}, { metodo: 'GET', token: tokenA });
+  comprobar('la cuenta contesta, con el nombre del sello',
+    vista.estado === 200 && vista.cuerpo?.sello === 'Sello A de prueba',
+    JSON.stringify(vista).slice(0, 200));
+
+  comprobar('y dice qué quedó guardado del otro lado',
+    vista.cuerpo?.guardado?.eventos === 1
+    && vista.cuerpo?.guardado?.ventas === 2
+    && vista.cuerpo?.guardado?.bandas === 1
+    && vista.cuerpo?.guardado?.productos === 1
+    && vista.cuerpo?.guardado?.movimientos === 1,
+    JSON.stringify(vista.cuerpo?.guardado));
+
+  /* Las operaciones van aparte de los eventos a propósito: hoy nadie las
+     aplica a esas tablas (Fase 3), así que son la única señal de que lo
+     que pasó DESPUÉS del login llegó. */
+  comprobar('cuenta las operaciones recibidas y cuándo llegó la última',
+    vista.cuerpo?.guardado?.operaciones > 0 && Boolean(vista.cuerpo?.guardado?.ultimaOperacion),
+    JSON.stringify(vista.cuerpo?.guardado));
+
+  const [elEvento] = vista.cuerpo?.eventos ?? [];
+  comprobar('el evento trae lo vendido, sin contar la venta anulada',
+    elEvento?.ventas === 1 && elEvento?.vendido === 12000,
+    JSON.stringify(elEvento));
+
+  const equipoEnLaLista = (vista.cuerpo?.equipos ?? []).find((e) => e.id === equipoA);
+  comprobar('el equipo aparece con el nombre que le puso una persona',
+    equipoEnLaLista?.nombre === 'la caja de la barra', JSON.stringify(equipoEnLaLista));
+  comprobar('y con lo que reportó su último latido',
+    equipoEnLaLista?.salud?.pendientes === 0 && equipoEnLaLista?.version === 'caja-doblecara-v63',
+    JSON.stringify(equipoEnLaLista?.salud));
+
+  /* La llave de otro equipo no es asunto de nadie. Se busca la huella en
+     el JSON ENTERO y no en un campo llamado token_hash: lo que hay que
+     impedir no es ese nombre, es que la llave salga por acá con
+     cualquier nombre. */
+  const [{ huella }] = await sql`
+    select token_hash as huella from dispositivo where id = ${equipoA}`;
+  comprobar('la respuesta no lleva la huella de ningún token',
+    !JSON.stringify(vista.cuerpo).includes(huella));
+
+  const vistaB = await llamar(cuenta, {}, { metodo: 'GET', token: tokenB });
+  comprobar('un sello no ve los equipos del otro',
+    (vistaB.cuerpo?.equipos ?? []).every((e) => e.id !== equipoA),
+    JSON.stringify(vistaB.cuerpo?.equipos));
+  comprobar('ni sus eventos ni su catálogo',
+    (vistaB.cuerpo?.eventos ?? []).length === 0
+    && vistaB.cuerpo?.guardado?.productos === 0
+    && vistaB.cuerpo?.guardado?.eventos === 0,
+    JSON.stringify(vistaB.cuerpo?.guardado));
+
   /* --- El aislamiento (§4.11) ---------------------------------- */
   titulo('Aislamiento por sello (§4.11)');
 
@@ -406,6 +551,8 @@ try {
   const revocadoSube = await llamar(operaciones, { operaciones: lote }, { token: tokenA });
   comprobar('un equipo revocado tampoco late',
     (await llamar(latido, { pendientes: 0 }, { token: tokenA })).estado === 401);
+  comprobar('ni puede mirar la cuenta',
+    (await llamar(cuenta, {}, { metodo: 'GET', token: tokenA })).estado === 401);
   comprobar('un equipo revocado no puede subir', revocadoSube.estado === 401);
 
   const revocadoEntra = await llamar(sesion, {

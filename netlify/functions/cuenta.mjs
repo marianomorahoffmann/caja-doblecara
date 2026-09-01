@@ -1,0 +1,161 @@
+/* ============================================================
+   GET /api/cuenta — qué sabe el servidor de esta cuenta
+   ------------------------------------------------------------
+   Lo que hasta ahora solo se podía averiguar con una consulta a mano en
+   Neon: qué equipos tiene el sello y cómo está cada uno, y qué guardó
+   el servidor de lo que le subieron (SINCRONIZACION.md §4.25).
+
+   Pide, con Authorization: Bearer <token>. No recibe nada más: quién
+   pregunta sale del token y de ningún otro lado (§4.11).
+
+   ------------------------------------------------------------
+   Es de LECTURA, y por eso es el único endpoint con token que es GET
+   ------------------------------------------------------------
+   El resto son POST por una razón concreta, escrita en http.mjs: un GET
+   puede dispararlo un link, un preload o un crawler, y ninguno de esos
+   tiene que poder crear una sesión ni escribir operaciones. Acá no hay
+   nada que escribir. Un GET accidental sin cabecera es un 401 y se
+   terminó, igual que /api/salud, que también es GET.
+
+   ------------------------------------------------------------
+   Esto NO es todavía el panel del §4.25
+   ------------------------------------------------------------
+   Aquel se lee desde el celular, a treinta cuadras, y ahí está su
+   gracia: es la revisión de antes de salir. Para eso hace falta una
+   identidad que NO sea una caja —el rol de operador del §4.12— porque
+   con la que hay hoy, entrar desde el teléfono lo registraría como un
+   equipo más del sello: un notebook fantasma en la lista que existe
+   justamente para contar notebooks. Eso es la Fase 2.
+
+   Lo que sí se puede hacer con la identidad que ya existe es contestar
+   las mismas preguntas desde un equipo que ya entró. Y no es poco: con
+   dos cajas en un evento, parado en una se ve cómo va la otra.
+
+   ------------------------------------------------------------
+   Los eventos salen de las tablas; las operaciones son un número
+   ------------------------------------------------------------
+   Y la diferencia importa para leer bien lo que muestra.
+
+   'evento' y 'venta' hoy las llena UNA sola cosa: la importación del
+   historial (§4.21). Lo que pasa desde que un equipo inició sesión se
+   apila en 'operacion' y nadie lo aplica todavía — eso es la Fase 3.
+
+   Así que un evento que está ocurriendo ahora mismo NO aparece en la
+   lista de eventos: aparece como operaciones que llegaron. Por eso el
+   contador va igual de visible que la lista. Sin él, un sello que subió
+   su historial y después vendió una noche entera vería cinco eventos
+   viejos y ninguna señal de la noche que acaba de pasar, y la
+   conclusión razonable —y equivocada— sería que no subió nada.
+   ============================================================ */
+
+import { conectar } from '../../servidor/base.mjs';
+import { autenticar } from '../../servidor/auth.mjs';
+import { json, error, exigirGet, fallaInterna } from '../../servidor/http.mjs';
+
+/* Los últimos diez y no todos. Es una lista que se mira, no un informe:
+   lo que se quiere saber es si están los de siempre y cómo viene el de
+   anoche. El histórico completo se lee en la app, que lo tiene entero. */
+const MAX_EVENTOS = 10;
+
+export default async (peticion) => {
+  const noEsGet = exigirGet(peticion);
+  if (noEsGet) return noEsGet;
+
+  try {
+    const quien = await autenticar(peticion);
+    if (!quien) return error('Token inválido o equipo dado de baja.', 401);
+
+    const sql = conectar();
+    const sello = quien.selloId;
+
+    /* Las tres en una transacción: el driver HTTP de Neon las manda en
+       un solo viaje. Sueltas serían tres idas y vueltas a us-east-1 para
+       pintar una pantalla — la clase de cosa que hace que un panel se
+       sienta lento sin que ninguna consulta sea lenta. */
+    const [[guardado], equipos, eventos] = await sql.transaction([
+      /* Cada subconsulta con su where propio. Podrían salir de joins,
+         pero §4.11 dice que el aislamiento es una condición de CADA
+         consulta: con el sello_id al lado, olvidarse del filtro es una
+         consulta que no compila contra la costumbre del resto del
+         código. */
+      sql`
+        select
+          (select nombre from sello where id = ${sello})                     as sello,
+          (select count(*)::int from banda      where sello_id = ${sello})   as bandas,
+          (select count(*)::int from producto   where sello_id = ${sello})   as productos,
+          (select count(*)::int from variante   where sello_id = ${sello})   as variantes,
+          (select count(*)::int from evento     where sello_id = ${sello})   as eventos,
+          (select count(*)::int from venta      where sello_id = ${sello})   as ventas,
+          (select count(*)::int from movimiento where sello_id = ${sello})   as movimientos,
+          (select count(*)::int from operacion  where sello_id = ${sello})   as operaciones,
+          (select max(recibida_en) from operacion where sello_id = ${sello}) as ultima_operacion`,
+
+      /* El token_hash NO se selecciona, y no es un olvido afortunado:
+         esta respuesta la lee cualquier equipo del sello, y la llave de
+         otro equipo no es asunto suyo. Las columnas van por nombre
+         justamente para que agregar una a la tabla no la publique acá. */
+      sql`
+        select id, nombre, plataforma, version, visto_en, revocado, salud
+          from dispositivo
+         where sello_id = ${sello}
+         order by visto_en desc nulls last`,
+
+      /* Se cuentan y se suman las ventas VIGENTES. El servidor no
+         recalcula el arqueo —eso lo hace el informe, con el efectivo
+         inicial, la comisión y las devoluciones por medio de pago— y
+         reproducir esa aritmética acá sería el segundo lugar donde se
+         calcula la misma plata, o sea la garantía de que algún día digan
+         cosas distintas. Esto es "cuánto se vendió", la columna del
+         boceto del §4.25, y nada más que eso. */
+      sql`
+        select e.id, e.titulo, e.abierto_en, e.cerrado_en,
+               (count(v.id) filter (where v.anulada_en is null))::int as ventas,
+               (coalesce(sum(v.total) filter (where v.anulada_en is null), 0))::int as vendido
+          from evento e
+          left join venta v on v.evento_id = e.id and v.sello_id = ${sello}
+         where e.sello_id = ${sello}
+         group by e.id
+         order by e.abierto_en desc nulls last
+         limit ${MAX_EVENTOS}`,
+    ]);
+
+    return json({
+      sello: guardado.sello,
+
+      equipos: equipos.map((d) => ({
+        id: d.id,
+        nombre: d.nombre,
+        plataforma: d.plataforma,
+        version: d.version,
+        vistoEn: d.visto_en,
+        revocado: d.revocado,
+        /* Lo último que reportó el latido, tal como lo armó el servidor
+           (ver latido.mjs). Null si ese equipo todavía no latió nunca:
+           entró antes de que el latido existiera, o entró y se cerró. */
+        salud: d.salud,
+      })),
+
+      guardado: {
+        bandas: guardado.bandas,
+        productos: guardado.productos,
+        variantes: guardado.variantes,
+        eventos: guardado.eventos,
+        ventas: guardado.ventas,
+        movimientos: guardado.movimientos,
+        operaciones: guardado.operaciones,
+        ultimaOperacion: guardado.ultima_operacion,
+      },
+
+      eventos: eventos.map((e) => ({
+        id: e.id,
+        titulo: e.titulo,
+        abiertoEn: e.abierto_en,
+        cerradoEn: e.cerrado_en,
+        ventas: e.ventas,
+        vendido: e.vendido,
+      })),
+    });
+  } catch (err) {
+    return fallaInterna(err, 'GET /api/cuenta');
+  }
+};

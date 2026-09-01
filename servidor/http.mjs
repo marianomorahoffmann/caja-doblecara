@@ -44,6 +44,18 @@ export function exigirPost(peticion) {
     : error('Este endpoint solo acepta POST.', 405);
 }
 
+/* Y su contrario, para el único endpoint con token que solo LEE
+   (/api/cuenta). La regla de arriba no es "POST porque sí": es que un
+   GET lo puede disparar un link, un preload o un crawler, y ninguno de
+   esos tiene que poder crear una sesión ni escribir operaciones. Donde
+   no hay nada que escribir, ese argumento no aplica — /api/salud
+   también es GET, y por lo mismo. */
+export function exigirGet(peticion) {
+  return peticion.method === 'GET'
+    ? null
+    : error('Este endpoint solo acepta GET.', 405);
+}
+
 /* Lee el cuerpo como JSON. Devuelve { datos } o { fallo }, en vez de
    lanzar: un cuerpo mal formado es una respuesta 400 normal y no un
    error del servidor. Con un throw suelto, un cliente con un bug

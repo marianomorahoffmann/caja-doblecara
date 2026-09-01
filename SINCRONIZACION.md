@@ -954,12 +954,55 @@ un `net::ERR_ABORTED` en la consola por cada llamada que salió bien.
 `envio.js` lo tenía desde 1d. Un error falso cada quince segundos es la
 mejor forma de que nadie mire la consola el día que haya uno de verdad.
 
-**1g en adelante** — sin empezar.
+**1g · Algo que lea todo esto** — hecha a medias, y lo que falta es la
+mitad delicada.
 
-- **Hacer obligatorio el login** (§4.9). Es el despliegue delicado: con
-  internet y lejos de cualquier evento.
-- El panel que lee todo esto (§4.25). Hoy el latido y la importación
-  escriben, y lo único que los lee es una consulta a mano.
+- [x] `GET /api/cuenta` y el bloque «Lo que hay en el servidor», en
+      Configuración: los equipos del sello con su último latido, lo que
+      quedó guardado allá y los últimos eventos con lo vendido. Hasta
+      acá, el latido y la importación escribían y lo único que los leía
+      era una consulta a mano en Neon.
+- [x] `probar-api.mjs` estrena de paso `/api/historial`, que no tenía
+      ninguna prueba automática: se sube un evento con su catálogo, se
+      sube de nuevo y se comprueba que no duplicó nada. 64
+      comprobaciones.
+- [ ] **Hacer obligatorio el login** (§4.9). Es el despliegue delicado:
+      con internet y lejos de cualquier evento.
+
+**No es todavía el panel del §4.25, y lo que falta es la identidad.**
+Aquel se lee desde el celular, a treinta cuadras, y ahí está su gracia.
+Para eso hace falta alguien que NO sea una caja —el operador del §4.12—
+porque con la identidad que hay hoy, entrar desde el teléfono lo
+registraría como un equipo más del sello: un notebook fantasma en la
+lista que existe justamente para contar notebooks. Lo que sí se puede
+con lo que ya existe es contestar las mismas preguntas desde un equipo
+que entró, y con dos cajas en un evento eso no es poco: parado en una se
+ve cómo va la otra.
+
+**Los eventos salen de las tablas; las operaciones son un número.** Y la
+diferencia hay que decirla, porque se lee mal. `evento` y `venta` las
+llena una sola cosa: la importación del historial. Lo que pasa desde que
+un equipo inició sesión se apila en `operacion` y nadie lo aplica —eso es
+la Fase 3—, así que un evento en curso no aparece en la lista de eventos:
+aparece como operaciones recibidas. De ahí que el contador vaya igual de
+visible, con la fecha de la última. Sin él, un sello que subió su
+historial y después vendió una noche entera vería cinco eventos viejos y
+ninguna señal de anoche, y la conclusión razonable —y equivocada— sería
+que no subió nada.
+
+**El punto de color mira lo que el equipo reportó, no su silencio.** Un
+notebook apagado desde el jueves está perfecto: los eventos son los
+sábados. Si el color dependiera de hace cuánto se lo vio, este panel
+estaría en ámbar todos los lunes y el ámbar dejaría de querer decir algo.
+Cuándo se lo vio va en el texto, que es donde se lee sin parecer una
+alarma. Gris —y no verde— para el que nunca latió: no dijo que está bien,
+no dijo nada.
+
+**Y el endpoint es GET, el único con token que lo es.** El resto son POST
+por una razón concreta: un GET lo puede disparar un link, un preload o un
+crawler, y ninguno de esos tiene que poder crear una sesión ni escribir
+operaciones. Donde no hay nada que escribir ese argumento no aplica —
+`/api/salud` también es GET, y por lo mismo.
 
 **Lo que 1d dejó decidido:**
 
@@ -1013,6 +1056,10 @@ maquinaria —identidad, cola, reintento, autenticación, aislamiento— que tod
 las demás dan por hecha.
 
 ### Fase 2 · El panel: entrar a un sello y ver su estado
+
+La lectura ya existe: `GET /api/cuenta` (Fase 1g) contesta el estado de
+un sello. Lo que falta es **quién pregunta** — una identidad que no sea
+una caja — y las pantallas para varios sellos.
 
 - El rol de **operador** (§4.12), separado de las cuentas de sello, con
   registro de cuándo entra a uno ajeno.

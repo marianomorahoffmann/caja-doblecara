@@ -143,6 +143,35 @@ porque el motor de envío todavía no existe.
   respaldo convertiría restaurar un `.json` en una forma de **empujar**
   operaciones viejas al servidor, que es justo lo que §4.22 prohíbe.
 
+**Lo que el servidor sabe de la cuenta (`js/cuenta.js`).** Dentro del
+bloque de Sincronización, con sesión iniciada: los equipos del sello con
+lo que reportó el último latido de cada uno, lo que quedó guardado del
+otro lado y los últimos eventos con lo vendido. Lo alimenta `GET
+/api/cuenta`, el único endpoint con token que no es POST — porque solo
+lee, igual que `/api/salud`.
+- **No es todavía el panel del §4.25**, que se lee desde el celular y a
+  treinta cuadras. Para eso hace falta una identidad que **no sea una
+  caja** (el operador, Fase 2): con la que hay hoy, entrar desde el
+  teléfono registraría ese teléfono como un equipo más del sello — un
+  notebook fantasma en la lista que existe justo para contar notebooks.
+  Lo que sí contesta son las mismas preguntas desde un equipo que ya
+  entró, que con dos cajas en un evento no es poco.
+- **Los eventos salen de las tablas; las operaciones son un número.**
+  `evento` y `venta` las llena solo la importación del historial; lo que
+  pasa desde el login se apila en `operacion` y todavía nadie lo aplica.
+  Así que un evento en curso **no** aparece en la lista: aparece como
+  operaciones recibidas. Por eso ese contador va igual de visible, y con
+  la fecha de la última: sin él, quien vendió una noche entera vería los
+  mismos eventos de siempre y concluiría que no subió nada.
+- **El punto de color mira lo que el equipo REPORTÓ, no hace cuánto.**
+  Un notebook apagado desde el jueves está perfecto: los eventos son los
+  sábados. Si el color dependiera del silencio, el panel estaría en ámbar
+  todos los lunes. Gris para el que nunca latió — no dijo que está bien,
+  no dijo nada.
+- **Falla en silencio.** Sin señal no se puede contestar, y sin señal es
+  el estado que esta app está hecha para aguantar: una línea gris, y el
+  resto del panel —que es todo local— sigue igual.
+
 **El diagnóstico se revisa en Configuración, pero corre al arrancar.**
 Los siete chequeos (`js/diagnostico.js`) son lo que se mira *antes* de
 salir a un evento, así que viven en el panel de configuración junto a los
@@ -607,6 +636,7 @@ js/tipos-de-operacion.js  los tipos, compartidos con el servidor
 js/red.js               la única puerta a la red: esperas y la perilla ?red=
 js/dispositivo.js       quién es este equipo: su id, su nombre, su versión
 js/sesion.js            la cuenta del sello en este equipo: entrar y salir
+js/cuenta.js            la cuenta entera según el servidor: equipos y lo que guardó
 js/envio.js             el motor que vacía la bandeja contra el servidor
 js/historial.js         subir a la cuenta lo que este equipo ya tenía (§4.21)
 js/latido.js            cada cinco minutos: cómo está este equipo (§4.25)
@@ -630,7 +660,8 @@ img/                    assets usados por la app
 icons/                  íconos PWA generados desde el logo
 marca/                  assets originales de marca (no los usa la app)
 netlify.toml            build del sitio y enrutado de /api/* a las funciones
-netlify/functions/      la API: salud, sesion, operaciones, historial, latido
+netlify/functions/      la API: salud, sesion, operaciones, historial, latido,
+                        cuenta
 package.json            dependencias del SERVIDOR. La app no usa ninguna
 probar-base.mjs         ¿anda la cadena? ¿está el esquema? Lee .env, no publica
 probar-api.mjs          corre los endpoints acá mismo, contra la base de dev
