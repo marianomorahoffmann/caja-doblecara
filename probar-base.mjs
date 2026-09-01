@@ -78,7 +78,12 @@ const esPooled = (() => {
 
 /* Las tablas que sql/01 tiene que haber creado. Si mañana hay un sql/02,
    sus tablas se suman acá: es la lista de "lo que deberia estar puesto". */
-const TABLAS = ['sello', 'dispositivo', 'operacion', 'intento_login'];
+const TABLAS = [
+  'sello', 'dispositivo', 'operacion', 'intento_login',
+  // El historial (sql/04): el estado ya armado, que es lo que lee el panel.
+  'banda', 'producto', 'variante', 'evento', 'venta', 'venta_item',
+  'movimiento', 'importacion',
+];
 
 /* Y los indices que NO vienen con la tabla: los de sql/02 en adelante.
    Van aparte porque su ausencia se nota distinto — todo sigue andando,

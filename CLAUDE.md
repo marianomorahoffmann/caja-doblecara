@@ -608,6 +608,7 @@ js/red.js               la única puerta a la red: esperas y la perilla ?red=
 js/dispositivo.js       quién es este equipo: su id, su nombre, su versión
 js/sesion.js            la cuenta del sello en este equipo: entrar y salir
 js/envio.js             el motor que vacía la bandeja contra el servidor
+js/historial.js         subir a la cuenta lo que este equipo ya tenía (§4.21)
 js/ajustes.js           ajustes de la app: hoy, la última comisión usada
 js/instalar.js          la oferta de instalar la PWA, compartida por dos pantallas
 js/exportar.js          salida de datos: respaldo .json y restauración

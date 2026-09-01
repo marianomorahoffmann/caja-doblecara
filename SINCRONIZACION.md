@@ -18,7 +18,8 @@
 | Fase 1b · El transporte y el chequeo | **hecha** |
 | Fase 1c · El servidor: cuentas y recepción | **hecha**, sin publicar |
 | Fase 1d · La app entra y sube | **hecha**, sin publicar |
-| Fase 1e en adelante | sin empezar |
+| Fase 1e · La importación del historial | **hecha**, sin publicar |
+| Fase 1f en adelante | sin empezar |
 
 **Cómo leerlo.** El §4 son las decisiones y el porqué de cada una; es lo que hay
 que consultar cuando algo del código no se entienda. El §6 es el orden en que se
@@ -873,10 +874,37 @@ campo que los distinga. Y son historia que vale leer: *"este evento se
 reabrió"* dice que el conteo anterior se descartó, y un genérico *"le
 cambiaron unos campos"* lo perdería.
 
-**1e en adelante** — sin empezar.
+**1e · La importación del historial** — hecha.
 
-- **La importación del historial** (§4.21), con su confirmación, y las
-  tablas del estado materializado que la reciben.
+- [x] Las tablas del estado materializado (`sql/04`): `banda`,
+      `producto`, `variante`, `evento`, `venta`, `venta_item`,
+      `movimiento`, más `importacion` para saber qué equipo ya subió.
+- [x] `POST /api/historial`, que las llena. Todo con `ON CONFLICT DO
+      NOTHING`: reintentar no duplica y **nunca pisa** lo que el
+      servidor ya tiene.
+- [x] `js/historial.js` + la oferta en Configuración, **con
+      confirmación** y los números a la vista.
+
+**Qué pasa si se dice que no, que el §4.21 no resolvía.** "Ahora no"
+baja la oferta a un botón en Configuración: no desaparece (un click
+equivocado dejaría al equipo sin poder subir su historial jamás) y no
+vuelve a insistir (un cartel que reaparece en cada arranque se aprende a
+ignorar). El botón queda hasta que se use.
+
+**El servidor decide lo del catálogo, no la pantalla.** El cliente lo
+manda siempre en el primer envío; si el sello ya tiene catálogo, el
+endpoint lo ignora y lo dice (`ya-estaba`). Es la misma jurisprudencia
+del aislamiento: las reglas que importan viven del lado que no se puede
+saltear.
+
+**La marca de "ya importé" vive en los DOS lados.** En `config` local y
+en la tabla `importacion`. Solo local no alcanzaba: restaurar un `.json`
+o limpiar el navegador la borraría y la oferta volvería para algo ya
+hecho — y reimportar, aunque inocuo, subiría de nuevo megabytes que el
+servidor va a descartar uno por uno.
+
+**1f en adelante** — sin empezar.
+
 - Latido con el estado de salud del equipo (§4.25).
 - **Hacer obligatorio el login** (§4.9). Es el despliegue delicado: con
   internet y lejos de cualquier evento.

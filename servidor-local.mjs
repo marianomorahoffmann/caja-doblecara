@@ -63,6 +63,7 @@ const FUNCIONES = {
   '/api/salud':       (await import('./netlify/functions/salud.mjs')).default,
   '/api/sesion':      (await import('./netlify/functions/sesion.mjs')).default,
   '/api/operaciones': (await import('./netlify/functions/operaciones.mjs')).default,
+  '/api/historial':   (await import('./netlify/functions/historial.mjs')).default,
 };
 
 const TIPOS = {

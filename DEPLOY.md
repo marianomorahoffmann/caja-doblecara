@@ -114,6 +114,7 @@ Tres endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
 | `GET /api/salud` | Sin token. Dice que existe, en qué contexto corre y si Postgres responde |
 | `POST /api/sesion` | Usuario y contraseña → un token propio de ese equipo (§4.8). Con límite de intentos: 10 fallos por usuario o 20 por IP en 15 minutos, y quince minutos de espera |
 | `POST /api/operaciones` | Con `Authorization: Bearer`. Recibe la cola de un equipo |
+| `POST /api/historial` | Con `Authorization: Bearer`. La importación del estreno (§4.21): eventos pasados, sus ventas y —si es el primer equipo— el catálogo |
 
 **Probarlos sin publicar:**
 
