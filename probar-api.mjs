@@ -62,6 +62,8 @@ const { default: operaciones } = await import('./netlify/functions/operaciones.m
 const { default: latido } = await import('./netlify/functions/latido.mjs');
 const { default: historial } = await import('./netlify/functions/historial.mjs');
 const { default: cuenta } = await import('./netlify/functions/cuenta.mjs');
+const { default: operadorSesion } = await import('./netlify/functions/operador-sesion.mjs');
+const { default: operadorSellos } = await import('./netlify/functions/operador-sellos.mjs');
 
 /* Cada bloque de pruebas usa su propia IP. Sin eso se pisarían: el
    límite de intentos cuenta por dirección además de por usuario, así que
@@ -71,11 +73,16 @@ const { default: cuenta } = await import('./netlify/functions/cuenta.mjs');
 let siguienteIp = 0;
 const ipNueva = () => `198.51.100.${++siguienteIp}`;
 
-function peticion(cuerpo, { metodo = 'POST', token = null, crudo = null, ip = null } = {}) {
+function peticion(cuerpo, { metodo = 'POST', token = null, crudo = null, ip = null, query = null } = {}) {
   const cabeceras = { 'content-type': 'application/json' };
   if (token) cabeceras.authorization = `Bearer ${token}`;
   if (ip) cabeceras['x-nf-client-connection-ip'] = ip;
-  return new Request('https://prueba.local/api/x', {
+  /* La query importa desde que el operador nombra el sello que mira
+     (§4.12): es el único dato que estos endpoints leen de la URL, y hay
+     que poder probar tanto que llega como que a una caja se le rechaza. */
+  const url = new URL('https://prueba.local/api/x');
+  if (query) for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
+  return new Request(url, {
     method: metodo,
     headers: cabeceras,
     body: metodo === 'POST' ? (crudo ?? JSON.stringify(cuerpo)) : undefined,
@@ -109,12 +116,15 @@ const titulo = (t) => console.log(`\n${t}`);
 async function limpiar() {
   // El cascade se lleva dispositivos y operaciones.
   await sql`delete from sello where usuario like ${PREFIJO + '%'}`;
+  // Y el del operador se lleva sus sesiones y sus accesos, por lo mismo.
+  await sql`delete from operador where usuario like ${PREFIJO + '%'}`;
   // Los contadores del límite no cuelgan de ningún sello, así que hay
   // que barrerlos aparte: los de los usuarios de prueba y los de las
   // direcciones de ejemplo.
   await sql`
     delete from intento_login
      where clave like ${'usuario:' + PREFIJO + '%'}
+        or clave like ${'usuario:operador:' + PREFIJO + '%'}
         or clave like 'ip:198.51.100.%'`;
 }
 
@@ -124,13 +134,14 @@ async function limpiar() {
    único que pasa es que falta correr un archivo de sql/. */
 async function exigirEsquema() {
   /* Las de sql/04 entran a la lista desde que se prueban /api/historial
-     y /api/cuenta: sin ellas las pruebas fallarían con un error crudo de
-     Postgres, que es exactamente lo que esta función existe para
-     evitar. */
+     y /api/cuenta; las de sql/05 desde que existe el operador. Sin
+     ellas las pruebas fallarían con un error crudo de Postgres, que es
+     exactamente lo que esta función existe para evitar. */
   const necesarias = [
     'sello', 'dispositivo', 'operacion', 'intento_login',
     'banda', 'producto', 'variante', 'evento', 'venta', 'venta_item',
     'movimiento', 'importacion',
+    'operador', 'sesion_operador', 'acceso_operador',
   ];
   const hay = (await sql`
     select table_name from information_schema.tables
@@ -506,6 +517,146 @@ try {
     && vistaB.cuerpo?.guardado?.productos === 0
     && vistaB.cuerpo?.guardado?.eventos === 0,
     JSON.stringify(vistaB.cuerpo?.guardado));
+
+  /* --- El operador (§4.12) ------------------------------------- */
+  titulo('El operador: POST /api/operador-sesion + GET /api/operador-sellos');
+
+  const CLAVE_OP = 'clave-de-prueba-' + randomBytes(6).toString('hex');
+  const [elOperador] = await sql`
+    insert into operador (nombre, usuario, clave_hash)
+    values ('Operador de prueba', ${PREFIJO + 'op'}, ${await hashear(CLAVE_OP)})
+    returning id`;
+
+  const ipOp = ipNueva();
+
+  /* Cuántos equipos hay ANTES de que el operador entre. Es la unica
+     forma honesta de comprobar que su login no registra ninguno: contar
+     despues y comparar contra el esquema no prueba nada. */
+  const contarEquipos = async () =>
+    (await sql`select count(*)::int as n from dispositivo`)[0].n;
+  const equiposAntes = await contarEquipos();
+
+  comprobar('con la clave mal, no entra',
+    (await llamar(operadorSesion, { usuario: PREFIJO + 'op', clave: 'no-es' }, { ip: ipOp })).estado === 401);
+
+  const entraOp = await llamar(
+    operadorSesion, { usuario: PREFIJO + 'op', clave: CLAVE_OP }, { ip: ipOp });
+  const tokenOp = entraOp.cuerpo?.token;
+
+  comprobar('con la clave bien, entra y trae token',
+    entraOp.estado === 200 && typeof tokenOp === 'string' && tokenOp.length > 20,
+    JSON.stringify(entraOp).slice(0, 160));
+
+  /* Lo que distingue esta sesión de la de una caja. Una caja no vence
+     nunca porque un evento va de 21:00 a 03:00; esto se abre en un
+     teléfono y del otro lado están las ventas de todos los sellos. */
+  comprobar('y la sesión vence, al revés que la de una caja',
+    Boolean(entraOp.cuerpo?.vence)
+    && new Date(entraOp.cuerpo.vence).getTime() > Date.now(),
+    String(entraOp.cuerpo?.vence));
+
+  /* Lo que este rol vino a resolver: con la identidad de una caja,
+     entrar desde el teléfono registraría ese teléfono como un equipo más
+     del sello — un notebook fantasma en la lista que existe justamente
+     para contar notebooks. Dos logins de operador, cero equipos nuevos. */
+  comprobar('el operador NO registra ningún equipo al entrar',
+    (await contarEquipos()) === equiposAntes,
+    `antes ${equiposAntes}, ahora ${await contarEquipos()}`);
+
+  /* La portada. */
+  comprobar('la lista de sellos sin token da 401',
+    (await llamar(operadorSellos, {}, { metodo: 'GET' })).estado === 401);
+
+  /* La comprobación que sostiene la separación de roles: el token de una
+     caja no sirve acá. No es "no tenés permiso para este sello": es que
+     este endpoint no habla ese idioma, porque busca en otra tabla. */
+  comprobar('y con un token de CAJA también: son dos tablas distintas',
+    (await llamar(operadorSellos, {}, { metodo: 'GET', token: tokenA })).estado === 401);
+
+  comprobar('por POST da 405: la portada solo lee',
+    (await llamar(operadorSellos, {}, { token: tokenOp })).estado === 405);
+
+  const laLista = await llamar(operadorSellos, {}, { metodo: 'GET', token: tokenOp });
+  const filaA = (laLista.cuerpo?.sellos ?? []).find((x) => x.id === selloA.id);
+
+  comprobar('el operador ve la lista, con los DOS sellos',
+    laLista.estado === 200
+    && Boolean(filaA)
+    && (laLista.cuerpo.sellos ?? []).some((x) => x.id === selloB.id),
+    JSON.stringify(laLista.cuerpo?.sellos?.map((x) => x.nombre)));
+
+  comprobar('y cada fila trae sus equipos, sus operaciones y su último evento',
+    filaA?.equipos?.total >= 1
+    && filaA?.operaciones?.total > 0
+    && filaA?.eventos?.total === 1
+    && Boolean(filaA?.eventos?.ultimo?.titulo),
+    JSON.stringify(filaA));
+
+  /* La portada NO es una visita: son nombres y números, y anotar quince
+     filas por pantallazo arruinaría la única pregunta que el registro
+     tiene que contestar. */
+  comprobar('mirar la portada no cuenta como entrar a ningún sello',
+    (await sql`select count(*)::int as n from acceso_operador where sello_id = ${selloA.id}`)[0].n === 0);
+
+  /* --- El operador mirando un sello ajeno ---------------------- */
+  titulo('GET /api/cuenta?sello= — la excepción al §4.11');
+
+  const comoOp = await llamar(cuenta, {}, { metodo: 'GET', token: tokenOp, query: { sello: selloA.id } });
+
+  comprobar('el operador lee el estado de un sello ajeno',
+    comoOp.estado === 200 && comoOp.cuerpo?.sello === 'Sello A de prueba',
+    JSON.stringify(comoOp).slice(0, 160));
+
+  comprobar('y la respuesta dice que fue mirada por un operador',
+    comoOp.cuerpo?.comoOperador?.id === elOperador.id,
+    JSON.stringify(comoOp.cuerpo?.comoOperador));
+
+  comprobar('lo que contesta es lo MISMO que ve la caja: un solo endpoint',
+    JSON.stringify(comoOp.cuerpo?.guardado) === JSON.stringify(vista.cuerpo?.guardado),
+    'si divergieran, la pantalla del operador y la de la caja dirían cosas distintas');
+
+  comprobar('la visita quedó registrada (§4.12)',
+    (await sql`select count(*)::int as n from acceso_operador where sello_id = ${selloA.id}`)[0].n === 1);
+
+  /* La coalescencia: un panel abierto se refresca solo, y sin ventana el
+     registro serían sesenta filas idénticas por media hora de mirada. */
+  await llamar(cuenta, {}, { metodo: 'GET', token: tokenOp, query: { sello: selloA.id } });
+  await llamar(cuenta, {}, { metodo: 'GET', token: tokenOp, query: { sello: selloA.id } });
+  comprobar('refrescar no multiplica el registro: una fila por VISITA',
+    (await sql`select count(*)::int as n from acceso_operador where sello_id = ${selloA.id}`)[0].n === 1,
+    'con una fila por petición, el registro sería ilegible justo cuando haga falta');
+
+  comprobar('un sello inventado es 404 y no una pantalla de ceros',
+    (await llamar(cuenta, {}, { metodo: 'GET', token: tokenOp, query: { sello: uuid() } })).estado === 404);
+
+  comprobar('un sello que no es un UUID es 400',
+    (await llamar(cuenta, {}, { metodo: 'GET', token: tokenOp, query: { sello: 'el-de-al-lado' } })).estado === 400);
+
+  /* Y la mitad que sostiene el §4.11 entero: la excepción es del
+     operador y de nadie más. */
+  comprobar('una CAJA no puede nombrar un sello, ni siquiera el suyo',
+    (await llamar(cuenta, {}, { metodo: 'GET', token: tokenA, query: { sello: selloA.id } })).estado === 403,
+    'aceptarlo "porque igual coincide" dejaría escrita la forma de la escalada');
+
+  comprobar('ni el ajeno, obviamente',
+    (await llamar(cuenta, {}, { metodo: 'GET', token: tokenA, query: { sello: selloB.id } })).estado === 403);
+
+  /* Una sesión vencida no entra. Se la vence a mano en vez de esperar
+     treinta días, que es la única forma de probar esto en un test. */
+  await sql`update sesion_operador set vence_en = now() - interval '1 day'
+             where operador_id = ${elOperador.id}`;
+  comprobar('una sesión de operador vencida ya no sirve',
+    (await llamar(operadorSellos, {}, { metodo: 'GET', token: tokenOp })).estado === 401);
+
+  /* Y un operador desactivado tampoco, aunque su sesión esté vigente.
+     Es el mismo mecanismo que apaga todos los equipos de un sello
+     desactivado: el join se cae y no hay que acordarse de nada. */
+  await sql`update sesion_operador set vence_en = now() + interval '1 day'
+             where operador_id = ${elOperador.id}`;
+  await sql`update operador set activo = false where id = ${elOperador.id}`;
+  comprobar('desactivar al operador apaga sus sesiones de una',
+    (await llamar(operadorSellos, {}, { metodo: 'GET', token: tokenOp })).estado === 401);
+  await sql`update operador set activo = true where id = ${elOperador.id}`;
 
   /* --- El aislamiento (§4.11) ---------------------------------- */
   titulo('Aislamiento por sello (§4.11)');

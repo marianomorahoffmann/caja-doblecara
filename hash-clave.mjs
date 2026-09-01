@@ -1,13 +1,18 @@
 /* ============================================================
-   HASH-CLAVE.MJS — Crear la cuenta de un sello, sin decirle a nadie
-   la contraseña
+   HASH-CLAVE.MJS — Crear una cuenta sin decirle a nadie la contraseña
    ------------------------------------------------------------
    Se corre así, en la carpeta del proyecto:
 
        node hash-clave.mjs
 
-   Pregunta el nombre del sello, el usuario y la contraseña (dos veces),
-   y escupe una línea de SQL lista para pegar en el editor de Neon.
+   Pregunta de qué cuenta se trata —un SELLO, que es quien vende, o el
+   OPERADOR, que administra el servicio (§4.12)—, después el nombre, el
+   usuario y la contraseña (dos veces), y escupe el SQL listo para pegar
+   en el editor de Neon.
+
+   Las dos van juntas en un archivo y no en dos porque lo delicado es lo
+   mismo en las dos: que la contraseña se tipee acá y no salga de acá. Lo
+   único que cambia es en qué tabla entra la huella.
 
    ------------------------------------------------------------
    Por qué existe este archivo en vez de que alguien calcule la huella
@@ -121,9 +126,27 @@ function preguntar(texto) {
 const comillar = (texto) => `'${String(texto).replaceAll("'", "''")}'`;
 
 async function principal() {
-  console.log('\nCuenta de un sello — SINCRONIZACION.md §4.7\n');
+  console.log('\nCrear una cuenta — SINCRONIZACION.md §4.7 y §4.12\n');
+  console.log('  1  Un SELLO: la cuenta con la que se entra a una caja.');
+  console.log('  2  El OPERADOR: quien administra el servicio y ve todos los sellos.\n');
 
-  const nombre = await preguntar('Nombre del sello (como se va a leer)  : ');
+  const cual = await preguntar('¿Cuál de las dos? (1/2)               : ');
+  if (cual !== '1' && cual !== '2') {
+    return console.log('\nHay que elegir 1 o 2. Nada que hacer.');
+  }
+  const esOperador = cual === '2';
+
+  /* El aviso va acá y no al final, porque al final ya está creada. §4.12
+     dice que esta capacidad hay que tratarla con cuidado, y la primera
+     forma de hacerlo es que quien la crea sepa qué está creando. */
+  if (esOperador) {
+    console.log('\n  Un operador puede entrar a CUALQUIER sello y ver todo: sus');
+    console.log('  eventos, sus ventas, sus montos. Cada vez que entra a uno queda');
+    console.log('  registrado, y los sellos tienen que saber que esto existe (§4.12).\n');
+  }
+
+  const queEs = esOperador ? 'del operador' : 'del sello';
+  const nombre = await preguntar(`Nombre ${queEs} (como se lee)`.padEnd(38) + ': ');
   if (!nombre) return console.log('\nSin nombre no hay cuenta. Nada que hacer.');
 
   const usuario = await preguntar('Usuario con el que va a iniciar sesión: ');
@@ -156,9 +179,14 @@ async function principal() {
   const huella = await hashear(clave);
   console.log('listo.\n');
 
+  const tabla = esOperador ? 'operador' : 'sello';
+  const archivo = esOperador
+    ? 'sql/05-operador.sql'
+    : 'sql/01-cuentas-y-operaciones.sql';
+
   console.log('Pegá ESTO en el editor SQL de Neon, después de correr');
-  console.log('sql/01-cuentas-y-operaciones.sql:\n');
-  console.log(`insert into sello (nombre, usuario, clave_hash) values (`);
+  console.log(`${archivo}:\n`);
+  console.log(`insert into ${tabla} (nombre, usuario, clave_hash) values (`);
   console.log(`  ${comillar(nombre)},`);
   console.log(`  ${comillar(usuario)},`);
   console.log(`  ${comillar(huella)}`);

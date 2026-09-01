@@ -5,8 +5,16 @@
    Neon: qué equipos tiene el sello y cómo está cada uno, y qué guardó
    el servidor de lo que le subieron (SINCRONIZACION.md §4.25).
 
-   Pide, con Authorization: Bearer <token>. No recibe nada más: quién
-   pregunta sale del token y de ningún otro lado (§4.11).
+   Lo contestan dos identidades distintas, y la diferencia es la única
+   excepción al §4.11 de todo el proyecto:
+
+     Una CAJA        GET /api/cuenta
+                     El sello sale del token y de ningún otro lado. No
+                     hay forma de que nombre un sello, ni el suyo.
+
+     Un OPERADOR     GET /api/cuenta?sello=<id>
+                     Nombra el sello que quiere mirar, porque su trabajo
+                     es justamente ese (§4.12). Queda registrado.
 
    ------------------------------------------------------------
    Es de LECTURA, y por eso es el único endpoint con token que es GET
@@ -18,18 +26,18 @@
    terminó, igual que /api/salud, que también es GET.
 
    ------------------------------------------------------------
-   Esto NO es todavía el panel del §4.25
+   Por qué el operador reusa ESTE endpoint y no tiene el suyo
    ------------------------------------------------------------
-   Aquel se lee desde el celular, a treinta cuadras, y ahí está su
-   gracia: es la revisión de antes de salir. Para eso hace falta una
-   identidad que NO sea una caja —el rol de operador del §4.12— porque
-   con la que hay hoy, entrar desde el teléfono lo registraría como un
-   equipo más del sello: un notebook fantasma en la lista que existe
-   justamente para contar notebooks. Eso es la Fase 2.
+   Porque la pregunta es literalmente la misma —«¿cómo está este
+   sello?»— y dos endpoints que contestan lo mismo son dos que algún día
+   van a contestar distinto. Es la misma razón por la que en el cliente
+   se eliminó la exportación a CSV cuando el informe ya decía lo mismo.
 
-   Lo que sí se puede hacer con la identidad que ya existe es contestar
-   las mismas preguntas desde un equipo que ya entró. Y no es poco: con
-   dos cajas en un evento, parado en una se ve cómo va la otra.
+   Lo que cambia entre los dos casos es UNA línea: de dónde sale el
+   sello. Todo lo que viene después no sabe quién preguntó, y eso es
+   deliberado: si el cuerpo de la consulta dependiera del rol, la
+   pantalla del operador y la de la caja empezarían a divergir sin que
+   nadie lo decidiera.
 
    ------------------------------------------------------------
    Los eventos salen de las tablas; las operaciones son un número
@@ -49,7 +57,7 @@
    ============================================================ */
 
 import { conectar } from '../../servidor/base.mjs';
-import { autenticar } from '../../servidor/auth.mjs';
+import { autenticar, autenticarOperador } from '../../servidor/auth.mjs';
 import { json, error, exigirGet, fallaInterna } from '../../servidor/http.mjs';
 
 /* Los últimos diez y no todos. Es una lista que se mira, no un informe:
@@ -57,16 +65,23 @@ import { json, error, exigirGet, fallaInterna } from '../../servidor/http.mjs';
    anoche. El histórico completo se lee en la app, que lo tiene entero. */
 const MAX_EVENTOS = 10;
 
+/* Cada cuánto una mirada del operador cuenta como una VISITA nueva. El
+   panel se refresca solo; sin esta ventana, tener un sello abierto media
+   hora dejaría sesenta filas idénticas en el registro de accesos y lo
+   volvería ilegible justo cuando alguien lo necesite (ver sql/05). */
+const MINUTOS_ENTRE_VISITAS = 30;
+
+const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export default async (peticion) => {
   const noEsGet = exigirGet(peticion);
   if (noEsGet) return noEsGet;
 
   try {
-    const quien = await autenticar(peticion);
-    if (!quien) return error('Token inválido o equipo dado de baja.', 401);
-
     const sql = conectar();
-    const sello = quien.selloId;
+
+    const sello = await queSello(peticion, sql);
+    if (sello.fallo) return sello.fallo;
 
     /* Las tres en una transacción: el driver HTTP de Neon las manda en
        un solo viaje. Sueltas serían tres idas y vueltas a us-east-1 para
@@ -80,15 +95,15 @@ export default async (peticion) => {
          código. */
       sql`
         select
-          (select nombre from sello where id = ${sello})                     as sello,
-          (select count(*)::int from banda      where sello_id = ${sello})   as bandas,
-          (select count(*)::int from producto   where sello_id = ${sello})   as productos,
-          (select count(*)::int from variante   where sello_id = ${sello})   as variantes,
-          (select count(*)::int from evento     where sello_id = ${sello})   as eventos,
-          (select count(*)::int from venta      where sello_id = ${sello})   as ventas,
-          (select count(*)::int from movimiento where sello_id = ${sello})   as movimientos,
-          (select count(*)::int from operacion  where sello_id = ${sello})   as operaciones,
-          (select max(recibida_en) from operacion where sello_id = ${sello}) as ultima_operacion`,
+          (select nombre from sello where id = ${sello.id})                     as sello,
+          (select count(*)::int from banda      where sello_id = ${sello.id})   as bandas,
+          (select count(*)::int from producto   where sello_id = ${sello.id})   as productos,
+          (select count(*)::int from variante   where sello_id = ${sello.id})   as variantes,
+          (select count(*)::int from evento     where sello_id = ${sello.id})   as eventos,
+          (select count(*)::int from venta      where sello_id = ${sello.id})   as ventas,
+          (select count(*)::int from movimiento where sello_id = ${sello.id})   as movimientos,
+          (select count(*)::int from operacion  where sello_id = ${sello.id})   as operaciones,
+          (select max(recibida_en) from operacion where sello_id = ${sello.id}) as ultima_operacion`,
 
       /* El token_hash NO se selecciona, y no es un olvido afortunado:
          esta respuesta la lee cualquier equipo del sello, y la llave de
@@ -97,7 +112,7 @@ export default async (peticion) => {
       sql`
         select id, nombre, plataforma, version, visto_en, revocado, salud
           from dispositivo
-         where sello_id = ${sello}
+         where sello_id = ${sello.id}
          order by visto_en desc nulls last`,
 
       /* Se cuentan y se suman las ventas VIGENTES. El servidor no
@@ -112,8 +127,8 @@ export default async (peticion) => {
                (count(v.id) filter (where v.anulada_en is null))::int as ventas,
                (coalesce(sum(v.total) filter (where v.anulada_en is null), 0))::int as vendido
           from evento e
-          left join venta v on v.evento_id = e.id and v.sello_id = ${sello}
-         where e.sello_id = ${sello}
+          left join venta v on v.evento_id = e.id and v.sello_id = ${sello.id}
+         where e.sello_id = ${sello.id}
          group by e.id
          order by e.abierto_en desc nulls last
          limit ${MAX_EVENTOS}`,
@@ -121,6 +136,10 @@ export default async (peticion) => {
 
     return json({
       sello: guardado.sello,
+      /* Solo cuando pregunta el operador. Para una caja el campo no
+         existe, que es la forma más barata de que su pantalla no tenga
+         que saber que este rol existe. */
+      ...(sello.comoOperador ? { comoOperador: sello.comoOperador } : {}),
 
       equipos: equipos.map((d) => ({
         id: d.id,
@@ -159,3 +178,61 @@ export default async (peticion) => {
     return fallaInterna(err, 'GET /api/cuenta');
   }
 };
+
+/* ------------------------------------------------------------
+   De quién son los datos que se van a leer
+   ------------------------------------------------------------
+   La única línea del proyecto donde un sello puede venir de afuera, y
+   por eso está sola en una función en vez de repartida en el cuerpo del
+   endpoint: se lee entera de una vez y se ve que las dos ramas no se
+   tocan.
+
+   Se pregunta PRIMERO por la caja. Es el caso de todos los días, y
+   dejarlo primero significa que el camino normal no paga la consulta a
+   la tabla de operadores.
+   ------------------------------------------------------------ */
+async function queSello(peticion, sql) {
+  const caja = await autenticar(peticion);
+
+  if (caja) {
+    /* Un token de caja NO puede nombrar un sello, ni siquiera el suyo.
+       Aceptarlo "porque igual va a coincidir" sería dejar escrita la
+       forma de la escalada, esperando a que alguien algún día se olvide
+       de comparar. */
+    if (new URL(peticion.url).searchParams.has('sello')) {
+      return { fallo: error('Un equipo no puede pedir el estado de un sello por id.', 403) };
+    }
+    return { id: caja.selloId };
+  }
+
+  const operador = await autenticarOperador(peticion);
+  if (!operador) return { fallo: error('Token inválido o equipo dado de baja.', 401) };
+
+  const pedido = new URL(peticion.url).searchParams.get('sello') ?? '';
+  if (!ES_UUID.test(pedido)) {
+    return { fallo: error('Falta el sello a mirar, o no es un UUID.') };
+  }
+
+  /* Que el sello exista se comprueba acá y no se deduce de que la
+     consulta grande devuelva ceros: un sello inexistente y uno vacío se
+     ven idénticos en esos números, y son cosas muy distintas. */
+  const [existe] = await sql`select id from sello where id = ${pedido}`;
+  if (!existe) return { fallo: error('Ese sello no existe.', 404) };
+
+  /* El registro del §4.12, coalescido por visita. El insert ... select
+     con el not exists hace la decisión y la escritura en un solo viaje:
+     con un select y después un insert, dos refrescos simultáneos del
+     panel escribirían dos filas igual. */
+  await sql`
+    insert into acceso_operador (operador_id, sello_id)
+    select ${operador.operadorId}, ${pedido}
+     where not exists (
+       select 1 from acceso_operador
+        where sello_id = ${pedido}
+          and operador_id = ${operador.operadorId}
+          and entrado_en > now() - ${`${MINUTOS_ENTRE_VISITAS} minutes`}::interval
+     )
+  `;
+
+  return { id: pedido, comoOperador: { id: operador.operadorId, nombre: operador.nombre } };
+}

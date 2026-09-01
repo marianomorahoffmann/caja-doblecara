@@ -130,7 +130,7 @@ en mal momento, en un equipo que todavía no tiene cuenta.
 
 ## 5. La API
 
-Seis endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
+Ocho endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
 
 | | |
 |---|---|
@@ -140,6 +140,15 @@ Seis endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
 | `POST /api/historial` | Con `Authorization: Bearer`. La importación del estreno (§4.21): eventos pasados, sus ventas y —si es el primer equipo— el catálogo |
 | `POST /api/latido` | Con `Authorization: Bearer`. Cada cinco minutos, cómo está un equipo: versión, espacio, cuánto le falta subir y cómo le fue al diagnóstico (§4.25). No necesitó migración: las columnas ya estaban en `sql/01` |
 | `GET /api/cuenta` | Con `Authorization: Bearer`. Solo lee: los equipos del sello con su último latido, lo que quedó guardado y los últimos eventos. El único con token que es GET, por eso mismo |
+| `POST /api/operador-sesion` | El login del rol que administra el servicio (§4.12). Otra tabla que la de los sellos, y su sesión **sí vence**: 30 días |
+| `GET /api/operador-sellos` | Con token de operador. La portada del panel: todos los sellos con sus equipos, sus operaciones y su último evento |
+
+**Y una línea que no es un endpoint nuevo:** `GET /api/cuenta?sello=<id>`, con
+token de **operador**, contesta lo mismo para el sello que se le pida. Es la
+única excepción del proyecto a «el sello sale del token» (§4.11), existe porque
+el trabajo del operador es justamente mirar sellos ajenos, y **cada visita queda
+registrada** en `acceso_operador`. Un token de caja que intente nombrar un sello
+—aunque sea el suyo— recibe un 403.
 
 **Probarlos sin publicar:**
 
@@ -235,14 +244,20 @@ habré corrido ya?" va a aparecer.
 > de un evento. Con pocos archivos, leerlos antes de correrlos sale más barato
 > que la herramienta.
 
-**2 · La cuenta del sello.** En la carpeta del proyecto:
+**2 · Las cuentas.** En la carpeta del proyecto:
 
 ```bash
 node hash-clave.mjs
 ```
 
-Pregunta el nombre del sello, el usuario y la contraseña (dos veces, sin
-mostrarla), y escupe un `insert` listo para pegar en Neon.
+Pregunta primero de cuál de las dos se trata —un **sello**, que es quien vende,
+o el **operador**, que administra el servicio (§4.12)—, después el nombre, el
+usuario y la contraseña (dos veces, sin mostrarla), y escupe un `insert` listo
+para pegar en Neon.
+
+> **Necesita una terminal de verdad.** Para ocultar lo que se tipea hay que
+> ponerla en modo crudo, y eso no funciona a través de otro programa. Corrélo
+> directamente en PowerShell; si no puede, lo dice y no sigue.
 
 > **La contraseña se tipea ahí y no sale de esa máquina.** Lo que se guarda en
 > la base es una *huella*: un número calculado a partir de la contraseña, del

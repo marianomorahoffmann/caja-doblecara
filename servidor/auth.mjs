@@ -40,6 +40,15 @@
 import { conectar } from './base.mjs';
 import { hashearToken } from './clave.mjs';
 
+/* La llave que trae la petición, o null. La misma cabecera para las dos
+   identidades que existen (la caja y el operador): lo que cambia es
+   contra qué tabla se la busca, no cómo viaja. */
+function tokenDe(peticion) {
+  const cabecera = peticion.headers.get('authorization') ?? '';
+  if (!cabecera.startsWith('Bearer ')) return null;
+  return cabecera.slice('Bearer '.length).trim() || null;
+}
+
 /* Devuelve { selloId, dispositivoId } o null.
 
    Null significa "no sé quién sos", y cubre todos los casos de una: sin
@@ -48,10 +57,7 @@ import { hashearToken } from './clave.mjs';
    distinguirlos le diría al que prueba cuál de sus intentos estuvo más
    cerca. */
 export async function autenticar(peticion) {
-  const cabecera = peticion.headers.get('authorization') ?? '';
-  if (!cabecera.startsWith('Bearer ')) return null;
-
-  const token = cabecera.slice('Bearer '.length).trim();
+  const token = tokenDe(peticion);
   if (!token) return null;
 
   const sql = conectar();
@@ -71,4 +77,54 @@ export async function autenticar(peticion) {
 
   if (filas.length === 0) return null;
   return { selloId: filas[0].sello_id, dispositivoId: filas[0].dispositivo_id };
+}
+
+/* ------------------------------------------------------------
+   El operador (§4.12)
+   ------------------------------------------------------------
+   Devuelve { operadorId, nombre } o null.
+
+   ES OTRA FUNCIÓN Y OTRA TABLA, A PROPÓSITO. Podría haber sido un campo
+   más en lo que devuelve autenticar(), y sería peor: un rol que se lee
+   de la misma fila que un permiso normal es un rol al que se llega con
+   un UPDATE de una columna. Acá un token de caja se busca en
+   'dispositivo' y uno de operador en 'sesion_operador'; ninguna fila de
+   una puede convertirse en fila de la otra.
+
+   Consecuencia práctica, y es la que importa: quien llama tiene que
+   ELEGIR a cuál de las dos le pregunta. No hay forma de escribir un
+   endpoint que "acepte cualquiera de los dos" sin darse cuenta.
+
+   Las sesiones de operador SÍ VENCEN, al revés que las de una caja. El
+   motivo de allá es concreto —un evento va de 21:00 a 03:00 y un token
+   que caduca a mitad de camino es un desastre—; un panel de lectura no
+   tiene ese problema, y del otro lado está el riesgo de que el teléfono
+   de quien administra abra las ventas de todos los sellos.
+   ------------------------------------------------------------ */
+export async function autenticarOperador(peticion) {
+  const token = tokenDe(peticion);
+  if (!token) return null;
+
+  const sql = conectar();
+
+  const filas = await sql`
+    select s.id as sesion_id, o.id as operador_id, o.nombre
+      from sesion_operador s
+      join operador o on o.id = s.operador_id
+     where s.token_hash = ${hashearToken(token)}
+       and s.revocada = false
+       and s.vence_en > now()
+       and o.activo = true
+  `;
+
+  if (filas.length === 0) return null;
+
+  /* Se marca que se lo vio, y no se espera la escritura: es información
+     para la lista de sesiones, no una condición para contestar. Que el
+     panel tarde un viaje más por esto sería pagar latencia en cada
+     petición a cambio de un dato que a nadie le urge. */
+  sql`update sesion_operador set visto_en = now() where id = ${filas[0].sesion_id}`
+    .catch((err) => console.error('No se pudo marcar la sesión de operador:', err));
+
+  return { operadorId: filas[0].operador_id, nombre: filas[0].nombre };
 }

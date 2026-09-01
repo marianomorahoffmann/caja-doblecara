@@ -143,6 +143,34 @@ porque el motor de envío todavía no existe.
   respaldo convertiría restaurar un `.json` en una forma de **empujar**
   operaciones viejas al servidor, que es justo lo que §4.22 prohíbe.
 
+**El operador, y la única excepción al aislamiento (`sql/05`).** Existe
+un rol por encima de las cuentas de sello —quien administra el
+servicio— que puede entrar a cualquiera y ver todo
+(`SINCRONIZACION.md` §4.12). Vive entero en el servidor: la app de la
+caja no lo conoce ni lo va a conocer.
+- **Son tablas aparte, no una columna `es_admin`.** Con una columna,
+  escalar de sello a operador queda a un `UPDATE` de distancia. Con
+  tablas separadas, un token de caja se busca en `dispositivo` y uno de
+  operador en `sesion_operador`, y ninguna fila de una se convierte en
+  fila de la otra. Lo práctico: **quien escribe un endpoint tiene que
+  elegir a cuál le pregunta**, así que no hay forma de aceptar las dos
+  sin darse cuenta.
+- **`GET /api/cuenta?sello=<id>` es la única excepción al §4.11** («el
+  sello sale del token, nunca del cuerpo»), porque el trabajo de este
+  rol es mirar sellos ajenos. La otra mitad la sostiene el código: una
+  **caja** que nombra un sello, incluso el suyo, recibe un 403.
+- **Reusa `/api/cuenta` en vez de tener el suyo**, porque la pregunta es
+  la misma y dos endpoints que contestan lo mismo algún día contestan
+  distinto. Lo único que cambia es de dónde sale el sello; lo que viene
+  después no sabe quién preguntó.
+- **El registro de accesos anota VISITAS, no peticiones.** Un panel se
+  refresca solo: con una fila por petición, media hora de mirada serían
+  sesenta líneas idénticas. Se coalesce a treinta minutos, y la portada
+  no cuenta —son nombres y números, no entrar a ningún sello.
+- **Su sesión vence a los 30 días, y la de una caja nunca.** Allá
+  caducar a mitad de un evento es un desastre y no se gana nada; acá lo
+  que se abre es un teléfono con las ventas de todos los sellos.
+
 **La puerta: sin cuenta no se entra (`js/vista-login.js`).** Lo primero
 y lo único que ve un equipo que nunca inició sesión. Sin cuenta no se
 carga catálogo, no se abre un evento y no se vende
@@ -689,7 +717,7 @@ icons/                  íconos PWA generados desde el logo
 marca/                  assets originales de marca (no los usa la app)
 netlify.toml            build del sitio y enrutado de /api/* a las funciones
 netlify/functions/      la API: salud, sesion, operaciones, historial, latido,
-                        cuenta
+                        cuenta, operador-sesion, operador-sellos
 package.json            dependencias del SERVIDOR. La app no usa ninguna
 probar-base.mjs         ¿anda la cadena? ¿está el esquema? Lee .env, no publica
 probar-api.mjs          corre los endpoints acá mismo, contra la base de dev

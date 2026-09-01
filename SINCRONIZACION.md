@@ -1081,18 +1081,85 @@ las demás dan por hecha.
 
 ### Fase 2 · El panel: entrar a un sello y ver su estado
 
-La lectura ya existe: `GET /api/cuenta` (Fase 1g) contesta el estado de
-un sello. Lo que falta es **quién pregunta** — una identidad que no sea
-una caja — y las pantallas para varios sellos.
+**2a · La identidad que no es una caja** — hecha. Todo servidor: la app
+no se tocó, así que nada de esto puede impedir que una caja arranque.
 
-- El rol de **operador** (§4.12), separado de las cuentas de sello, con
-  registro de cuándo entra a uno ajeno.
+- [x] El rol de **operador** (§4.12), en sus propias tablas (`sql/05`):
+      `operador`, `sesion_operador` y `acceso_operador`.
+- [x] `POST /api/operador-sesion` y `GET /api/operador-sellos`, la
+      portada con todos los sellos.
+- [x] `GET /api/cuenta?sello=<id>` para el operador, con la visita
+      registrada.
+- [x] `hash-clave.mjs` crea las dos clases de cuenta.
+- [x] 21 comprobaciones nuevas en `probar-api.mjs` (85 en total).
+
+**2b · Las pantallas** — sin empezar.
+
+- Dónde vive el panel. **No puede ser una pantalla más de la caja**: la
+  app es un POS que se instala en un notebook, y desde que el login es
+  obligatorio, abrirla en un teléfono para mirar sería registrar ese
+  teléfono como un equipo. Lo más probable es una página aparte del
+  mismo sitio, fuera del precache del service worker — no tiene que
+  funcionar sin señal, porque sin señal no hay nada que leer.
 - Lista de sellos → los eventos de un sello → un evento con sus equipos y su
   venta.
 - Nombres de dispositivos y revocación.
 
 **Entregable: el punto 1 de §1.** Desde el celular, en cualquier lado, ves qué
 eventos hay abiertos, cuáles en proceso y cuánto llevan vendido.
+
+**Dos tablas y no una columna `es_admin`.** §4.12 pide que sea un rol
+aparte y no un permiso más de una cuenta normal, y la diferencia es
+concreta: con una columna booleana, escalar de sello a operador queda a
+un `UPDATE` de distancia — un `UPDATE` que podría llegar por cualquier
+bug de cualquier endpoint que toque esa tabla. Con tablas separadas no
+hay escalada posible: un token de caja se busca en `dispositivo` y uno
+de operador en `sesion_operador`, y ninguna fila de una puede
+convertirse en fila de la otra. La consecuencia práctica es la que
+importa: **quien escribe un endpoint tiene que elegir a cuál le
+pregunta**, así que no existe la forma de aceptar las dos identidades
+sin darse cuenta.
+
+**La única excepción al §4.11, y está delimitada.** La regla dice que el
+sello sale del token y nunca del cuerpo. Un operador es exactamente lo
+contrario, porque su trabajo es mirar el sello que le pidan. Eso no
+debilita la regla: quien puede nombrar un sello ajeno se autentica
+contra otra tabla, existe para eso, y cada vez que lo hace queda
+escrito. Y la otra mitad está probada — **una caja que nombra un sello,
+incluso el suyo, recibe un 403**. Aceptarlo «porque igual coincide»
+dejaría escrita la forma de la escalada, esperando a que alguien algún
+día se olvide de comparar.
+
+**El operador reusa `/api/cuenta` en vez de tener el suyo.** La pregunta
+es literalmente la misma —«¿cómo está este sello?»— y dos endpoints que
+contestan lo mismo son dos que algún día van a contestar distinto. Es el
+mismo criterio con el que se eliminó la exportación a CSV cuando el
+informe ya decía lo mismo. Lo que cambia entre los dos casos es una
+línea: de dónde sale el sello. Lo que viene después no sabe quién
+preguntó, y eso es a propósito — si el cuerpo de la consulta dependiera
+del rol, la pantalla del operador y la de la caja empezarían a divergir
+sin que nadie lo decidiera.
+
+**Una fila por VISITA, no por petición.** Es lo que hace que el registro
+del §4.12 sirva. Un panel abierto en un teléfono se refresca solo; con
+una fila por petición, mirar un sello media hora dejaría sesenta líneas
+idénticas y el registro sería ilegible justo cuando alguien lo necesite.
+Así que una visita nueva se anota solo si la última a ese sello es de
+hace más de treinta minutos. Lo que queda es la lista de **ocasiones**,
+que es la pregunta que un sello se hace de verdad —«¿entraron a mirar lo
+mío, y cuándo?»— y no la lista de peticiones HTTP, que no se la hace
+nadie. Por lo mismo, **la portada no cuenta como visita**: son nombres y
+números, y anotar quince filas por pantallazo arruinaría la pregunta.
+
+**La sesión del operador vence; la de una caja no.** La asimetría es
+deliberada y las dos mitades salen del mismo razonamiento: qué pasa si
+el token se pierde a mitad de camino. En una caja, caducar durante un
+evento —que va de las 21:00 a las 03:00— deja a alguien sin poder cobrar
+en el peor momento, y lo que se gana es cero: ese equipo es un notebook
+que vive en una mochila. Acá es al revés: lo que se abre es el teléfono
+de quien administra el servicio, y del otro lado están las ventas de
+todos los sellos. Treinta días, que es la escala del uso real — se mira
+el panel cuando hay un evento o cuando alguien avisa que algo se rompió.
 
 ### Fase 3 · El catálogo y los eventos bajan
 
@@ -1219,6 +1286,9 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
   el arranque de `js/app.js` decide por dónde se entra, el engranaje de
   Configuración no está mientras no haya sesión, y el formulario de login que
   vivía en `vista-datos.js` **se eliminó** — no quedó inalcanzable, se fue.
+- **`DEPLOY.md` describe ocho endpoints y dos clases de cuenta.** `hash-clave.mjs`
+  pregunta primero cuál de las dos, y el aviso de qué puede ver un operador va
+  antes de crearla, no después (§4.12).
 - **`DEPLOY.md` ganó su advertencia**: «La única versión que puede dejar una
   caja sin arrancar», con la regla que sale de §4.9 y que es de calendario y no
   de código — un equipo se estrena con señal, y no el día del evento.
