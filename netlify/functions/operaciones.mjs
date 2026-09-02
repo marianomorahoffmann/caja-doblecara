@@ -2,19 +2,29 @@
    POST /api/operaciones — recibir lo que hizo un equipo
    ------------------------------------------------------------
    El otro extremo de la bandeja de salida (js/operaciones.js). Recibe
-   un lote de operaciones y las apila. En esta fase nada baja todavía,
-   así que no hay un solo conflicto que resolver: las ventas son
-   inmutables y solo se acumulan.
+   un lote de operaciones, las apila y las aplica.
 
    Pide, con Authorization: Bearer <token>:
      { operaciones: [ { id, tipo, shiftId, payload, createdAt }, … ] }
 
    Devuelve:
-     { recibidas, nuevas }
+     { recibidas, nuevas, aplicadas }
 
    'nuevas' es cuántas no estaban. La diferencia entre las dos es cuántas
    ya habían llegado en un intento anterior, y no es un error: es la
    idempotencia funcionando.
+
+   ------------------------------------------------------------
+   Guardar y aplicar son dos cosas, y en ese orden
+   ------------------------------------------------------------
+   Hasta la Fase 2 esto solo guardaba, y las tablas del estado las
+   llenaba únicamente la importación del historial. Desde la Fase 3 el
+   log se materializa (servidor/aplicar.mjs) — pero después de haber
+   contestado que sí, nunca antes.
+
+   'aplicadas' cuenta la cola ENTERA del sello, no solo este lote:
+   incluye lo que quedó pendiente de una vez anterior. Puede ser mayor
+   que 'recibidas', y no es un error: es la cola drenándose.
 
    ------------------------------------------------------------
    Por qué se puede reintentar sin miedo
@@ -31,6 +41,7 @@
 
 import { conectar } from '../../servidor/base.mjs';
 import { autenticar } from '../../servidor/auth.mjs';
+import { aplicarPendientes } from '../../servidor/aplicar.mjs';
 import { json, error, exigirPost, leerJson, fallaInterna } from '../../servidor/http.mjs';
 
 /* La lista sale del MISMO archivo que usa el cliente para armarlas. Antes
@@ -84,7 +95,6 @@ export default async (peticion) => {
 
     const lote = datos.operaciones;
     if (!Array.isArray(lote)) return error('Falta el arreglo "operaciones".');
-    if (lote.length === 0) return json({ recibidas: 0, nuevas: 0 });
     if (lote.length > MAXIMO) {
       return error(`El lote no puede pasar de ${MAXIMO} operaciones. Mandá menos por vez.`, 413);
     }
@@ -102,7 +112,16 @@ export default async (peticion) => {
        cliente reintenta el lote entero — que es seguro justamente por el
        ON CONFLICT. Media subida aplicada sería el peor estado posible:
        el cliente no sabría desde dónde seguir. */
-    const resultados = await sql.transaction(
+    /* Un lote vacío no es un error, y desde la Fase 3 además sirve para
+       algo: es la forma de decir "no tengo nada nuevo, pero drená lo que
+       te quedó pendiente". Sin eso, una cola con atraso solo se
+       destrabaría cuando alguien vendiera algo — o sea, justo cuando
+       menos ganas hay de estar mirando el servidor.
+
+       Va con el ternario y no con un return temprano porque
+       sql.transaction([]) no tiene nada que hacer y el resto del camino
+       —el visto_en, el aplicador— sí. */
+    const resultados = lote.length === 0 ? [] : await sql.transaction(
       lote.map((op) => sql`
         insert into operacion (id, sello_id, evento_id, device_id, tipo, payload, creada_en)
         values (
@@ -123,7 +142,15 @@ export default async (peticion) => {
        equipo, y subir operaciones ES contacto. */
     await sql`update dispositivo set visto_en = now() where id = ${quien.dispositivoId}`;
 
-    return json({ recibidas: lote.length, nuevas });
+    /* Recién acá, y a propósito al final: si esto falla, la subida ya
+       está guardada y contestada igual. Son dos promesas de tamaños muy
+       distintos —"tu venta no se pierde" contra "el resumen está al
+       día"— y hacer que la chica pueda tumbar a la grande sería trabar
+       la cola de un equipo por algo que se arregla solo en la próxima
+       pasada. Por eso aplicarPendientes no lanza. */
+    const aplicado = await aplicarPendientes(sql, quien.selloId);
+
+    return json({ recibidas: lote.length, nuevas, aplicadas: aplicado.aplicadas });
   } catch (err) {
     return fallaInterna(err, 'POST /api/operaciones');
   }

@@ -124,6 +124,12 @@ const ESQUEMA = [
     archivo: 'sql/06-acciones-del-operador.sql',
     columnas: [['acceso_operador', 'accion']],
   },
+  {
+    // El aplicador: qué operacion ya se materializo (Fase 3).
+    archivo: 'sql/07-aplicar-el-log.sql',
+    indices: ['operacion_sin_aplicar'],
+    columnas: [['operacion', 'aplicada_en']],
+  },
 ];
 
 const TABLAS = ESQUEMA.flatMap((e) => e.tablas ?? []);

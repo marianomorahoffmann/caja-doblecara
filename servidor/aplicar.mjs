@@ -1,0 +1,371 @@
+/* ============================================================
+   APLICAR.MJS — El log se convierte en estado
+   ------------------------------------------------------------
+   La pieza que faltaba. Hasta la Fase 2 el servidor RECIBÍA operaciones
+   y las guardaba, y ahí terminaba todo: las tablas del estado (evento,
+   venta, venta_item, movimiento, y el stock de variante) las llenaba
+   una sola cosa, la importación del historial (§4.21).
+
+   Se notaba mirando la pantalla: un sello subía su historial, vendía una
+   noche entera y en "Los últimos eventos" seguían los mismos cinco de
+   siempre. La noche estaba entera del otro lado —en el log, sin perder
+   un dato— y no había nadie que la aplicara.
+
+   Esto es ese alguien. Toma las operaciones pendientes de un sello, en
+   orden de 'seq', y las materializa (SINCRONIZACION.md §5.2).
+
+   ------------------------------------------------------------
+   El orden es 'seq', y no la fecha del equipo
+   ------------------------------------------------------------
+   'creada_en' es el reloj del dispositivo que la generó, y dos relojes
+   de dos notebooks no coinciden nunca. El orden oficial lo decide quien
+   recibe (§5.1). Por eso la consulta ordena por 'seq' y no por otra
+   cosa: es lo único que en la Fase 4, con dos cajas mandando a la vez,
+   va a seguir significando algo.
+
+   ------------------------------------------------------------
+   Aplicar dos veces tiene que dar lo mismo que aplicar una
+   ------------------------------------------------------------
+   Casi todo lo de acá es idempotente por su forma: los inserts van por
+   el id que generó el cliente, con ON CONFLICT DO NOTHING, y las
+   actualizaciones escriben valores absolutos sobre una fila concreta.
+   Escribirlas de nuevo no cambia nada.
+
+   La excepción es el STOCK, que se mueve en deltas —que es toda la
+   razón de que las operaciones sean operaciones (§4.2)— y sumar dos
+   veces sí cambia el resultado. Ahí la idempotencia no sale de la forma
+   sino de una regla:
+
+       el stock se mueve SOLO por las líneas que esta sentencia acaba
+       de insertar de verdad.
+
+   De ahí los CTE de VENTA y ANULACION: el insert (o el update) devuelve
+   lo que realmente cambió, y el movimiento de stock se calcula sobre
+   eso. Una línea que ya estaba no devuelve nada, así que no mueve nada.
+
+   El caso que esa regla resuelve solo, y que no es hipotético: un equipo
+   vende, y recién después corre la importación del historial. La
+   importación trae el catálogo con el stock YA descontado (es la foto de
+   lo que hay ahora) e inserta esas mismas ventas por su id. Cuando la
+   operación se aplique, sus líneas ya van a estar: no devuelve ninguna,
+   y el stock no se descuenta dos veces.
+
+   ------------------------------------------------------------
+   Que aplicar falle NO puede hacer fallar la subida
+   ------------------------------------------------------------
+   Son dos promesas de tamaños muy distintos. "Tu venta no se pierde" es
+   la que sostiene toda la app; "el resumen del servidor está al día" es
+   una comodidad. Si un payload raro hace fallar la materialización, lo
+   correcto es que la subida igual conteste que sí —la operación está
+   guardada, que era lo que el equipo necesitaba— y que la aplicación se
+   reintente en la próxima.
+
+   Por eso esto no lanza: devuelve cuántas aplicó y cuántas quedan. Un
+   equipo con la cola trabada porque el servidor no supo materializar
+   algo sería exactamente el desastre que el §4.24 prohíbe.
+
+   ------------------------------------------------------------
+   Lo que NO se aplica todavía
+   ------------------------------------------------------------
+   Los MOVIMIENTO se archivan como bitácora —igual que hace la
+   importación— pero no tocan el catálogo. No es olvido: un Movement
+   guarda snapshots (productName, bandName, talla) y ningún id, a
+   propósito, así que un movimiento de stock no dice a qué VARIANTE
+   aplicarse (§10, pregunta 8). El catálogo se sincroniza con
+   operaciones propias, que es la Fase 3b; hasta entonces la bitácora es
+   lo que se lee, no lo que se aplica.
+   ============================================================ */
+
+import { TIPOS } from '../js/tipos-de-operacion.js';
+
+/* Cuántas se aplican por viaje a la base, y cuántos viajes por llamada.
+
+   El techo existe porque esto corre dentro de una función serverless,
+   que tiene un tiempo máximo: una cola de miles no se puede drenar en
+   una sola petición sin arriesgarse a que la corten a mitad. Con el
+   techo, lo que no entró queda pendiente y lo drena la próxima subida —
+   que en un evento llega en segundos. */
+const POR_PASADA = 100;
+const MAX_PASADAS = 5;
+
+const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuidONada = (x) => (ES_UUID.test(String(x ?? '')) ? String(x) : null);
+
+/* 'desde' y 'hasta' de la bitácora son text y no int porque no siempre
+   son números: un movimiento de tipo NOMBRE guarda el nombre viejo y el
+   nuevo. Un int serviría para cuatro de los cinco tipos, que es la peor
+   cantidad. */
+const comoTexto = (x) => (x == null ? null : String(x));
+
+/* ------------------------------------------------------------
+   Las sentencias de UNA operación
+   ------------------------------------------------------------
+   Devuelve el arreglo de sentencias que la materializan, para que quien
+   llama las meta todas en la misma transacción. Un arreglo vacío es una
+   respuesta válida y quiere decir "no hay nada que aplicar": la
+   operación se marca igual, porque volver a mirarla mañana va a dar el
+   mismo vacío.
+
+   Que devuelva sentencias en vez de ejecutarlas es lo que permite que un
+   lote entero entre en un solo viaje a la base. Con un await por
+   operación, aplicar cien serían cien idas y vueltas a us-east-1.
+   ------------------------------------------------------------ */
+function sentenciasPara(sql, sello, fila) {
+  const p = fila.payload ?? {};
+  const evento = uuidONada(fila.evento_id);
+
+  /* El esqueleto del evento, antes que nada.
+
+     'venta' y 'movimiento' tienen foreign key contra 'evento', así que
+     una venta cuyo EVENTO_ABIERTO todavía no llegó rebotaría, y una
+     sentencia que rebota tira abajo la transacción entera — o sea,
+     traba la cola por un problema de orden que se arregla solo.
+
+     La fila vacía no inventa nada: es un id y su sello. Los datos
+     reales los pone EVENTO_ABIERTO cuando llegue, con un upsert que
+     solo rellena lo que está en null. */
+  const conEvento = evento
+    ? [sql`insert into evento (id, sello_id) values (${evento}, ${sello})
+           on conflict (id) do nothing`]
+    : [];
+
+  switch (fila.tipo) {
+    /* ---------- La vida del evento ---------- */
+
+    case TIPOS.EVENTO_ABIERTO: {
+      const t = p.turno ?? {};
+      if (!evento) return [];
+      return [
+        ...conEvento,
+        /* El upsert RELLENA, no pisa. Si la fila ya existe es porque
+           alguien la creó como esqueleto (arriba) o porque esta misma
+           operación ya se aplicó: en los dos casos, quedarse con lo que
+           haya y completar los null es lo correcto. Y es la misma regla
+           que el §4.21 le impone a la importación — el servidor nunca
+           prefiere lo que le traen sobre lo que ya tiene.
+
+           'cerrado_en' no está a propósito: una apertura no sabe nada
+           de cierres, y tocarlo acá sería la forma de reabrir un evento
+           sin querer. */
+        sql`
+          insert into evento (id, sello_id, titulo, abierto_en,
+                              efectivo_inicial, comision_pct,
+                              orden_bandas, stock_apertura)
+          values (${evento}, ${sello}, ${t.title ?? null}, ${t.openedAt ?? null},
+                  ${t.openingFloat ?? null}, ${t.cardFeePct ?? null},
+                  ${JSON.stringify(t.bandOrder ?? [])}::jsonb,
+                  ${JSON.stringify(t.openingStock ?? [])}::jsonb)
+          on conflict (id) do update set
+            titulo           = coalesce(evento.titulo, excluded.titulo),
+            abierto_en       = coalesce(evento.abierto_en, excluded.abierto_en),
+            efectivo_inicial = coalesce(evento.efectivo_inicial, excluded.efectivo_inicial),
+            comision_pct     = coalesce(evento.comision_pct, excluded.comision_pct),
+            orden_bandas     = coalesce(evento.orden_bandas, excluded.orden_bandas),
+            stock_apertura   = coalesce(evento.stock_apertura, excluded.stock_apertura)`,
+      ];
+    }
+
+    case TIPOS.EVENTO_CERRADO: {
+      if (!evento) return [];
+      return [
+        ...conEvento,
+        /* La comisión va con coalesce porque el cierre la manda solo
+           para los eventos que se abrieron sin ninguna (los de antes del
+           §4.19). Si el evento ya tiene la suya, la del cierre es la
+           misma; el coalesce evita que un null la borre. */
+        sql`
+          update evento set
+            cerrado_en       = ${p.closedAt ?? null},
+            efectivo_contado = ${p.countedCash ?? null},
+            diferencia       = ${p.difference ?? null},
+            stock_cierre     = ${JSON.stringify(p.closingStock ?? [])}::jsonb,
+            comision_pct     = coalesce(${p.cardFeePct ?? null}::numeric, comision_pct)
+          where id = ${evento} and sello_id = ${sello}`,
+      ];
+    }
+
+    /* Reabrir DESCARTA el conteo, y por eso es un hecho propio y no un
+       cierre con campos en null: el servidor tiene que poder contar que
+       ese arqueo dejó de valer. La comisión NO se toca — lo que se
+       descarta es lo que se contó, y la comisión no se contó. */
+    case TIPOS.EVENTO_REABIERTO: {
+      if (!evento) return [];
+      return [
+        ...conEvento,
+        sql`
+          update evento set cerrado_en = null, efectivo_contado = null,
+                            diferencia = null, stock_cierre = null
+           where id = ${evento} and sello_id = ${sello}`,
+      ];
+    }
+
+    case TIPOS.EVENTO_COMISION: {
+      if (!evento || p.cardFeePct == null) return [];
+      return [
+        ...conEvento,
+        sql`update evento set comision_pct = ${p.cardFeePct}
+             where id = ${evento} and sello_id = ${sello}`,
+      ];
+    }
+
+    /* ---------- Lo que se vendió ---------- */
+
+    case TIPOS.VENTA: {
+      const v = p.venta ?? {};
+      const id = uuidONada(v.id);
+      if (!id) return [];
+
+      // Una línea sin id no se puede insertar ni volver a reconocer.
+      const items = (Array.isArray(p.items) ? p.items : [])
+        .filter((i) => uuidONada(i?.id) && uuidONada(i?.saleId));
+
+      return [
+        ...conEvento,
+        sql`
+          insert into venta (id, sello_id, evento_id, total, pagos, creada_en,
+                             anulada_en, motivo_anulacion, devoluciones)
+          values (${id}, ${sello}, ${evento}, ${Number(v.total) || 0},
+                  ${JSON.stringify(v.payments ?? [])}::jsonb, ${v.createdAt ?? null},
+                  ${v.voidedAt ?? null}, ${v.voidReason ?? null},
+                  ${JSON.stringify(v.refunds ?? [])}::jsonb)
+          on conflict (id) do nothing`,
+
+        /* El stock sale de las líneas QUE ENTRARON, no de las que
+           venían en el payload. Ver la cabecera: es lo único que hace
+           que aplicar dos veces no descuente dos veces.
+
+           El group by no es decoración: dos líneas de la misma venta
+           pueden apuntar a la misma variante, y un UPDATE ... FROM con
+           dos filas para el mismo destino aplica una sola y descarta la
+           otra en silencio. */
+        sql`
+          with entraron as (
+            insert into venta_item (id, sello_id, venta_id, producto_id, variante_id,
+                                    producto_nombre, producto_tipo, variante_desc,
+                                    banda_nombre, banda_id, cantidad, precio_unit)
+            select (i->>'id')::uuid, ${sello}, (i->>'saleId')::uuid,
+                   (i->>'productId')::uuid, (i->>'variantId')::uuid,
+                   i->>'productName', i->>'productType', i->>'variantDescription',
+                   i->>'bandName', (i->>'bandId')::uuid,
+                   coalesce((i->>'quantity')::int, 0), coalesce((i->>'unitPrice')::int, 0)
+              from jsonb_array_elements(${JSON.stringify(items)}::jsonb) as i
+            on conflict (id) do nothing
+            returning variante_id, cantidad
+          ), por_variante as (
+            select variante_id, sum(cantidad)::int as unidades
+              from entraron where variante_id is not null
+             group by variante_id
+          )
+          update variante v set stock = v.stock - pv.unidades
+            from por_variante pv
+           where v.id = pv.variante_id and v.sello_id = ${sello}`,
+      ];
+    }
+
+    /* Anular devuelve el stock, tanto si el cliente devolvió (REFUND)
+       como si la venta nunca existió (ERROR). Son dos hechos distintos
+       para la plata y el mismo para el inventario: la mercadería vuelve
+       a estar. */
+    case TIPOS.ANULACION: {
+      const id = uuidONada(p.saleId);
+      if (!id) return [];
+      return [
+        sql`
+          with anulada as (
+            update venta set
+              anulada_en       = ${p.voidedAt ?? null},
+              motivo_anulacion = ${p.voidReason ?? null},
+              devoluciones     = ${JSON.stringify(p.refunds ?? [])}::jsonb
+             where id = ${id} and sello_id = ${sello} and anulada_en is null
+            returning id
+          ), por_variante as (
+            select vi.variante_id, sum(vi.cantidad)::int as unidades
+              from venta_item vi join anulada a on vi.venta_id = a.id
+             where vi.variante_id is not null
+             group by vi.variante_id
+          )
+          update variante v set stock = v.stock + pv.unidades
+            from por_variante pv
+           where v.id = pv.variante_id and v.sello_id = ${sello}`,
+      ];
+    }
+
+    /* ---------- La bitácora ---------- */
+
+    case TIPOS.MOVIMIENTO: {
+      const m = p.movimiento ?? {};
+      const id = uuidONada(m.id);
+      if (!id || !m.tipo) return [];
+      return [
+        ...conEvento,
+        sql`
+          insert into movimiento (id, sello_id, evento_id, tipo, producto_nombre,
+                                  banda_nombre, talla, desde, hasta, motivo, creado_en)
+          values (${id}, ${sello}, ${evento}, ${String(m.tipo)},
+                  ${m.productName ?? null}, ${m.bandName ?? null}, ${m.talla ?? null},
+                  ${comoTexto(m.desde)}, ${comoTexto(m.hasta)},
+                  ${m.motivo ?? null}, ${m.createdAt ?? null})
+          on conflict (id) do nothing`,
+      ];
+    }
+
+    /* Un tipo que este servidor no conoce es un cliente más nuevo que
+       él. No es un error: la operación está guardada entera y con su
+       payload, así que la versión que sepa qué hacer con ella la va a
+       encontrar ahí. Lo único que no se puede hacer es dejarla
+       pendiente para siempre, trabando la cola de las que sí se
+       entienden. */
+    default:
+      return [];
+  }
+}
+
+/* ------------------------------------------------------------
+   Drenar la cola de un sello
+   ------------------------------------------------------------
+   Devuelve { aplicadas, quedan, falla }. No lanza: ver la cabecera.
+   ------------------------------------------------------------ */
+export async function aplicarPendientes(sql, sello) {
+  let aplicadas = 0;
+
+  try {
+    for (let pasada = 0; pasada < MAX_PASADAS; pasada++) {
+      const filas = await sql`
+        select id, evento_id, tipo, payload
+          from operacion
+         where sello_id = ${sello} and aplicada_en is null
+         order by seq
+         limit ${POR_PASADA}`;
+
+      if (filas.length === 0) return { aplicadas, quedan: 0 };
+
+      const ids = filas.map((f) => f.id);
+
+      /* Todo en una transacción, y el "ya está aplicada" adentro. Es lo
+         que hace que no exista el estado intermedio peligroso: aplicada
+         pero sin marcar, que en la próxima pasada volvería a sumarle al
+         stock. O entran las dos cosas o no entra ninguna. */
+      await sql.transaction([
+        ...filas.flatMap((f) => sentenciasPara(sql, sello, f)),
+        sql`
+          update operacion set aplicada_en = now()
+           where sello_id = ${sello}
+             and id in (select x::uuid
+                          from jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb) as x)`,
+      ]);
+
+      aplicadas += filas.length;
+      if (filas.length < POR_PASADA) return { aplicadas, quedan: 0 };
+    }
+
+    /* Se llegó al techo de pasadas y puede que falte. No se averigua
+       cuántas con otra consulta: quien lee esto no necesita el número,
+       necesita saber que hay que volver — y la próxima subida vuelve. */
+    return { aplicadas, quedan: null };
+  } catch (err) {
+    /* La subida ya está guardada; esto es el resumen, que puede esperar.
+       El detalle va al log de Netlify, igual que fallaInterna. */
+    console.error(`No se pudo aplicar el log del sello ${sello}:`, err);
+    return { aplicadas, quedan: null, falla: true };
+  }
+}

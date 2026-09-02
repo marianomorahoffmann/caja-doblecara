@@ -165,6 +165,7 @@ Faltan tablas en esta base: ${faltan.join(', ')}.`);
      todos juntos o no va ninguno. */
   const columnas = [
     ['acceso_operador', 'accion', 'sql/06-acciones-del-operador.sql'],
+    ['operacion', 'aplicada_en', 'sql/07-aplicar-el-log.sql'],
   ];
 
   for (const [tabla, columna, archivo] of columnas) {
@@ -496,17 +497,21 @@ try {
     vista.estado === 200 && vista.cuerpo?.sello === 'Sello A de prueba',
     JSON.stringify(vista).slice(0, 200));
 
+  /* DOS eventos y no uno: el que trajo el historial, y el que dejó el
+     EVENTO_ABIERTO de más arriba. Desde la Fase 3 el servidor aplica el
+     log, así que un evento que nació como operación también es un
+     evento — que era exactamente lo que faltaba. */
   comprobar('y dice qué quedó guardado del otro lado',
-    vista.cuerpo?.guardado?.eventos === 1
+    vista.cuerpo?.guardado?.eventos === 2
     && vista.cuerpo?.guardado?.ventas === 2
     && vista.cuerpo?.guardado?.bandas === 1
     && vista.cuerpo?.guardado?.productos === 1
     && vista.cuerpo?.guardado?.movimientos === 1,
     JSON.stringify(vista.cuerpo?.guardado));
 
-  /* Las operaciones van aparte de los eventos a propósito: hoy nadie las
-     aplica a esas tablas (Fase 3), así que son la única señal de que lo
-     que pasó DESPUÉS del login llegó. */
+  /* El contador sigue estando aunque desde la Fase 3 los eventos se
+     apliquen: es lo que distingue "no subió nada" de "subió y todavía no
+     hay ningún evento que mostrar". */
   comprobar('cuenta las operaciones recibidas y cuándo llegó la última',
     vista.cuerpo?.guardado?.operaciones > 0 && Boolean(vista.cuerpo?.guardado?.ultimaOperacion),
     JSON.stringify(vista.cuerpo?.guardado));
@@ -612,7 +617,7 @@ try {
   comprobar('y cada fila trae sus equipos, sus operaciones y su último evento',
     filaA?.equipos?.total >= 1
     && filaA?.operaciones?.total > 0
-    && filaA?.eventos?.total === 1
+    && filaA?.eventos?.total >= 1
     && Boolean(filaA?.eventos?.ultimo?.titulo),
     JSON.stringify(filaA));
 
@@ -805,6 +810,156 @@ try {
   comprobar('desactivar al operador apaga sus sesiones de una',
     (await llamar(operadorSellos, {}, { metodo: 'GET', token: tokenOp })).estado === 401);
   await sql`update operador set activo = true where id = ${elOperador.id}`;
+
+  /* --- El log se convierte en estado (Fase 3) ------------------- */
+  titulo('El servidor aplica el log (Fase 3)');
+
+  const stockDe = async (id) => (await sql`
+    select stock from variante where id = ${id}`)[0]?.stock;
+
+  comprobar('la importación dejó el stock donde decía el catálogo',
+    (await stockDe(varianteId)) === 5, `hay ${await stockDe(varianteId)}`);
+
+  const eventoVivo = uuid();
+  const ventaNueva = uuid();
+
+  /* Una venta como la manda js/operaciones.js: la venta y sus líneas
+     juntas, con el shiftId afuera. El evento todavía NO existe del otro
+     lado: su EVENTO_ABIERTO se manda más abajo, a propósito. */
+  const laVenta = {
+    id: uuid(), tipo: 'VENTA', shiftId: eventoVivo, createdAt: new Date().toISOString(),
+    payload: {
+      venta: {
+        id: ventaNueva, shiftId: eventoVivo, total: 24000,
+        payments: [{ method: 'CARD', amount: 24000 }], createdAt: new Date().toISOString(),
+      },
+      items: [{
+        id: uuid(), saleId: ventaNueva, productId: productoId, variantId: varianteId,
+        productName: 'Polera', productType: 'SHIRT', variantDescription: 'M',
+        bandName: 'Banda de prueba', bandId: bandaId, quantity: 2, unitPrice: 12000,
+      }],
+    },
+  };
+
+  const aplicoVenta = await llamar(operaciones, { operaciones: [laVenta] }, { token: tokenA });
+  comprobar('subir una venta ahora la MATERIALIZA, no solo la archiva',
+    aplicoVenta.cuerpo?.aplicadas > 0
+    && (await sql`select id from venta where id = ${ventaNueva}`).length === 1,
+    JSON.stringify(aplicoVenta.cuerpo));
+
+  comprobar('y el evento existe aunque su apertura todavía no haya llegado',
+    (await sql`select id from evento where id = ${eventoVivo}`).length === 1,
+    'sin esa fila vacía la foreign key tiraría abajo la transacción y trabaría la cola');
+
+  comprobar('el stock baja por el DELTA de la venta (§4.2)',
+    (await stockDe(varianteId)) === 3, `hay ${await stockDe(varianteId)}`);
+
+  /* La mitad de la idempotencia que da la base: la operación ya está,
+     así que ni siquiera se vuelve a mirar. */
+  const deNuevo = await llamar(operaciones, { operaciones: [laVenta] }, { token: tokenA });
+  comprobar('la misma venta otra vez no entra dos veces',
+    deNuevo.cuerpo?.nuevas === 0 && (await stockDe(varianteId)) === 3,
+    `hay ${await stockDe(varianteId)}`);
+
+  /* Y la mitad que importa de verdad: que APLICARLA dos veces tampoco
+     descuente dos veces. Se fuerza borrando la marca, que es lo que
+     pasaría si alguna vez hubiera que redrenar la cola a mano. El stock
+     es lo único de todo el aplicador que no es idempotente por su
+     forma, porque es un delta. */
+  await sql`update operacion set aplicada_en = null where id = ${laVenta.id}`;
+  await llamar(operaciones, { operaciones: [] }, { token: tokenA });
+  comprobar('aplicar la misma venta DE NUEVO no vuelve a descontar',
+    (await stockDe(varianteId)) === 3, `hay ${await stockDe(varianteId)}`);
+
+  /* Un lote vacío destraba la cola sin necesidad de vender nada. */
+  comprobar('un lote vacío sirve para drenar lo pendiente',
+    (await sql`select count(*)::int as n from operacion
+                where sello_id = ${selloA.id} and aplicada_en is null`)[0].n === 0);
+
+  /* --- Anular --- */
+  const laAnulacion = {
+    id: uuid(), tipo: 'ANULACION', shiftId: eventoVivo, createdAt: new Date().toISOString(),
+    payload: {
+      saleId: ventaNueva, voidedAt: new Date().toISOString(), voidReason: 'REFUND',
+      refunds: [{ method: 'CASH', amount: 24000 }],
+    },
+  };
+
+  await llamar(operaciones, { operaciones: [laAnulacion] }, { token: tokenA });
+  const [anulada] = await sql`
+    select anulada_en, motivo_anulacion from venta where id = ${ventaNueva}`;
+
+  comprobar('la anulación marca la venta y devuelve el stock',
+    Boolean(anulada?.anulada_en) && anulada?.motivo_anulacion === 'REFUND'
+    && (await stockDe(varianteId)) === 5,
+    `stock ${await stockDe(varianteId)}, ${JSON.stringify(anulada)}`);
+
+  await sql`update operacion set aplicada_en = null where id = ${laAnulacion.id}`;
+  await llamar(operaciones, { operaciones: [] }, { token: tokenA });
+  comprobar('y aplicarla de nuevo no devuelve el stock dos veces',
+    (await stockDe(varianteId)) === 5, `hay ${await stockDe(varianteId)}`);
+
+  /* --- La vida del evento, aplicada --- */
+  const mandar = (tipo, payload) => llamar(operaciones, {
+    operaciones: [{ id: uuid(), tipo, shiftId: eventoVivo, payload, createdAt: new Date().toISOString() }],
+  }, { token: tokenA });
+
+  await mandar('EVENTO_ABIERTO', {
+    turno: {
+      id: eventoVivo, title: 'Tocata en curso', openedAt: new Date().toISOString(),
+      openingFloat: 30000, cardFeePct: 2.95, bandOrder: [bandaId], openingStock: [],
+    },
+  });
+
+  const [vivo] = await sql`
+    select titulo, efectivo_inicial, cerrado_en from evento where id = ${eventoVivo}`;
+  comprobar('la apertura COMPLETA el evento que la venta había creado vacío',
+    vivo?.titulo === 'Tocata en curso' && vivo?.efectivo_inicial === 30000
+    && vivo?.cerrado_en === null,
+    JSON.stringify(vivo));
+
+  await mandar('EVENTO_CERRADO', {
+    closedAt: new Date().toISOString(), countedCash: 54000, difference: 0,
+    closingStock: [], cardFeePct: 2.95,
+  });
+
+  const [cerrado] = await sql`
+    select cerrado_en, efectivo_contado, diferencia from evento where id = ${eventoVivo}`;
+  comprobar('el cierre escribe el conteo y la diferencia',
+    Boolean(cerrado?.cerrado_en) && cerrado?.efectivo_contado === 54000
+    && cerrado?.diferencia === 0,
+    JSON.stringify(cerrado));
+
+  await mandar('EVENTO_REABIERTO', { reabiertoEn: new Date().toISOString() });
+
+  const [reabierto] = await sql`
+    select cerrado_en, efectivo_contado, comision_pct from evento where id = ${eventoVivo}`;
+  comprobar('reabrir descarta el CONTEO y no la comisión',
+    reabierto?.cerrado_en === null && reabierto?.efectivo_contado === null
+    && Number(reabierto?.comision_pct) === 2.95,
+    'lo que se descarta es lo que se contó, y la comisión no se contó');
+
+  await mandar('EVENTO_COMISION', { cardFeePct: 3.5, corregidoEn: new Date().toISOString() });
+  comprobar('corregir la comisión la cambia y no toca nada más',
+    Number((await sql`select comision_pct from evento where id = ${eventoVivo}`)[0]?.comision_pct) === 3.5);
+
+  /* Lo que hizo falta todo esto: que una noche que está pasando AHORA se
+     vea del otro lado. Antes el evento en curso no existía en la lista
+     —solo se podía deducir del contador de operaciones— y quien vendía
+     concluía, razonablemente, que no había subido nada. */
+  const vistaViva = await llamar(cuenta, {}, { metodo: 'GET', token: tokenA });
+  comprobar('un evento EN CURSO ya aparece en la lista de la cuenta',
+    (vistaViva.cuerpo?.eventos ?? []).some((e) => e.id === eventoVivo && e.titulo === 'Tocata en curso'),
+    JSON.stringify(vistaViva.cuerpo?.eventos?.map((e) => e.titulo)));
+
+  /* Ninguna se queda trabada: ni las de payload mínimo de más arriba, ni
+     las de un tipo que el aplicador no sabe materializar. Una sola
+     operación atascada frenaría a todas las que vienen detrás, porque se
+     aplican en orden de seq. */
+  const [{ trabadas }] = await sql`
+    select count(*)::int as trabadas from operacion
+     where sello_id = ${selloA.id} and aplicada_en is null`;
+  comprobar('no queda NINGUNA operación sin aplicar', trabadas === 0, `quedan ${trabadas}`);
 
   /* --- El aislamiento (§4.11) ---------------------------------- */
   titulo('Aislamiento por sello (§4.11)');

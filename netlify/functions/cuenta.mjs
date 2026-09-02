@@ -40,20 +40,21 @@
    nadie lo decidiera.
 
    ------------------------------------------------------------
-   Los eventos salen de las tablas; las operaciones son un número
+   Los eventos salen de las tablas, y las tablas ya están al día
    ------------------------------------------------------------
-   Y la diferencia importa para leer bien lo que muestra.
+   Hasta la Fase 2 esto había que aclararlo: 'evento' y 'venta' las
+   llenaba una sola cosa —la importación del historial (§4.21)— y lo que
+   pasaba desde que un equipo iniciaba sesión se apilaba en 'operacion'
+   sin que nadie lo aplicara. Un evento en curso no aparecía en la lista.
 
-   'evento' y 'venta' hoy las llena UNA sola cosa: la importación del
-   historial (§4.21). Lo que pasa desde que un equipo inició sesión se
-   apila en 'operacion' y nadie lo aplica todavía — eso es la Fase 3.
+   Desde la Fase 3a el servidor aplica el log (servidor/aplicar.mjs), así
+   que la lista incluye lo que está pasando ahora mismo.
 
-   Así que un evento que está ocurriendo ahora mismo NO aparece en la
-   lista de eventos: aparece como operaciones que llegaron. Por eso el
-   contador va igual de visible que la lista. Sin él, un sello que subió
-   su historial y después vendió una noche entera vería cinco eventos
-   viejos y ninguna señal de la noche que acaba de pasar, y la
-   conclusión razonable —y equivocada— sería que no subió nada.
+   El contador de operaciones se queda igual de visible, y no quedó
+   redundante: cambió de pregunta. Ahora es lo que distingue "este equipo
+   no subió nada" de "subió y todavía no hay ningún evento que mostrar",
+   y con 'ultimaOperacion' al lado dice cuándo fue el último contacto —
+   que es lo que uno quiere saber después de un evento con mala señal.
    ============================================================ */
 
 import { conectar } from '../../servidor/base.mjs';

@@ -118,8 +118,8 @@ significa que las esperas y los reintentos se deciden en un archivo.
 **La bandeja de salida (`js/operaciones.js`).** Cada venta, anulación y
 línea de bitácora deja además una **operación** en el almacén `outbox`,
 escrita **en la misma transacción que el dato**. Es el cimiento de la
-sincronización (`SINCRONIZACION.md` §4.5); hoy se llena y nada la vacía,
-porque el motor de envío todavía no existe.
+sincronización (`SINCRONIZACION.md` §4.5): `js/envio.js` la vacía contra
+el servidor, y desde la Fase 3a el servidor la aplica.
 - **Se manda qué se hizo, no cómo quedó.** Los valores absolutos se
   pisan entre dos cajas offline; los deltas se suman. Es la decisión de
   la que cuelga todo lo demás (§4.2).
@@ -142,6 +142,45 @@ porque el motor de envío todavía no existe.
   no se subió todavía", que solo vale para esta máquina. Y meterla al
   respaldo convertiría restaurar un `.json` en una forma de **empujar**
   operaciones viejas al servidor, que es justo lo que §4.22 prohíbe.
+
+**El log se convierte en estado (`servidor/aplicar.mjs`).** El servidor
+recibe operaciones desde la Fase 1, pero hasta la Fase 2 solo las
+archivaba: las tablas del estado —`evento`, `venta`, `venta_item`,
+`movimiento` y el stock de `variante`— las llenaba únicamente la
+importación del historial. Se veía en la pantalla: un sello subía su
+historial, vendía una noche entera y seguía viendo los mismos eventos de
+siempre.
+- **Se aplica en orden de `seq`, el del servidor.** `creada_en` es el
+  reloj del equipo que la generó, y dos relojes de dos notebooks no
+  coinciden nunca. El orden lo decide quien recibe
+  (`SINCRONIZACION.md` §5.1).
+- **Se aplica DESPUÉS de contestar que sí, y fallar no tumba la
+  subida.** Son dos promesas de tamaños distintos: «tu venta no se
+  pierde» sostiene la app entera, «el resumen está al día» es una
+  comodidad. Si la segunda pudiera tumbar a la primera, un payload que
+  el servidor no supo leer trabaría la cola de un equipo — el desastre
+  que el §4.24 prohíbe. Por eso `aplicarPendientes` no lanza: devuelve
+  cuántas aplicó y lo que falló queda pendiente para la próxima.
+- **Aplicar dos veces da lo mismo que aplicar una.** Casi todo lo cumple
+  por su forma —inserts por el id del cliente con `ON CONFLICT DO
+  NOTHING`, y updates de valores absolutos sobre una fila concreta—. La
+  excepción es el **stock**, que se mueve en deltas. Ahí la regla es que
+  el stock se mueve solo por las líneas que la sentencia **acaba de
+  insertar de verdad**: de ahí los CTE de VENTA y ANULACION. Una línea
+  que ya estaba no devuelve nada, así que no mueve nada.
+- **Una venta crea el evento vacío si hace falta.** `venta` y
+  `movimiento` tienen foreign key contra `evento`, y una sentencia que
+  rebota tira abajo la transacción entera — o sea, traba la cola por un
+  problema de orden que se arregla solo. La fila vacía no inventa nada
+  (un id y su sello) y `EVENTO_ABIERTO` la completa con un upsert que
+  **rellena lo que está en null y no pisa nada**.
+- **Un tipo que este servidor no conoce se marca como aplicada igual.**
+  Es un cliente más nuevo que él; la operación queda entera con su
+  payload, así que no se pierde nada. Lo que no puede pasar es que se
+  quede pendiente para siempre trabando a las que vienen detrás, porque
+  se aplican en orden.
+- **Un lote vacío sirve para algo**: es la forma de pedir «drená lo que
+  te quedó pendiente» sin tener que vender nada.
 
 **El operador, y la única excepción al aislamiento (`sql/05`).** Existe
 un rol por encima de las cuentas de sello —quien administra el
@@ -254,13 +293,13 @@ lee, igual que `/api/salud`.
   notebook fantasma en la lista que existe justo para contar notebooks.
   Lo que sí contesta son las mismas preguntas desde un equipo que ya
   entró, que con dos cajas en un evento no es poco.
-- **Los eventos salen de las tablas; las operaciones son un número.**
-  `evento` y `venta` las llena solo la importación del historial; lo que
-  pasa desde el login se apila en `operacion` y todavía nadie lo aplica.
-  Así que un evento en curso **no** aparece en la lista: aparece como
-  operaciones recibidas. Por eso ese contador va igual de visible, y con
-  la fecha de la última: sin él, quien vendió una noche entera vería los
-  mismos eventos de siempre y concluiría que no subió nada.
+- **Los eventos salen de las tablas, y las tablas están al día.** Hasta
+  la Fase 2, `evento` y `venta` las llenaba solo la importación del
+  historial y un evento en curso no aparecía en la lista. Desde la Fase
+  3a el servidor aplica el log, así que aparece. El contador de
+  operaciones se quedó igual de visible porque cambió de pregunta:
+  distingue "no subió nada" de "subió y todavía no hay ningún evento que
+  mostrar", y la fecha de la última dice cuándo fue el último contacto.
 - **El punto de color mira lo que el equipo REPORTÓ, no hace cuánto.**
   Un notebook apagado desde el jueves está perfecto: los eventos son los
   sábados. Si el color dependiera del silencio, el panel estaría en ámbar

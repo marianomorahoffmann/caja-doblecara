@@ -142,7 +142,7 @@ Nueve endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
 |---|---|
 | `GET /api/salud` | Sin token. Dice que existe, en qué contexto corre y si Postgres responde |
 | `POST /api/sesion` | Usuario y contraseña → un token propio de ese equipo (§4.8). Con límite de intentos: 10 fallos por usuario o 20 por IP en 15 minutos, y quince minutos de espera |
-| `POST /api/operaciones` | Con `Authorization: Bearer`. Recibe la cola de un equipo |
+| `POST /api/operaciones` | Con `Authorization: Bearer`. Recibe la cola de un equipo, y desde la Fase 3a la **aplica** a las tablas del estado (`servidor/aplicar.mjs`). Un lote vacío es válido: pide drenar lo que quedó pendiente |
 | `POST /api/historial` | Con `Authorization: Bearer`. La importación del estreno (§4.21): eventos pasados, sus ventas y —si es el primer equipo— el catálogo |
 | `POST /api/latido` | Con `Authorization: Bearer`. Cada cinco minutos, cómo está un equipo: versión, espacio, cuánto le falta subir y cómo le fue al diagnóstico (§4.25). No necesitó migración: las columnas ya estaban en `sql/01` |
 | `GET /api/cuenta` | Con `Authorization: Bearer`. Solo lee: los equipos del sello con su último latido, lo que quedó guardado y los últimos eventos. El único con token que es GET, por eso mismo |

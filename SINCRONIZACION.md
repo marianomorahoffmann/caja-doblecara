@@ -8,19 +8,16 @@
 > orden correcto. Por eso el roadmap no lleva estimaciones: lo que ordena las
 > fases es qué depende de qué, no cuánto tarda cada una.
 
-**Estado.** Rama `sincronizacion-multidispositivo`.
+**Estado.** Rama `main`.
 
 | | |
 |---|---|
-| §4.19 · La comisión al abrir | **hecho**, y ya está en `main` — era útil por sí solo |
-| Fase 0 · Que exista un servidor | **hecha** |
-| Fase 1a · La bandeja de salida | **hecha** — se llena; todavía nada la vacía |
-| Fase 1b · El transporte y el chequeo | **hecha** |
-| Fase 1c · El servidor: cuentas y recepción | **hecha**, sin publicar |
-| Fase 1d · La app entra y sube | **hecha**, sin publicar |
-| Fase 1e · La importación del historial | **hecha**, sin publicar |
-| Fase 1f · El latido | **hecha**, sin publicar |
-| Fase 1g en adelante | sin empezar |
+| §4.19 · La comisión al abrir | **hecho** — era útil por sí solo |
+| Fase 0 · Que exista un servidor | **hecha**, publicada |
+| Fase 1 · La cuenta existe y los datos suben | **hecha** (1a a 1g), publicada y en uso |
+| Fase 2 · El panel del operador | **hecha** (2a, 2b, 2c) y publicada, pero **falta correr `sql/05` y `sql/06` en producción**: hasta que estén, `/panel/` se sirve y no puede autenticar a nadie |
+| Fase 3a · El servidor aplica el log | **hecha**, sin publicar |
+| Fase 3b en adelante | sin empezar |
 
 **Cómo leerlo.** El §4 son las decisiones y el porqué de cada una; es lo que hay
 que consultar cuando algo del código no se entienda. El §6 es el orden en que se
@@ -690,6 +687,38 @@ Dos propiedades hacen que todo lo demás sea fácil:
 orden de aplicación es `seq`**. Dos relojes de dos equipos nunca van a
 coincidir y no hace falta que lo hagan.
 
+**Aplicar el log es una tercera propiedad, y hay que decidir qué pasa si
+falla.** Guardar una operación y materializarla son dos cosas de tamaños
+muy distintos: la primera es la promesa que sostiene la app entera —tu
+venta no se pierde— y la segunda es una comodidad —el resumen del
+servidor está al día—. Dejar que la segunda pueda tumbar a la primera
+sería trabar la cola de un equipo por un payload que el servidor no supo
+leer, que es exactamente el desastre que el §4.24 prohíbe. Por eso se
+aplica **después** de haber contestado que sí, y un fallo al aplicar deja
+la operación pendiente en vez de rechazar la subida.
+
+**Y aplicar dos veces tiene que dar lo mismo que aplicar una.** Casi todo
+lo cumple por su forma: los inserts van por el id que generó el cliente,
+con `ON CONFLICT DO NOTHING`, y las actualizaciones escriben valores
+absolutos sobre una fila concreta. La excepción es el **stock**, que se
+mueve en deltas —que es toda la razón de que las operaciones sean
+operaciones (§4.2)— y sumar dos veces sí cambia el resultado.
+
+Ahí la regla es que el stock se mueve **solo por las líneas que la
+sentencia acaba de insertar de verdad**: una línea que ya estaba no
+devuelve nada, así que no mueve nada. De paso eso resuelve solo un caso
+que no es hipotético — un equipo vende y recién después corre la
+importación del historial, que trae el catálogo con el stock ya
+descontado y esas mismas ventas por su id.
+
+**`aplicada_en` existe por las que ya estaban.** Si insertar y aplicar
+van siempre en la misma llamada, «está en la tabla» alcanzaría para decir
+«ya se aplicó». No alcanza: las operaciones guardadas antes de que el
+aplicador existiera están y no se aplicaron, y sin una columna que las
+distinga quedarían invisibles para siempre. Se drenan solas, en orden de
+`seq`, con la próxima subida — o con un lote vacío, que desde la Fase 3a
+sirve para pedir justamente eso.
+
 ### 5.2 El resto
 
 - `sello` — el inquilino. Nombre, usuario, hash de contraseña, activo.
@@ -992,6 +1021,13 @@ historial y después vendió una noche entera vería cinco eventos viejos y
 ninguna señal de anoche, y la conclusión razonable —y equivocada— sería
 que no subió nada.
 
+**Esto cambió en la Fase 3a**: el servidor aplica el log, así que el
+evento en curso sí aparece en la lista. El contador se quedó igual de
+visible, porque pasó a contestar otra pregunta —distingue «este equipo no
+subió nada» de «subió y todavía no hay ningún evento que mostrar»— y
+porque la fecha de la última dice cuándo fue el último contacto, que es
+lo que uno quiere saber después de un evento con mala señal.
+
 **La puerta se decide en un solo lugar, y lee la base local.** La
 condición vive en el arranque de `js/app.js` y ninguna vista pregunta si
 hay sesión, porque ninguna se muestra sin ella. Lo que hace que esto no
@@ -1278,9 +1314,38 @@ el panel cuando hay un evento o cuando alguien avisa que algo se rompió.
 
 ### Fase 3 · El catálogo y los eventos bajan
 
-- El catálogo pasa a ser del servidor y baja a cada equipo.
-- Lista de eventos del servidor; unirse a uno abierto.
-- Un equipo nuevo inicia sesión y queda listo para vender.
+**3a · El servidor aplica el log** — hecha. Todo servidor: la app no se
+tocó, así que nada de esto puede impedir que una caja arranque.
+
+- [x] `servidor/aplicar.mjs`: las operaciones dejan de ser un archivo y
+      se materializan en `evento`, `venta`, `venta_item`, `movimiento` y
+      el stock de `variante`, en orden de `seq` (§5.1).
+- [x] `sql/07`: `operacion` gana `aplicada_en`, con un índice parcial
+      sobre las que faltan — una cola que en régimen tiene cero filas.
+- [x] `POST /api/operaciones` aplica **después** de haber contestado que
+      sí, y un fallo al aplicar no puede tumbar la subida.
+- [x] Un lote vacío pasa a servir de «drená lo que te quedó pendiente».
+- [x] 15 comprobaciones nuevas en `probar-api.mjs` (118 en total).
+
+**Entregable de 3a:** lo que se vende esta noche se ve esta noche del
+otro lado —en «Los últimos eventos» y en el panel— y no solamente como un
+contador de operaciones recibidas.
+
+**3b · El catálogo sube y baja.** Lo que falta, y lo grande. Hoy el
+catálogo **no sube por ningún camino**: lo único que viaja de un alta o
+un cambio de stock es la línea de bitácora, y solo si hay un evento
+abierto (el flag `conRegistro` de `montarVistaProductos`). Un producto
+cargado en la apertura no le llega al servidor.
+
+- Operaciones propias del catálogo, que hoy no existen, y **con ids**:
+  un `Movement` guarda snapshots y ningún id, a propósito (pregunta 8
+  del §10).
+- `GET /api/catalogo` y la fusión del lado del equipo, que no puede ser
+  un reemplazo: el §4.24 dice que el catálogo **no** deja de vivir en el
+  dispositivo.
+
+**3c · Los eventos bajan.** Lista de eventos del servidor y unirse a uno
+abierto; un equipo nuevo inicia sesión y queda listo para vender.
 
 **Entregable:** cargás un producto en un equipo y aparece en el otro.
 
@@ -1374,6 +1439,12 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
 
 **Ya aplicadas**
 
+- **`operacion` ya no es un archivo.** Desde `sql/07` lleva `aplicada_en`
+  y el log se materializa (§5.1, `servidor/aplicar.mjs`). La
+  consecuencia visible es que `GET /api/cuenta` y el panel muestran el
+  evento **en curso**, no solo los que trajo la importación del
+  historial. Las filas viejas quedan en null —pendientes, que es lo que
+  son— y se drenan con la próxima subida.
 - **`acceso_operador` ya no es solo «visitas».** Desde `sql/06` guarda
   también lo que el operador cambia (`accion`, `dispositivo_id`,
   `detalle`). Las filas viejas quedan como `VISITA`, que es lo que
@@ -1484,8 +1555,10 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
    auditar, "se creó y se borró", dejaría ids apuntando a la nada— pero ningún
    `variantId` ni `productId`. Apareció al construir la Fase 1a y todavía no
    molesta: hoy el servidor solo archiva la bitácora, porque el catálogo no
-   vive allá. **Empieza a molestar en la Fase 3**, donde un movimiento de stock
-   tiene que aplicarse a *algo*. Las salidas son agregarle los ids (y convivir
+   vive allá. La Fase 3a lo dejó como estaba —los MOVIMIENTO se archivan como
+   bitácora y no tocan el catálogo—, así que sigue sin molestar. **Empieza a
+   molestar en la Fase 3b**, donde un movimiento de stock tiene que aplicarse
+   a *algo*. Las salidas son agregarle los ids (y convivir
    con los movimientos viejos que no los tienen) o resolver la variante por
    nombre y talla del lado del servidor, que es exactamente la clase de cosa
    que los snapshots existen para no tener que hacer.

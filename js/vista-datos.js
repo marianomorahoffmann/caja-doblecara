@@ -402,12 +402,12 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
           el('span', { class: 'conteo-label', text: etiqueta }),
         ]))),
 
-      /* El renglón que evita la lectura equivocada. Los eventos y las
-         ventas de arriba salen de la importación del historial; lo que
-         pasa desde que este equipo entró se apila como operaciones y
-         todavía nadie las aplica (eso es la Fase 3). Sin esta línea, un
-         sello que vendió una noche entera vería los mismos cinco eventos
-         de siempre y concluiría —razonablemente— que no subió nada. */
+      /* Desde la Fase 3a el servidor aplica el log, así que los eventos
+         de arriba ya incluyen el que está en curso. El renglón se queda
+         igual porque pasó a contestar otra pregunta: distingue "este
+         equipo no subió nada" de "subió y todavía no hay ningún evento
+         que mostrar", y la fecha dice cuándo fue el último contacto —
+         lo que uno quiere saber después de un evento con mala señal. */
       el('p', { class: 'fila-sub', text: datos.guardado.ultimaOperacion
         ? `Última operación recibida ${hace(datos.guardado.ultimaOperacion)}.`
         : 'Todavía no llegó ninguna operación.' }),
