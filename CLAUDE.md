@@ -335,6 +335,26 @@ abierta.
   necesita internet, y los otros seis contestan la pregunta importante
   —¿aguanta sin señal?— sin esperarlo.
 
+**El catálogo se mira y se edita fuera de todo evento (pestaña
+"Catálogo").** `montarVistaProductos` se monta tres veces, y la tercera
+—la de la fase 1— existe porque el catálogo no nace ni muere con una
+tocata: las mismas poleras van a una, no van a la siguiente y vuelven a
+la de después. Hasta que estuvo, el catálogo solo se podía tocar con un
+evento abierto o a mitad de la apertura.
+- **Es la misma pantalla con otro nombre, y el nombre importa.** Adentro
+  de un evento lo que se mira es el **inventario** de esta noche, y cada
+  cambio pide motivo y queda en la bitácora. Afuera lo que se mira es el
+  **catálogo** del sello. Se editan las mismas cosas; no se está
+  contestando la misma pregunta.
+- **Afuera no hay bitácora, y no es una omisión.** Un `Movement` cuelga
+  de un evento (`movimientos.js`), así que sin evento no hay dónde
+  anotar — que es la misma regla que ya regía en la apertura.
+- **La barra de pestañas ahora sale de `GRUPOS`.** Antes preguntaba "¿es
+  una vista de venta?"; ahora la fase 1 también tiene dos cosas que
+  hacer. La regla de fondo no cambió: la barra aparece cuando hay más de
+  una, y con una sola sería ruido (la apertura y el cierre siguen sin
+  ninguna).
+
 **Quién carga los datos: el router, y solo el router.** Cada
 `montarVistaX` arma su estructura y devuelve `{ refrescar }`, pero **no**
 lee nada; los datos llegan cuando la pantalla se muestra. La excepción es
@@ -790,7 +810,9 @@ js/vista-eventos.js     FASE 1 — lista de eventos y detalle de uno pasado
 js/vista-apertura.js    FASE 1b — efectivo inicial y revisión del stock
 js/vista-caja.js        FASE 2 — catálogo + carrito, cobro y descuento de stock
 js/vista-ventas.js      FASE 2 — historial del evento en curso y anulaciones
-js/vista-productos.js   FASE 2 — "Inventario": todo el catálogo en una página
+js/vista-productos.js   el catálogo en una página. Se monta TRES veces: pestaña
+                        "Catálogo" (fase 1), dentro de la apertura, y pestaña
+                        "Inventario" (fase 2, la única con bitácora)
 js/vista-cierre.js      FASE 3 — conteo a ciegas, arqueo y cierre
 js/vista-datos.js       panel de configuración: estado de la app y respaldos
 js/equipo.js            qué significa el estado de un equipo (lo miran dos paneles)

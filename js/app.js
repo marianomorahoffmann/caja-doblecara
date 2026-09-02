@@ -231,8 +231,9 @@ function configurarPanel({ alAbrir } = {}) {
    La navegación ya no es un menú fijo de cinco puertas: sigue el
    proceso real de un evento.
 
-     FASE 1  eventos                → sin evento abierto. Una sola cosa
-                                      que hacer: abrirlo.
+     FASE 1  eventos / catálogo     → sin evento abierto. Abrir el
+                                      próximo, o mirar y arreglar el
+                                      catálogo del sello.
      FASE 2  caja / ventas / inventario → con evento abierto. La caja es
                                       la principal; las otras dos son la
                                       misma fase vista de otro ángulo.
@@ -249,13 +250,23 @@ function configurarPanel({ alAbrir } = {}) {
    estaba mirando. Con una sola dueña de la carga, se lee lo que se ve.
    ------------------------------------------------------------ */
 
-const VISTAS_DE_VENTA = ['caja', 'ventas', 'inventario'];
+/* Las pestañas, por fase. La barra aparece cuando la fase tiene MÁS DE
+   UNA cosa que hacer; con una sola sería ruido, y por eso la puerta, la
+   apertura y el cierre no tienen ninguna.
 
-const ETIQUETAS_VENTA = [
-  ['caja', 'Caja'],
-  ['ventas', 'Ventas'],
-  ['inventario', 'Inventario'],
+   'catalogo' e 'inventario' son la misma pantalla montada dos veces, y
+   se llaman distinto a propósito: adentro de un evento se mira el
+   inventario de esta noche —y cada cambio queda en la bitácora—, afuera
+   se mira el catálogo del sello. */
+const GRUPOS = [
+  { pestanas: [['eventos', 'Eventos'], ['catalogo', 'Catálogo']] },
+  {
+    pestanas: [['caja', 'Caja'], ['ventas', 'Ventas'], ['inventario', 'Inventario']],
+    cerrar: true,
+  },
 ];
+
+const grupoDe = (vista) => GRUPOS.find((g) => g.pestanas.some(([v]) => v === vista));
 
 function crearRouter(vistas) {
   const secciones = [...document.querySelectorAll('.view')];
@@ -277,16 +288,15 @@ function crearRouter(vistas) {
     });
   }
 
-  /* La barra de pestañas solo existe durante la fase de venta. En las
-     otras fases hay una sola cosa que hacer, y una pestaña sola sería
-     ruido. */
+  /* La barra sale de GRUPOS: si la vista no está en ninguno —la puerta,
+     la apertura, el cierre— no hay barra. */
   function pintarNav(nombre) {
-    const enVenta = VISTAS_DE_VENTA.includes(nombre);
-    nav.hidden = !enVenta;
-    if (!enVenta) return;
+    const grupo = grupoDe(nombre);
+    nav.hidden = !grupo;
+    if (!grupo) return;
 
     nav.replaceChildren(
-      ...ETIQUETAS_VENTA.map(([vista, texto]) => {
+      ...grupo.pestanas.map(([vista, texto]) => {
         const activo = vista === nombre;
         return el('button', {
           class: `nav-btn${activo ? ' is-active' : ''}`,
@@ -295,12 +305,15 @@ function crearRouter(vistas) {
           onclick: () => mostrar(vista),
         });
       }),
-      el('span', { class: 'nav-espaciador' }),
-      el('button', {
-        class: 'btn btn-sm nav-cerrar',
-        text: 'Cerrar evento',
-        onclick: () => mostrar('cierre'),
-      }),
+      // "Cerrar evento" solo donde hay uno abierto.
+      ...(grupo.cerrar ? [
+        el('span', { class: 'nav-espaciador' }),
+        el('button', {
+          class: 'btn btn-sm nav-cerrar',
+          text: 'Cerrar evento',
+          onclick: () => mostrar('cierre'),
+        }),
+      ] : []),
     );
   }
 
@@ -328,6 +341,14 @@ async function iniciar() {
       // en la caja, igual que después de abrir uno nuevo.
       alReabrir: () => irA('caja'),
     }),
+    /* El catálogo del sello, fuera de todo evento. Hasta ahora solo se
+       podía mirar con un evento abierto o a mitad de la apertura, y el
+       catálogo no nace ni muere con una tocata: las mismas poleras van a
+       una, no van a la siguiente y vuelven a la de después.
+
+       Sin conRegistro, que es lo correcto y no una omisión: la bitácora
+       cuelga de un evento (movimientos.js), y acá no hay ninguno. */
+    catalogo: montarVistaProductos(seccion('catalogo'), { titulo: 'Catálogo' }),
     apertura: montarVistaApertura(seccion('apertura'), {
       alAbrir: () => irA('caja'),
       alCancelar: () => irA('eventos'),

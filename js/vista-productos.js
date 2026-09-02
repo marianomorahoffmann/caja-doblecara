@@ -33,8 +33,14 @@ import * as variantes from './variantes.js';
 import * as movimientos from './movimientos.js';
 
 /* conRegistro lo decide quien monta la vista: en la apertura va en false
-   (todavía no hay evento que auditar), en la fase de venta en true. */
-export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
+   (todavía no hay evento que auditar), en la fase de venta en true.
+
+   El título también, y no es cosmético: adentro de un evento lo que se
+   mira es el INVENTARIO de esta noche, y afuera el CATÁLOGO del sello,
+   que sigue existiendo entre una tocata y la otra. Es la misma pantalla
+   porque se editan las mismas cosas; son dos nombres porque no se están
+   contestando la misma pregunta. */
+export function montarVistaProductos(contenedor, { conRegistro = false, titulo = 'Inventario' } = {}) {
   /* Estado de la pantalla.
        addBanda   — el formulario de arriba para agregar bandas.
        activo     — la ÚNICA edición/alta abierta a la vez (abrir una
@@ -86,7 +92,7 @@ export function montarVistaProductos(contenedor, { conRegistro = false } = {}) {
        apareciera un campo obligatorio recién al guardar sería peor. */
     return el('div', { class: 'seccion-encabezado' }, [
       el('div', { class: 'detalle-titulo' }, [
-        el('h2', { text: 'Inventario' }),
+        el('h2', { text: titulo }),
         evento ? el('span', {
           class: 'chip', text: 'Registrando cambios',
           title: 'Con un evento abierto, cada cambio de stock o de precio queda anotado con su motivo.',
