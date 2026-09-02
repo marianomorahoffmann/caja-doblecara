@@ -43,10 +43,11 @@ export const etiquetaTipo = (tipo) => TIPOS[tipo]?.etiqueta ?? tipo;
    ------------------------------------------------------------ */
 
 /* Arma una línea. Igual que los SaleItem, lleva SNAPSHOTS de los
-   nombres (productName, bandName) y no solo los ids: si mañana se borra
-   el producto, la bitácora tiene que seguir siendo legible. Justamente
-   el caso que más interesa auditar —"se creó y se borró"— es el que
-   dejaría ids apuntando a la nada.
+   nombres (productName, bandName) y no solo los ids: la bitácora tiene
+   que seguir siendo legible pase lo que pase con el producto. Renombrarlo
+   a mitad de evento no puede reescribir lo que ya se contó, y desde que
+   la baja es lógica el id además apunta a algo que no está en ninguna
+   lista. Con el snapshot, cada línea se lee sola.
 
    No escribe: eso lo hace registrar(), abajo. */
 function armar({ shiftId, tipo, productName, bandName, talla = null, desde = null, hasta = null, motivo }) {
@@ -133,11 +134,18 @@ export async function registrarBaja({ shiftId, producto, bandName, variantes, mo
        el total y el alta escribía talla por talla: con esa asimetría, de un
        producto que se creó y se borró en el mismo evento se podía reconstruir
        qué entró pero no qué salió. Las tallas que ya estaban en cero no se
-       anotan: no se llevaron nada. */
+       anotan: no se llevaron nada.
+
+       Van como BAJA y no como STOCK, que es lo que decían cuando el
+       producto se borraba de verdad. Desde que la baja es lógica
+       (productos.archivarProducto) el stock de la variante no se mueve:
+       queda con sus 30 unidades esperando a que se la recupere. Lo que
+       cambió es que salió de ESTE evento, y eso es una baja. Una línea
+       de STOCK ahí afirmaba algo que ya no pasa. */
     ...variantes
       .filter((v) => v.stock > 0)
       .map((v) => ({
-        shiftId, tipo: 'STOCK', productName: producto.name, bandName,
+        shiftId, tipo: 'BAJA', productName: producto.name, bandName,
         talla: v.talla, desde: v.stock, hasta: 0, motivo,
       })),
   ]);

@@ -3,9 +3,9 @@
    ------------------------------------------------------------
    Capa intermedia entre la pantalla y la base de datos. db.js
    sabe guardar y leer objetos, pero no sabe que es una "banda":
-   no conoce el slug, ni la regla de que no se puede borrar una
-   banda que todavia tiene productos. Todo ese conocimiento
-   —las REGLAS del negocio— vive aca.
+   no conoce el slug, ni que dos bandas no pueden generar el mismo,
+   ni que una banda no se borra sino que se archiva. Todo ese
+   conocimiento —las REGLAS del negocio— vive aca.
 
    Separar dominio (este archivo) de datos (db.js) y de interfaz
    (vista-productos.js) es lo que permite, por ejemplo, cambiar
@@ -19,12 +19,31 @@ import { generarSlug } from './ui.js';
 const STORE = db.STORES.BANDAS;
 
 /* ------------------------------------------------------------
+   estaActiva — si la banda sigue en el catálogo
+   ------------------------------------------------------------
+   'active' se guarda en true desde el primer dia y hasta ahora no lo
+   leia nadie. Lo estrena la baja logica (ver archivarBanda).
+
+   Se compara contra false y no contra true a proposito: un registro
+   viejo sin el campo cuenta como activo. La duda se resuelve a favor de
+   que la banda siga estando, que es el error reversible de los dos.
+   ------------------------------------------------------------ */
+export function estaActiva(banda) {
+  return banda?.active !== false;
+}
+
+/* ------------------------------------------------------------
    listarBandas — todas, ordenadas por nombre
    ------------------------------------------------------------
    IndexedDB devuelve los registros por orden de clave (el id, que
    es un UUID: orden aleatorio para una persona). Ordenar por nombre
    es cosa de la interfaz, asi que lo hacemos aca. localeCompare con
    'es' respeta el orden del español (la ñ despues de la n, etc.).
+
+   Devuelve TODAS, archivadas incluidas. Podar es cosa de quien
+   pregunta —catalogo.js—, y hay una razon concreta: el reparto de
+   tonos se hace sobre esta lista, asi que si faltaran las archivadas,
+   archivar una banda le cambiaria el color a las que vinieron despues.
    ------------------------------------------------------------ */
 export async function listarBandas() {
   const bandas = await db.obtenerTodos(STORE);
@@ -47,9 +66,15 @@ export async function listarBandas() {
 
    El mapa va por NOMBRE y no por id porque tambien lo consultan las
    pantallas que solo tienen el snapshot de una venta o de un
-   movimiento, donde la banda quedo guardada por su nombre. Una banda
-   borrada no esta en el mapa: se queda sin tono, que es lo correcto —
-   ya no es una banda del catalogo.
+   movimiento, donde la banda quedo guardada por su nombre.
+
+   Se reparte sobre TODAS, archivadas incluidas, y esa es la razon de
+   que listarBandas las devuelva: una banda archivada conserva su tono
+   y sigue ocupando su lugar en el reparto. Si saliera de la lista, dar
+   de baja una banda le correria el color a todas las creadas despues.
+   Una banda que no esta en el mapa —el nombre de una que ya no existe,
+   guardado en el snapshot de una venta vieja— se queda sin tono, que es
+   lo correcto.
    ------------------------------------------------------------ */
 const TONOS = 6;
 
@@ -69,12 +94,16 @@ function validarNombre(name) {
   return nombre;
 }
 
-// Falla si ya existe OTRA banda con el mismo slug. El indice unico de
-// db.js igual lo impediria, pero atrapar el error de la transaccion
-// da un mensaje feo; chequear antes nos deja dar uno claro.
-async function slugLibre(slug, exceptoId = null) {
+// La OTRA banda que ya usa ese slug, si la hay. El indice unico de
+// db.js igual impediria guardarla, pero atrapar el error de la
+// transaccion da un mensaje feo; chequear antes nos deja dar uno claro.
+//
+// Devuelve la banda y no un booleano porque el mensaje depende de si
+// esta archivada: una banda que no aparece en ninguna lista chocando
+// con la que se quiere crear no se explica sola.
+async function bandaConSlug(slug, exceptoId = null) {
   const choques = await db.buscarPorIndice(STORE, 'slug', slug);
-  return choques.every((b) => b.id === exceptoId);
+  return choques.find((b) => b.id !== exceptoId) ?? null;
 }
 
 /* ------------------------------------------------------------
@@ -84,8 +113,15 @@ export async function crearBanda({ name }) {
   const nombre = validarNombre(name);
   const slug = generarSlug(nombre);
 
-  if (!(await slugLibre(slug))) {
-    throw new Error(`Ya existe una banda que genera el identificador «${slug}».`);
+  const choque = await bandaConSlug(slug);
+  if (choque) {
+    /* Recuperarla no es lo mismo que crearla de nuevo: la banda archivada
+       se queda con sus productos y con las ventas de todos los eventos
+       anteriores. Una homonima parte el historial en dos, que es
+       exactamente lo que la baja logica vino a evitar. */
+    throw new Error(estaActiva(choque)
+      ? `Ya existe una banda que genera el identificador «${slug}».`
+      : `«${choque.name}» está archivada. Recupérala en vez de crearla de nuevo.`);
   }
 
   const banda = {
@@ -114,8 +150,11 @@ export async function actualizarBanda(id, { name }) {
   const nombre = validarNombre(name);
   const slug = generarSlug(nombre);
 
-  if (!(await slugLibre(slug, id))) {
-    throw new Error(`Ya existe otra banda que genera el identificador «${slug}».`);
+  const choque = await bandaConSlug(slug, id);
+  if (choque) {
+    throw new Error(estaActiva(choque)
+      ? `Ya existe otra banda que genera el identificador «${slug}».`
+      : `«${choque.name}» está archivada y ya usa ese nombre. Recupérala o elige otro.`);
   }
 
   const actualizada = { ...actual, name: nombre, slug };
@@ -124,18 +163,32 @@ export async function actualizarBanda(id, { name }) {
 }
 
 /* ------------------------------------------------------------
-   eliminarBanda — con guarda
+   archivarBanda / recuperarBanda — la baja es LOGICA
    ------------------------------------------------------------
-   No se borra una banda que todavia tiene productos: dejaria
-   productos "huerfanos" apuntando a una banda inexistente, y con
-   ellos ventas historicas sin banda. Antes de borrar, exigimos que
-   la banda este vacia. La pantalla ademas desactiva el boton en ese
-   caso, pero la regla se hace cumplir aca, que es donde importa.
+   Una banda no se borra nunca. Se marca active: false y sale del
+   catalogo, pero sigue existiendo con su id, su tono y sus productos
+   adentro; recuperarla la devuelve entera, tal como estaba.
+
+   Antes se borraba de verdad, y solo si estaba vacia: dejar productos
+   apuntando a una banda inexistente era peor. Esa guarda se cae sola
+   —la banda no se va a ningun lado, asi que se archiva con sus
+   productos adentro—, y la que hacia falta era la otra: una banda
+   borrada y vuelta a crear es una banda NUEVA, con las ventas de antes
+   colgando de un id que ya no existe.
    ------------------------------------------------------------ */
-export async function eliminarBanda(id) {
-  const productos = await db.productosDeBanda(id);
-  if (productos.length > 0) {
-    throw new Error(`No se puede eliminar: la banda tiene ${productos.length} producto(s). Quítalos primero.`);
-  }
-  await db.eliminar(STORE, id);
+async function marcarActiva(id, active) {
+  const actual = await db.obtener(STORE, id);
+  if (!actual) throw new Error('La banda ya no existe.');
+
+  const actualizada = { ...actual, active };
+  await db.guardar(STORE, actualizada);
+  return actualizada;
+}
+
+export function archivarBanda(id) {
+  return marcarActiva(id, false);
+}
+
+export function recuperarBanda(id) {
+  return marcarActiva(id, true);
 }

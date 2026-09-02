@@ -52,7 +52,15 @@ export function etiquetaTipo(tipo) {
   return TIPOS.find((t) => t.valor === tipo)?.etiqueta ?? 'Otro';
 }
 
-// Productos de una banda, ordenados por nombre (español).
+/* Si el producto sigue en el catalogo. Igual que en las bandas, se
+   compara contra false para que un registro viejo sin el campo cuente
+   como activo. Ver archivarProducto. */
+export function estaActivo(producto) {
+  return producto?.active !== false;
+}
+
+/* Productos de una banda, ordenados por nombre (español). Devuelve
+   TODOS, archivados incluidos: podar es cosa de catalogo.js. */
 export async function listarProductosDeBanda(bandId) {
   const lista = await db.productosDeBanda(bandId);
   return lista.sort((a, b) => a.name.localeCompare(b.name, 'es'));
@@ -90,7 +98,11 @@ function validar({ name, basePrice }) {
    espacio de menos) cambia el nombre pero no el slug, así que la búsqueda
    encontraba su propio registro y le asignaba "polera-negra-2" sin que
    hubiera ningún otro producto con ese nombre. Es el mismo parámetro que
-   ya usa bandas.js por el mismo motivo. */
+   ya usa bandas.js por el mismo motivo.
+
+   Un producto ARCHIVADO ocupa su slug igual que uno activo, y tiene que
+   ser así: sigue existiendo, y el día que se recupere volvería a chocar
+   con el que se hubiera creado mientras tanto. */
 async function slugLibre(base, exceptoId = null) {
   // El fallback va en la raíz y no solo en el primer intento: un nombre
   // que no deja letras ("!!!") daba slugs "-2", "-3" en el reintento.
@@ -166,21 +178,37 @@ export async function actualizarProducto(id, { name, basePrice, type }) {
 }
 
 /* ------------------------------------------------------------
-   eliminarProducto — borra el producto y sus variantes
+   archivarProducto / recuperarProducto — la baja es LÓGICA
    ------------------------------------------------------------
-   Las variantes no pueden existir sin su producto, así que al borrarlo
-   arrastran con él (borrado "en cascada", a mano: IndexedDB no lo hace
-   solo). Las ventas históricas NO se tocan: cada línea guarda su propio
-   snapshot, así que sigue siendo legible aunque el producto ya no exista.
+   Un producto no se borra nunca. Se marca active: false y sale del
+   catálogo; sus variantes se quedan donde están, con su stock, y
+   recuperarlo lo devuelve completo.
 
-   Todo va en una sola transacción: borrar de a uno podía dejar el producto
-   sin algunas de sus variantes, o —peor— variantes huérfanas apuntando a
-   un producto que ya no existe y que nadie vuelve a mirar nunca.
+   Antes se borraba de verdad, con sus variantes en cascada. Lo que se
+   perdía no era el registro —cada línea de venta guarda su propio
+   snapshot, así que el informe se lee igual— sino la IDENTIDAD: el
+   mismo producto vuelto a cargar para la tocata siguiente era otro id y
+   un nombre parecido, y dos eventos que vendieron la misma polera
+   dejaban de poder compararse.
+
+   Lo que se hacía con el borrado —"esta noche no llevamos esto"— ahora
+   tiene su propio lugar y no toca el catálogo: las casillas de Visible
+   al abrir el evento (Shift.hiddenBands / hiddenProducts). Archivar
+   quedó para lo que de verdad significa: ya no lo vendemos más.
    ------------------------------------------------------------ */
-export async function eliminarProducto(id) {
-  const variantes = await db.variantesDeProducto(id);
-  await db.escribirLote([
-    { store: db.STORES.VARIANTES, eliminar: variantes.map((v) => v.id) },
-    { store: STORE, eliminar: [id] },
-  ]);
+async function marcarActivo(id, active) {
+  const actual = await db.obtener(STORE, id);
+  if (!actual) throw new Error('El producto ya no existe.');
+
+  const actualizado = { ...actual, active, updatedAt: new Date().toISOString() };
+  await db.guardar(STORE, actualizado);
+  return actualizado;
+}
+
+export function archivarProducto(id) {
+  return marcarActivo(id, false);
+}
+
+export function recuperarProducto(id) {
+  return marcarActivo(id, true);
 }

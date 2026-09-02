@@ -14,27 +14,75 @@ import * as bandas from './bandas.js';
 import * as productos from './productos.js';
 import * as variantes from './variantes.js';
 
-/* Árbol completo: bandas, con sus productos, con sus variantes.
-   Las consultas de cada nivel van en paralelo (Promise.all): son
-   locales y por índice, así que sale barato.
+/* El catálogo VIVO: bandas activas, con sus productos activos, con sus
+   variantes. Las consultas de cada nivel van en paralelo (Promise.all):
+   son locales y por índice, así que sale barato.
+
+   Lo archivado no sale por acá, y que ese sea el default es a propósito:
+   quien se olvide de podar muestra de menos, no de más. Un producto dado
+   de baja apareciendo en la caja se vendería; faltando, se busca. Lo
+   archivado se pide aparte, con archivados().
 
    Cada banda viaja con su 'tono' (1..6): el color con el que se la
    identifica en pantalla. Se calcula acá, una vez, porque depende de
-   TODAS las bandas —es un reparto, no una propiedad de cada una— y
-   las tres pantallas que consumen el árbol lo necesitan igual. */
+   TODAS las bandas —es un reparto, no una propiedad de cada una— y las
+   pantallas que consumen el árbol lo necesitan igual. El reparto se hace
+   ANTES de podar, contando las archivadas: si saliera de la lista
+   podada, archivar una banda le cambiaría el color a las que se crearon
+   después. */
 export async function arbol() {
-  const lista = await bandas.listarBandas();
-  const tonos = bandas.tonosPorNombre(lista);
-  return Promise.all(lista.map(async (banda) => ({
+  const todas = await bandas.listarBandas();
+  const tonos = bandas.tonosPorNombre(todas);
+
+  return Promise.all(todas.filter(bandas.estaActiva).map(async (banda) => ({
     ...banda,
     tono: tonos.get(banda.name),
     productos: await Promise.all(
-      (await productos.listarProductosDeBanda(banda.id)).map(async (producto) => ({
-        ...producto,
-        variantes: await variantes.listarVariantesDeProducto(producto.id),
-      }))
+      (await productos.listarProductosDeBanda(banda.id))
+        .filter(productos.estaActivo)
+        .map(async (producto) => ({
+          ...producto,
+          variantes: await variantes.listarVariantesDeProducto(producto.id),
+        }))
     ),
   })));
+}
+
+/* Lo que se sacó del catálogo, para poder traerlo de vuelta.
+   ------------------------------------------------------------
+   Dos listas planas y no un árbol, porque son dos preguntas cortas
+   —¿qué bandas archivé? ¿qué productos?— y lo único que se hace con la
+   respuesta es apretar "Recuperar".
+
+   De una banda archivada NO se listan sus productos. Vuelven con ella
+   —nunca dejaron de ser suyos—, así que un botón por cada uno no podría
+   hacer nada distinto del de arriba: el producto seguiría fuera del
+   catálogo mientras su banda lo esté. Lo que sí se dice es cuántos son,
+   que es lo que hay que saber antes de recuperarla. */
+export async function archivados() {
+  const todas = await bandas.listarBandas();
+  const tonos = bandas.tonosPorNombre(todas);
+
+  const conProductos = await Promise.all(todas.map(async (banda) => ({
+    banda,
+    lista: await productos.listarProductosDeBanda(banda.id),
+  })));
+
+  const bandasArchivadas = [];
+  const productosArchivados = [];
+
+  for (const { banda, lista } of conProductos) {
+    const tono = tonos.get(banda.name);
+    if (!bandas.estaActiva(banda)) {
+      bandasArchivadas.push({ ...banda, tono, productos: lista.length });
+      continue;
+    }
+    for (const producto of lista.filter((p) => !productos.estaActivo(p))) {
+      productosArchivados.push({ ...producto, tono, bandName: banda.name });
+    }
+  }
+
+  return { bandas: bandasArchivadas, productos: productosArchivados };
 }
 
 /* La misma información, pero aplanada: una entrada por variante, con

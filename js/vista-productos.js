@@ -46,21 +46,26 @@ import * as turnos from './turnos.js';
    productos se llevan a la tocata que se está por abrir. Solo la usa la
    apertura, y lo que elige no se guarda acá —esta vista no conoce
    ningún evento todavía—: queda en memoria y lo lee vista-apertura al
-   confirmar, con ocultos(). */
-export function montarVistaProductos(contenedor, { conRegistro = false, conVisibilidad = false, titulo = 'Inventario' } = {}) {
+   confirmar, con ocultos().
+
+   conArchivo muestra abajo lo que se sacó del catálogo, con su botón
+   para traerlo de vuelta. Solo la pestaña Catálogo. */
+export function montarVistaProductos(contenedor, {
+  conRegistro = false, conVisibilidad = false, conArchivo = false, titulo = 'Inventario',
+} = {}) {
   /* Estado de la pantalla.
        addBanda   — el formulario de arriba para agregar bandas.
        activo     — la ÚNICA edición/alta abierta a la vez (abrir una
                     cierra las demás). Su .modo dice de qué se trata.
-       confirmando — el borrado esperando confirmación (banda o producto). */
+       confirmando — el archivado esperando confirmación (banda o producto). */
   const estado = {
     addBanda: { borrador: { name: '' }, error: null },
     activo: null,
     confirmando: null,
-    /* Error de una acción que no tiene un formulario donde mostrarse: hoy,
-       los borrados. Antes iba a console.error y en pantalla no pasaba nada:
-       apretabas "Sí", el producto seguía ahí y no había ninguna explicación
-       de por qué. Un fallo mudo es peor que un fallo feo. */
+    /* Error de una acción que no tiene un formulario donde mostrarse:
+       archivar y recuperar. Antes iba a console.error y en pantalla no
+       pasaba nada: apretabas "Sí", el producto seguía ahí y no había
+       ninguna explicación de por qué. Un fallo mudo es peor que uno feo. */
     error: null,
     /* Hay un guardado en curso. Los tres formularios de esta pantalla lo
        comparten porque solo uno puede estar abierto a la vez. Evita que un
@@ -72,6 +77,13 @@ export function montarVistaProductos(contenedor, { conRegistro = false, conVisib
        llenando la casilla de cada banda y de cada producto; en la fase
        de venta llega del turno abierto y solo se puede vaciar. */
     ocultos: { bandas: new Set(), productos: new Set() },
+    /* Lo que salió del catálogo, y si la lista está desplegada. El
+       plegado vive acá y no en el nodo —como sí puede estar en
+       piezas-evento.js, que no repinta— porque cada "Recuperar" dispara
+       un re-render completo: con el hidden en el nodo, la lista se
+       cerraría sola después de cada uno. */
+    archivo: { bandas: [], productos: [] },
+    archivoAbierto: false,
   };
 
   // Catálogo completo en memoria: bandas con sus productos y variantes.
@@ -92,6 +104,7 @@ export function montarVistaProductos(contenedor, { conRegistro = false, conVisib
       estado.ocultos.productos = new Set(evento?.hiddenProducts ?? []);
     }
     arbol = await catalogo.arbol();
+    if (conArchivo) estado.archivo = await catalogo.archivados();
     pintar();
   }
 
@@ -140,6 +153,7 @@ export function montarVistaProductos(contenedor, { conRegistro = false, conVisib
       arbol.length
         ? el('div', { class: 'lista-grupos' }, arbol.map(grupoBanda))
         : el('p', { class: 'vacio', text: 'Todavía no hay bandas. Agrega la primera acá arriba.' }),
+      conArchivo ? bloqueArchivo() : null,
     ].filter(Boolean));
   }
 
@@ -218,24 +232,32 @@ export function montarVistaProductos(contenedor, { conRegistro = false, conVisib
 
   function cabeceraBanda(banda) {
     const confirmando = estado.confirmando?.tipo === 'banda' && estado.confirmando.id === banda.id;
-    const tieneProductos = banda.productos.length > 0;
+    const cuantos = banda.productos.length;
 
     const oculta = estado.ocultos.bandas.has(banda.id);
+
+    /* Se archiva con sus productos adentro, así que la pregunta los
+       nombra. Antes el botón estaba deshabilitado hasta vaciar la banda
+       —borrarla habría dejado productos huérfanos—; archivada no se va a
+       ningún lado, y vaciarla a mano para poder retirarla eran siete
+       clicks para no ganar nada. */
+    const pregunta = cuantos === 0
+      ? '¿Archivar?'
+      : `¿Archivar con ${cuantos === 1 ? 'su producto' : `sus ${cuantos} productos`}?`;
 
     return el('div', { class: 'grupo-cabecera' }, [
       el('div', { class: 'grupo-titulo' }, [
         el('h3', { text: banda.name }),
       ]),
       el('div', { class: 'fila-acciones' }, confirmando
-        ? confirmacionInline(() => eliminarBanda(banda.id))
+        ? confirmacionInline(() => archivarBanda(banda.id), { texto: pregunta })
         : [
             conVisibilidad ? casillaVisible('bandas', banda.id) : null,
             evento && oculta ? botonSumar('bandas', banda.id) : null,
             el('button', { class: 'btn btn-sm', text: 'Editar', onclick: () => abrirEditarBanda(banda) }),
             el('button', {
-              class: 'btn btn-sm', text: 'Eliminar',
-              disabled: tieneProductos ? true : null,
-              title: tieneProductos ? 'Quita los productos de la banda antes de eliminarla' : null,
+              class: 'btn btn-sm', text: 'Archivar',
+              title: 'Sale del catálogo, pero no se borra: se puede recuperar.',
               onclick: () => pedirConfirmar('banda', banda.id),
             }),
           ].filter(Boolean)),
@@ -305,12 +327,16 @@ export function montarVistaProductos(contenedor, { conRegistro = false, conVisib
         tallas,
       ]),
       el('div', { class: 'fila-acciones' }, confirmando
-        ? confirmacionInline((motivo) => eliminarProducto(banda, producto, motivo), { pedirMotivo: !!evento })
+        ? confirmacionInline((motivo) => archivarProducto(banda, producto, motivo), { pedirMotivo: !!evento })
         : [
             conVisibilidad ? casillaVisible('productos', producto.id, { deshabilitada: bandaOculta }) : null,
             evento && oculto && !bandaOculta ? botonSumar('productos', producto.id) : null,
             el('button', { class: 'btn btn-sm', text: 'Editar', onclick: () => abrirEditarProducto(producto) }),
-            el('button', { class: 'btn btn-sm', text: 'Eliminar', onclick: () => pedirConfirmar('producto', producto.id) }),
+            el('button', {
+              class: 'btn btn-sm', text: 'Archivar',
+              title: 'Sale del catálogo con su stock, pero no se borra: se puede recuperar.',
+              onclick: () => pedirConfirmar('producto', producto.id),
+            }),
           ].filter(Boolean)),
     ]);
   }
@@ -460,24 +486,29 @@ export function montarVistaProductos(contenedor, { conRegistro = false, conVisib
     return { nodo, input };
   }
 
-  /* ---------- Pieza compartida: confirmación de borrado ---------- */
+  /* ---------- Pieza compartida: confirmación de archivado ---------- */
 
-  /* 'pedirMotivo' agrega el campo cuando hay evento abierto: borrar un
-     producto a mitad de un evento se lleva su stock consigo, y eso es
-     exactamente el tipo de cambio que no debería poder pasar callado.
-     El botón queda deshabilitado hasta que haya algo escrito. */
-  function confirmacionInline(alConfirmar, { pedirMotivo = false } = {}) {
+  /* 'pedirMotivo' agrega el campo cuando hay evento abierto: dar de baja
+     un producto a mitad de un evento lo saca del conteo del cierre con
+     todo su stock encima, y eso es exactamente el tipo de cambio que no
+     debería poder pasar callado —sin la línea en la bitácora, un faltante
+     se taparía archivando el producto—. El botón queda deshabilitado
+     hasta que haya algo escrito. */
+  function confirmacionInline(alConfirmar, { pedirMotivo = false, texto = '¿Archivar?' } = {}) {
     const input = pedirMotivo
       ? el('input', {
           type: 'text', class: 'input confirmar-motivo', maxlength: 80,
-          placeholder: 'Motivo', autocomplete: 'off', 'aria-label': 'Motivo de la eliminación',
+          placeholder: 'Motivo', autocomplete: 'off', 'aria-label': 'Motivo de la baja',
         })
       : null;
 
+    /* Sigue en rojo aunque archivar sea reversible. Reversible no es lo
+       mismo que menor: una banda entera desaparece de la caja, y con un
+       evento abierto eso además queda escrito en la bitácora. */
     const si = el('button', {
       class: 'btn btn-sm btn-peligro', text: 'Sí',
       disabled: pedirMotivo ? true : null,
-      // Se apaga al primer click: borrar dos veces lo mismo termina en un
+      // Se apaga al primer click: archivar dos veces lo mismo termina en un
       // error confuso, y con motivo obligatorio anotaría la baja dos veces
       // en la bitácora.
       onclick: () => { si.disabled = true; alConfirmar(input ? input.value.trim() : ''); },
@@ -486,7 +517,7 @@ export function montarVistaProductos(contenedor, { conRegistro = false, conVisib
     if (input) input.addEventListener('input', () => { si.disabled = input.value.trim() === ''; });
 
     return [
-      el('span', { class: 'confirmar-texto', text: '¿Eliminar?' }),
+      el('span', { class: 'confirmar-texto', text: texto }),
       input,
       si,
       el('button', { class: 'btn btn-sm', text: 'No', onclick: cerrarConfirmacion }),
@@ -610,7 +641,7 @@ export function montarVistaProductos(contenedor, { conRegistro = false, conVisib
     pintar();
   }
 
-  // --- Confirmación de borrado ---
+  // --- Confirmación de archivado ---
   function pedirConfirmar(tipo, id) {
     estado.confirmando = { tipo, id };
     estado.activo = null;
@@ -622,17 +653,18 @@ export function montarVistaProductos(contenedor, { conRegistro = false, conVisib
     pintar();
   }
 
-  function eliminarBanda(id) {
-    bandas.eliminarBanda(id)
+  function archivarBanda(id) {
+    bandas.archivarBanda(id)
       .then(() => { estado.confirmando = null; estado.error = null; return refrescar(); })
       .catch((err) => { estado.confirmando = null; estado.error = err.message; return refrescar(); });
   }
 
-  /* Se anota la baja ANTES de borrar, al revés que en el guardado. Acá no
-     hay alternativa: una vez borrado el producto ya no se puede saber qué
-     stock se llevó. Si el borrado fallara quedaría una línea de más, que
-     es el error menos grave de los dos. */
-  function eliminarProducto(banda, producto, motivo) {
+  /* Se anota la baja ANTES de archivar, al revés que en el guardado. Hoy
+     el producto sobrevive y se podría leer después, pero la bitácora se
+     escribe con el stock que había en el momento y ese sí se mueve. Si el
+     archivado fallara quedaría una línea de más, que es el error menos
+     grave de los dos. */
+  function archivarProducto(banda, producto, motivo) {
     /* Las variantes se traducen a { talla, stock } —la misma forma que
        recibe registrarAlta— para que la bitácora no tenga que saber cómo
        se escribe una talla. Antes acá iban los registros crudos, con
@@ -650,9 +682,81 @@ export function montarVistaProductos(contenedor, { conRegistro = false, conVisib
       : Promise.resolve();
 
     anotar
-      .then(() => productos.eliminarProducto(producto.id))
+      .then(() => productos.archivarProducto(producto.id))
       .then(() => { estado.confirmando = null; estado.error = null; return refrescar(); })
       .catch((err) => { estado.confirmando = null; estado.error = err.message; return refrescar(); });
+  }
+
+  /* ---------- Lo archivado, y el camino de vuelta ----------
+     Vive solo en la pestaña Catálogo, que es donde se cura el catálogo
+     del sello entre una tocata y la otra. Adentro de un evento no
+     aparece, y no es una omisión: ahí el camino de vuelta para algo que
+     sí hacía falta esta noche es "Sumar al evento", que trae lo que se
+     dejó en casa sin tocar el catálogo. Recuperar contesta otra
+     pregunta —esto vuelve a estar a la venta— y no se contesta con
+     gente esperando en la mesa. */
+  function bloqueArchivo() {
+    const total = estado.archivo.bandas.length + estado.archivo.productos.length;
+    // Sin nada archivado no hay bloque: una sección vacía permanente es
+    // ruido en la pantalla donde se carga el catálogo.
+    if (total === 0) return null;
+
+    const lista = el('ul', { class: 'lista-productos' }, [
+      ...estado.archivo.bandas.map((b) => filaArchivada({
+        tono: b.tono,
+        nombre: b.name,
+        // Cuántos productos vuelven con ella es lo que hay que saber antes.
+        sub: b.productos === 1 ? 'Banda · 1 producto' : `Banda · ${b.productos} productos`,
+        recuperar: () => bandas.recuperarBanda(b.id),
+      })),
+      ...estado.archivo.productos.map((p) => filaArchivada({
+        tono: p.tono,
+        nombre: p.name,
+        sub: p.bandName,
+        icono: iconoTipo(p.type),
+        recuperar: () => productos.recuperarProducto(p.id),
+      })),
+    ]);
+    lista.hidden = !estado.archivoAbierto;
+
+    return el('section', { class: 'tarjeta bloque bloque-archivo' }, [
+      el('h3', { class: 'form-titulo', text: 'Archivados' }),
+      el('button', {
+        class: 'enlace-toggle', type: 'button',
+        'aria-expanded': String(estado.archivoAbierto),
+        text: estado.archivoAbierto ? 'Ocultar lo archivado' : `Ver lo archivado (${total})`,
+        onclick: () => { estado.archivoAbierto = !estado.archivoAbierto; pintar(); },
+      }),
+      lista,
+    ]);
+  }
+
+  function filaArchivada({ tono, nombre, sub, icono = null, recuperar }) {
+    const boton = el('button', {
+      class: 'btn btn-sm', text: 'Recuperar',
+      onclick: () => {
+        boton.disabled = true;
+        recuperar()
+          .then(() => { estado.error = null; return refrescar(); })
+          .catch((err) => { estado.error = err.message; return refrescar(); });
+      },
+    });
+
+    // El tono va en la fila y lo pinta el borde izquierdo, como en el
+    // grupo de una banda: acá el nombre de arriba puede ser el de un
+    // producto, y el color identifica a la banda, no a la fila.
+    return el('li', { class: tono ? `tono-${tono}` : null }, [
+      el('div', { class: 'producto-fila' }, [
+        el('div', { class: 'producto-datos' }, [
+          el('div', { class: 'producto-cabeza' }, [
+            icono,
+            el('span', { class: 'producto-nombre', text: nombre }),
+          ]),
+          el('span', { class: 'fila-sub', text: sub }),
+        ]),
+        el('div', { class: 'fila-acciones' }, [boton]),
+      ]),
+    ]);
   }
 
   /* Los datos los pide quien monta la vista: el router al mostrar la

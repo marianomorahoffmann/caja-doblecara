@@ -838,6 +838,19 @@ body {
 /* Talla sin stock: ámbar = "mírame, hay que reponer". */
 .talla-chip.agotado { border-color: var(--warn); color: var(--warn); }
 
+/* ---------- Lo archivado ---------- */
+
+/* Reusa la lista de productos entera: es la misma fila con otro botón.
+   Lo único propio es el tono, que acá va en el borde de la fila y no en
+   un texto: el nombre de arriba puede ser el de un producto, y el color
+   identifica a su banda. Es el mismo borde de .grupo-banda, que es
+   justamente de donde salió lo que está en esta lista. */
+.bloque-archivo .lista-productos > li {
+  border-left: 3px solid var(--tono, var(--border));
+  padding-left: var(--space-3);
+}
+.bloque-archivo .producto-nombre { font-weight: 500; }
+
 /* ---------- Grilla de carga de tallas ---------- */
 
 /* Una casilla por talla, en fila; si no caben, bajan. Cada casilla es

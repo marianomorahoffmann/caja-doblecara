@@ -349,6 +349,10 @@ evento abierto o a mitad de la apertura.
 - **Afuera no hay bitácora, y no es una omisión.** Un `Movement` cuelga
   de un evento (`movimientos.js`), así que sin evento no hay dónde
   anotar — que es la misma regla que ya regía en la apertura.
+- **Es la única de las tres que muestra lo archivado**, plegado al final,
+  con su botón de Recuperar. Sacar algo del catálogo y traerlo de vuelta
+  son decisiones sobre el catálogo del sello, no sobre la tocata de esta
+  noche (ver más arriba).
 - **La barra de pestañas ahora sale de `GRUPOS`.** Antes preguntaba "¿es
   una vista de venta?"; ahora la fase 1 también tiene dos cosas que
   hacer. La regla de fondo no cambió: la barra aparece cuando hay más de
@@ -479,6 +483,9 @@ Diferencias respecto de la tienda:
     en la caja, en el inventario y en el informe.
 - Tampoco se usa `ProductVariant.priceOverride` en la interfaz: todas las
   tallas de un producto comparten el `basePrice`. El campo queda en null.
+- `Band.active` y `Product.active` **sí se usan**, y son la baja lógica:
+  nada se borra del catálogo, se archiva (ver arriba). Los dos campos ya
+  existían en los dos modelos, así que estrenarlos no necesitó migración.
 - La tienda tiene `Order`/`OrderItem`; la caja tiene `Sale`/`SaleItem`/`Shift`
   propios. Solo `Band`, `Product` y `ProductVariant` comparten nombres de campo.
 - `Sale.payments` es un arreglo `[{ method, amount }]`, no un solo campo: así
@@ -652,6 +659,57 @@ en casa y no aparece en la caja.
   lo que hay o lo que va a pasar al apretarlo. De paso vienen gratis el
   teclado y el lector de pantalla.
 
+**Un producto no se borra: se archiva (`Product.active`, `Band.active`).**
+Archivar lo saca del catálogo y lo deja fuera de la caja, del conteo del
+cierre y del informe, pero el registro se queda entero —con su id, sus
+tallas y su stock— y **Recuperar** lo devuelve tal cual estaba.
+- **Lo que se perdía al borrar no era el registro: era la IDENTIDAD.**
+  Las ventas viejas se leen igual con el producto borrado, porque cada
+  línea guarda su snapshot. Lo que se rompía era el futuro: el mismo
+  producto vuelto a cargar para la tocata siguiente era otro id y un
+  nombre parecido, así que dos eventos que vendieron la misma polera
+  dejaban de poder compararse.
+- **Estrena un campo que ya estaba.** `active` existe en el modelo de la
+  caja y en el de la tienda, y se escribía en `true` desde el primer día
+  sin que lo leyera nadie. Cero migración: lo que no lo tenga cuenta como
+  activo (`estaActiva` compara contra `false`, no contra `true`).
+- **Archivar no toca el stock**, y ahí está el punto. Las variantes se
+  quedan con sus unidades; recuperar el producto lo devuelve completo. Un
+  borrado obligaba a recontar y a volver a tipear todo.
+- **No es "esta noche no lo llevo".** Para eso está la casilla de Visible
+  al abrir el evento (más arriba): esa es una propiedad del evento, esta
+  es del catálogo. Los dos van juntos porque uno sin el otro no sirve —
+  dejar de borrar sin poder ocultar llena la caja de cosas que esta noche
+  se quedaron en casa.
+- **Una banda se archiva CON sus productos adentro, y vuelve con ellos.**
+  Cayó la guarda de "no se puede eliminar una banda que tiene productos":
+  existía para no dejarlos huérfanos apuntando a una banda inexistente, y
+  una banda archivada no se va a ningún lado. Vaciarla a mano para poder
+  retirarla eran siete clicks para no ganar nada.
+  - Por eso el archivo **no lista los productos de una banda archivada**,
+    solo cuántos son: un botón por cada uno no podría hacer nada distinto
+    del de arriba, porque el producto seguiría fuera del catálogo mientras
+    su banda lo esté.
+- **`catalogo.arbol()` devuelve solo lo activo, y que ese sea el default
+  es a propósito**: quien se olvide de podar muestra de menos, no de más.
+  Un producto dado de baja apareciendo en la caja se vendería; faltando,
+  se busca. Lo archivado se pide aparte, con `catalogo.archivados()`.
+- **Los tonos se reparten ANTES de podar**, sobre las archivadas también.
+  Es la misma regla que ya regía para lo visible, y acá arregla algo que
+  antes pasaba de verdad: borrar una banda le corría el color a todas las
+  creadas después.
+- **El archivo vive solo en la pestaña Catálogo** (`conArchivo`). Adentro
+  de un evento no aparece: ahí el camino de vuelta es *Sumar al evento*,
+  que trae lo que se dejó en casa sin tocar el catálogo. Recuperar
+  contesta otra pregunta —esto vuelve a estar a la venta— y no se
+  contesta con gente esperando en la mesa.
+- **Un nombre archivado sigue ocupando su slug**, y crear una banda
+  homónima ahora lo dice con todas las letras: «Zarpa» está archivada,
+  recupérala en vez de crearla de nuevo. Es exactamente el error que esto
+  vino a evitar, atrapado en el momento en que se está por cometer.
+- **Sigue sin dejar operación en la bandeja**, igual que el borrado que
+  reemplaza: el catálogo todavía no sincroniza (Fase 3b).
+
 **El inventario de un evento se puede ver entero (`Shift.openingStock` y
 `closingStock`).** Cada evento fotografía el catálogo completo al abrir y
 guarda el conteo completo al cerrar. Las dos fotos existían desde el
@@ -673,7 +731,7 @@ había que abrir el respaldo `.json` a mano.
   se vende— y cuesta un renglón.
 - **La lista recorre las dos fotos, no una.** El catálogo pudo cambiar a
   mitad de evento: un producto creado esa noche está solo en la del
-  cierre y uno borrado solo en la de la apertura. Manda el orden del
+  cierre y uno archivado solo en la de la apertura. Manda el orden del
   cierre, que es el catálogo tal como quedó, y lo que dejó de existir
   cae al final con un guión donde no hay número.
 - **La fila es una sola pieza** (`piezas-evento.filaStock`), compartida
@@ -702,20 +760,30 @@ y un **motivo obligatorio**.
 - Se guardan **solo las diferencias**. Si cada "Guardar" escribiera las
   siete tallas, la línea que importa se perdería entre las que dicen
   "de 5 a 5".
-- Igual que `SaleItem`, lleva **snapshots** de los nombres: el caso más
-  interesante de auditar —se creó y se borró— dejaría ids apuntando a la
-  nada.
+- Igual que `SaleItem`, lleva **snapshots** de los nombres: renombrar un
+  producto a mitad de evento no puede reescribir lo que la bitácora ya
+  contó, y el caso que más interesa auditar —se creó y se dio de baja la
+  misma noche— dejaría ids apuntando a algo que no está en ninguna lista.
 - La bitácora se escribe **después** de guardar (un movimiento que nunca
-  ocurrió es peor que ninguno), salvo en el borrado, donde se escribe
-  antes porque después ya no se puede saber qué stock se llevó. Eso exige
-  que el guardado sea atómico: si se aplicara a medias, no habría línea
-  que lo contara. De ahí `db.escribirLote`.
+  ocurrió es peor que ninguno), salvo en la baja, donde se escribe antes.
+  Con el borrado real no había alternativa: después ya no se podía saber
+  qué stock se llevó. Desde la baja lógica el producto sobrevive y se
+  podría leer igual, pero el orden se queda: una línea de más es el error
+  menos grave de los dos. Eso exige que el guardado sea atómico —si se
+  aplicara a medias, no habría línea que lo contara—; de ahí
+  `db.escribirLote`.
 - Los tipos son ALTA, BAJA, STOCK, PRECIO y **NOMBRE**. El nombre cuenta
   porque renombrar un producto a mitad de evento hacía aparecer, en la
   misma bitácora, movimientos de un producto que nunca se llamó así.
 - El alta y la baja escriben **una línea por talla** las dos. Cuando la
-  baja escribía solo el total, de un producto creado y borrado en el mismo
-  evento se podía reconstruir qué entró pero no qué salió.
+  baja escribía solo el total, de un producto creado y dado de baja en el
+  mismo evento se podía reconstruir qué entró pero no qué salió.
+  - Las del alta van como STOCK y las de la baja como **BAJA**, y la
+    asimetría es correcta: en un alta el stock entra de verdad, de 0 a N.
+    Desde que la baja es lógica, en cambio, el stock de la variante no se
+    mueve —queda esperando a que se recupere el producto—; lo que cambió
+    es que salió de ESTE evento. Una línea de STOCK ahí afirmaba algo que
+    ya no pasa.
 - Se muestra en la fase de venta (pantalla "Ventas") y en el detalle de
   cada evento pasado. Nunca se edita ni se borra.
 
@@ -724,8 +792,8 @@ nunca la toca directo. Decisiones clave:
 - **IDs con `crypto.randomUUID()`**, no autoincremento: las ventas se hacen
   offline y podrían cruzarse con la tienda; un UUID no colisiona sin coordinar.
 - **Snapshots en cada `SaleItem`** (`productName`, `bandName`, `unitPrice`,
-  `productType`): guardan lo vigente *al momento de vender*. Editar o borrar
-  un producto no reescribe la historia, que es justamente lo que después
+  `productType`): guardan lo vigente *al momento de vender*. Editar o
+  archivar un producto no reescribe la historia, que es lo que después
   cuenta el informe. El tipo entra por lo mismo: si un producto se
   reclasifica después, el icono del informe tiene que seguir siendo el de lo
   que se vendió. Las ventas anteriores a este campo no dibujan icono —queda
@@ -744,10 +812,10 @@ nunca la toca directo. Decisiones clave:
     para evitar. Si el stock no alcanza, la transacción se aborta entera y
     la venta no queda.
   - **`escribirLote(operaciones)`** hace lo mismo para altas/bajas sin
-    lectura previa: sincronizar las tallas de un producto y borrar un
-    producto con sus variantes van cada uno en una sola transacción. Antes
-    eran N transacciones sueltas y un fallo a mitad dejaba el catálogo
-    partido, sin nada anotado en la bitácora.
+    lectura previa: sincronizar las tallas de un producto, o cerrar un
+    evento, van cada uno en una sola transacción. Antes eran N
+    transacciones sueltas y un fallo a mitad dejaba el catálogo partido,
+    sin nada anotado en la bitácora.
 - La versión del esquema (`DB_VERSION`) es distinta del `CACHE_VERSION` del SW:
   una versiona la *forma* de la base, la otra los *archivos*. Migraciones en la
   función `migrar`, patrón `switch(oldVersion)` sin `break`.
@@ -798,7 +866,10 @@ un arcoíris y "color = banda" dejaría de significar nada.
   identidad tiene que hacer.
 - El mapa va **por nombre** y no por id porque también lo consultan las
   pantallas que solo tienen el snapshot de una venta o de un movimiento.
-  Una banda borrada se queda sin tono, que es lo correcto.
+  El reparto cuenta también las bandas **archivadas**: si no, archivar
+  una le correría el color a todas las creadas después. Un nombre que no
+  está en el mapa —el de una banda que ya no existe, guardado en una
+  venta vieja— se queda sin tono, que es lo correcto.
 - Una clase `tono-N` en el nodo de la banda define `--tono`, y cada bloque
   decide qué pinta con él (el borde del grupo, el título, el nombre en una
   tabla). El informe en papel no lo usa: ahí la paleta se invierte.
@@ -870,12 +941,13 @@ css/app.css             estilos, consumen los tokens
 css/informe.css         estilos del informe imprimible (casi todo @media print)
 js/db.js                capa de datos: IndexedDB, esquema y acceso
 js/ui.js                helpers: el(), formatearCLP(), fechaLocal(), generarSlug()
-js/bandas.js            dominio de bandas: reglas, validación, guarda de borrado
-js/productos.js         dominio de productos: slug único, borrado en cascada
+js/bandas.js            dominio de bandas: reglas, validación, baja lógica
+js/productos.js         dominio de productos: slug único, baja lógica (archivar)
 js/variantes.js         dominio de variantes: tallas y sincronización por grilla
 js/catalogo.js          arma el árbol bandas → productos → variantes (lo comparten
-                        la caja, el inventario, la apertura y el cierre), y lo
-                        poda a lo que se lleva a un evento (soloVisibles)
+                        la caja, el inventario, la apertura y el cierre), lo poda
+                        a lo que se lleva a un evento (soloVisibles) y sabe qué
+                        se sacó del catálogo (archivados)
 js/turnos.js            dominio de turnos: apertura, resumen, arqueo y cierre
 js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
 js/movimientos.js       bitácora: qué se tocó del catálogo durante un evento
@@ -902,7 +974,8 @@ js/vista-apertura.js    FASE 1b — efectivo inicial y revisión del stock
 js/vista-caja.js        FASE 2 — catálogo + carrito, cobro y descuento de stock
 js/vista-ventas.js      FASE 2 — historial del evento en curso y anulaciones
 js/vista-productos.js   el catálogo en una página. Se monta TRES veces: pestaña
-                        "Catálogo" (fase 1), dentro de la apertura, y pestaña
+                        "Catálogo" (fase 1, la única con el archivo), dentro de
+                        la apertura (con las casillas de Visible), y pestaña
                         "Inventario" (fase 2, la única con bitácora)
 js/vista-cierre.js      FASE 3 — conteo a ciegas, arqueo y cierre
 js/vista-datos.js       panel de configuración: estado de la app y respaldos

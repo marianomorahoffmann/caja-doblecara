@@ -347,8 +347,12 @@ async function iniciar() {
        una, no van a la siguiente y vuelven a la de después.
 
        Sin conRegistro, que es lo correcto y no una omisión: la bitácora
-       cuelga de un evento (movimientos.js), y acá no hay ninguno. */
-    catalogo: montarVistaProductos(seccion('catalogo'), { titulo: 'Catálogo' }),
+       cuelga de un evento (movimientos.js), y acá no hay ninguno.
+
+       conArchivo solo acá: recuperar algo que se dio de baja es una
+       decisión sobre el catálogo del sello, no sobre la tocata de esta
+       noche. Con un evento abierto lo que hay es "Sumar al evento". */
+    catalogo: montarVistaProductos(seccion('catalogo'), { titulo: 'Catálogo', conArchivo: true }),
     apertura: montarVistaApertura(seccion('apertura'), {
       alAbrir: () => irA('caja'),
       alCancelar: () => irA('eventos'),
