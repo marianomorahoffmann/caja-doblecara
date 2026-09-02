@@ -41,6 +41,24 @@ export const TIPOS = {
   EVENTO_CERRADO:   'EVENTO_CERRADO',
   EVENTO_REABIERTO: 'EVENTO_REABIERTO',
   EVENTO_COMISION:  'EVENTO_COMISION',
+
+  /* Y el catálogo (Fase 3b). Tres y no ocho, por la misma regla que
+     colapsó los cinco movimientos en uno: crear una banda y renombrarla
+     son el mismo trabajo del otro lado —un upsert por id— y archivarla
+     también, porque 'activa' es un campo más de esa misma fila.
+
+     Las variantes van aparte y no adentro del producto porque son lo
+     único del catálogo que se mueve en DELTAS: el stock se suma, no se
+     pisa (§4.2). Meterlas en el mismo tipo sería mezclar la cosa que se
+     pisa con la cosa que se acumula.
+
+     Estas operaciones son independientes de que haya un evento abierto,
+     al revés de MOVIMIENTO. Ese era justamente el agujero: un producto
+     cargado en la apertura no le llegaba al servidor por ningún camino,
+     porque la bitácora solo existe con un evento en curso. */
+  BANDA:     'BANDA',
+  PRODUCTO:  'PRODUCTO',
+  VARIANTES: 'VARIANTES',
 };
 
 // La lista suelta, que es lo que el servidor necesita para validar.

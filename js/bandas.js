@@ -14,9 +14,24 @@
    ============================================================ */
 
 import * as db from './db.js';
+import * as operaciones from './operaciones.js';
 import { generarSlug } from './ui.js';
 
 const STORE = db.STORES.BANDAS;
+
+/* Guardar una banda es guardar TAMBIÉN su operación, en la misma
+   transacción. No es una comodidad: es la condición del §4.5. Si la
+   banda entrara y la operación no, el servidor no se enteraría nunca —
+   y no habría forma de saber que falta, porque del lado de acá todo se
+   vería bien. */
+async function guardarConOperacion(banda) {
+  await db.escribirLote([
+    { store: STORE, guardar: [banda] },
+    operaciones.paraLote([operaciones.deBanda(banda)]),
+  ]);
+  return banda;
+}
+
 
 /* ------------------------------------------------------------
    estaActiva — si la banda sigue en el catálogo
@@ -132,8 +147,7 @@ export async function crearBanda({ name }) {
     createdAt: new Date().toISOString(),
   };
 
-  await db.guardar(STORE, banda);
-  return banda;
+  return guardarConOperacion(banda);
 }
 
 /* ------------------------------------------------------------
@@ -157,9 +171,7 @@ export async function actualizarBanda(id, { name }) {
       : `«${choque.name}» está archivada y ya usa ese nombre. Recupérala o elige otro.`);
   }
 
-  const actualizada = { ...actual, name: nombre, slug };
-  await db.guardar(STORE, actualizada);
-  return actualizada;
+  return guardarConOperacion({ ...actual, name: nombre, slug });
 }
 
 /* ------------------------------------------------------------
@@ -180,9 +192,7 @@ async function marcarActiva(id, active) {
   const actual = await db.obtener(STORE, id);
   if (!actual) throw new Error('La banda ya no existe.');
 
-  const actualizada = { ...actual, active };
-  await db.guardar(STORE, actualizada);
-  return actualizada;
+  return guardarConOperacion({ ...actual, active });
 }
 
 export function archivarBanda(id) {

@@ -130,6 +130,26 @@ el servidor, y desde la Fase 3a el servidor la aplica.
   ese id no apuntaba a nada—, así que con el notebook muerto se podía
   reconstruir qué se vendió pero **no el arqueo**: faltaban el efectivo
   inicial, la comisión, el conteo y la diferencia.
+- **Y sube el CATÁLOGO** (`BANDA`, `PRODUCTO`, `VARIANTES`, Fase 3b).
+  Van **sin `shiftId`**, porque el catálogo es del sello y no de una
+  tocata: colgar una banda cargada un martes cualquiera del último
+  evento abierto sería inventar una relación que no existe.
+  - **Tres tipos y no ocho**, por la misma regla que colapsó los cinco
+    movimientos en uno: crear una banda, renombrarla y archivarla son el
+    mismo trabajo del otro lado —un upsert por id—, porque `activa` es un
+    campo más de esa fila.
+  - **Las variantes van aparte** porque son lo único del catálogo que se
+    mueve en **deltas**. Un nombre no tiene delta y se pisa; el stock se
+    suma (§4.2). Mezclarlos en un tipo sería juntar la cosa que se pisa
+    con la que se acumula.
+  - **La bitácora no alcanzaba, y no por poco.** Un `Movement` solo
+    existe con un evento abierto (`conRegistro`), así que un producto
+    cargado en la apertura no le llegaba al servidor por ningún camino.
+- **La bitácora contesta POR QUÉ; el catálogo contesta QUÉ.** Los
+  `MOVIMIENTO` se archivan y **no** mueven stock del otro lado. Eso cierra
+  la pregunta 8 del §10 —cómo aplicarle un movimiento a una variante si
+  no lleva su id— al revés de como estaba planteada: no hay que
+  aplicárselo a nada.
 - **Los tipos viven en `js/tipos-de-operacion.js`, que no importa nada.**
   Eso es lo que permite que lo carguen los dos lados: el navegador y el
   endpoint que los recibe. Cuando eran dos listas iguales en dos
@@ -650,10 +670,12 @@ en casa y no aparece en la caja.
     abrir, y esto es una declaración posterior. Esa talla aparece con un
     guión del lado de la apertura, igual que un producto creado esa misma
     noche — que, mirado desde la caja, es exactamente lo que pasó.
-- **Es lo único que se escribe sin dejar operación en la bandeja.** El
-  servidor no tiene dónde ponerlo, y lo que sí le importa —qué se trajo—
-  ya viajó en el `openingStock` del `EVENTO_ABIERTO`. Hay que revisarlo
-  cuando el catálogo sincronice (Fase 3b).
+- **Es lo único que se escribe sin dejar operación en la bandeja**, y
+  desde que el catálogo sincroniza (Fase 3b) lo es de verdad: es lo único
+  que queda. El servidor no tiene dónde ponerlo —`evento` no guarda qué
+  se dejó en casa— y lo que sí le importa, qué se trajo, ya viajó en el
+  `openingStock` del `EVENTO_ABIERTO`. Vuelve a hacer falta cuando dos
+  cajas compartan un evento (Fase 4), no antes.
 - **Los tonos no se recalculan sobre lo visible.** Se reparten en
   `catalogo.arbol()`, sobre todas las bandas; si se repartieran después
   de podar, esconder una banda le cambiaría el color a las demás.
@@ -710,8 +732,9 @@ tallas y su stock— y **Recuperar** lo devuelve tal cual estaba.
   homónima ahora lo dice con todas las letras: «Zarpa» está archivada,
   recupérala en vez de crearla de nuevo. Es exactamente el error que esto
   vino a evitar, atrapado en el momento en que se está por cometer.
-- **Sigue sin dejar operación en la bandeja**, igual que el borrado que
-  reemplaza: el catálogo todavía no sincroniza (Fase 3b).
+- **Sube como una operación más** (`PRODUCTO` / `BANDA` con `active` en
+  false). Para el servidor archivar no es un caso especial: es la misma
+  fila con un campo distinto.
 
 **El tipo decide la forma del formulario (`productos.tipoConTallas`).**
 Cargar una polera y cargar un CD no son la misma operación: una tiene
@@ -978,6 +1001,7 @@ js/turnos.js            dominio de turnos: apertura, resumen, arqueo y cierre
 js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
 js/movimientos.js       bitácora: qué se tocó del catálogo durante un evento
 js/operaciones.js       la bandeja de salida: qué se le manda al servidor
+                        (ventas, la vida del evento, la bitácora y el catálogo)
 js/tipos-de-operacion.js  los tipos, compartidos con el servidor
 js/red.js               la única puerta a la red: esperas y la perilla ?red=
 js/dispositivo.js       quién es este equipo: su id, su nombre, su versión

@@ -17,7 +17,9 @@
 | Fase 1 · La cuenta existe y los datos suben | **hecha** (1a a 1g), publicada y en uso |
 | Fase 2 · El panel del operador | **hecha** (2a, 2b, 2c) y publicada, pero **falta correr `sql/05` y `sql/06` en producción**: hasta que estén, `/panel/` se sirve y no puede autenticar a nadie |
 | Fase 3a · El servidor aplica el log | **hecha**, sin publicar |
-| Fase 3b en adelante | sin empezar |
+| Fase 3b · El catálogo **sube** | **hecha**, sin publicar |
+| Fase 3b · El catálogo **baja** | sin empezar |
+| Fase 3c en adelante | sin empezar |
 
 **Cómo leerlo.** El §4 son las decisiones y el porqué de cada una; es lo que hay
 que consultar cuando algo del código no se entienda. El §6 es el orden en que se
@@ -1331,18 +1333,35 @@ tocó, así que nada de esto puede impedir que una caja arranque.
 otro lado —en «Los últimos eventos» y en el panel— y no solamente como un
 contador de operaciones recibidas.
 
-**3b · El catálogo sube y baja.** Lo que falta, y lo grande. Hoy el
-catálogo **no sube por ningún camino**: lo único que viaja de un alta o
-un cambio de stock es la línea de bitácora, y solo si hay un evento
-abierto (el flag `conRegistro` de `montarVistaProductos`). Un producto
-cargado en la apertura no le llega al servidor.
+**3b · El catálogo sube y baja.** La mitad que sube está hecha.
 
-- Operaciones propias del catálogo, que hoy no existen, y **con ids**:
-  un `Movement` guarda snapshots y ningún id, a propósito (pregunta 8
-  del §10).
-- `GET /api/catalogo` y la fusión del lado del equipo, que no puede ser
-  un reemplazo: el §4.24 dice que el catálogo **no** deja de vivir en el
-  dispositivo.
+Hasta acá el catálogo **no subía por ningún camino**: lo único que
+viajaba de un alta o un cambio de stock era la línea de bitácora, y solo
+con un evento abierto (el flag `conRegistro` de `montarVistaProductos`).
+Un producto cargado en la apertura no le llegaba al servidor.
+
+- [x] Tres operaciones propias: `BANDA`, `PRODUCTO` y `VARIANTES`, sin
+      `shiftId` —el catálogo es del sello, no de una tocata— y sin
+      depender de que haya un evento abierto.
+- [x] Se escriben en la MISMA transacción que el dato (§4.5), desde
+      `bandas.js`, `productos.js` y `variantes.js`.
+- [x] El stock viaja en **deltas** y las tallas nuevas con su valor
+      entero: el insert por id ya es la compuerta que impide contarlas
+      dos veces.
+- [x] `servidor/aplicar.mjs` las materializa en `banda`, `producto` y
+      `variante`, con esqueletos para que una operación que llega antes
+      que su contenedor no trabe la cola.
+- [x] `historial.js` drena la bandeja **antes** de mandar la foto del
+      catálogo: al revés, el absoluto de la importación y el delta
+      pendiente se sumarían.
+- [x] 10 comprobaciones nuevas en `probar-api.mjs` (128 en total).
+- [ ] `GET /api/catalogo` y la fusión del lado del equipo, que no puede
+      ser un reemplazo: el §4.24 dice que el catálogo **no** deja de
+      vivir en el dispositivo.
+
+**Entregable de la mitad hecha:** un producto cargado acá aparece del
+otro lado, con o sin evento abierto. Falta que aparezca en el otro
+equipo, que es la bajada.
 
 **3c · Los eventos bajan.** Lista de eventos del servidor y unirse a uno
 abierto; un equipo nuevo inicia sesión y queda listo para vender.
@@ -1550,15 +1569,22 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
    una petición llegue a una función, y la tabla `intento_login` sería
    una víctima más. Si algún día hace falta más que esto, lo que se mira
    es la protección del borde, no más SQL.
-8. **Un `Movement` no dice a qué variante corresponde.** Guarda `productName`,
-   `bandName` y `talla` —snapshots, a propósito: el caso que más interesa
-   auditar, "se creó y se borró", dejaría ids apuntando a la nada— pero ningún
-   `variantId` ni `productId`. Apareció al construir la Fase 1a y todavía no
-   molesta: hoy el servidor solo archiva la bitácora, porque el catálogo no
-   vive allá. La Fase 3a lo dejó como estaba —los MOVIMIENTO se archivan como
-   bitácora y no tocan el catálogo—, así que sigue sin molestar. **Empieza a
-   molestar en la Fase 3b**, donde un movimiento de stock tiene que aplicarse
-   a *algo*. Las salidas son agregarle los ids (y convivir
-   con los movimientos viejos que no los tienen) o resolver la variante por
-   nombre y talla del lado del servidor, que es exactamente la clase de cosa
-   que los snapshots existen para no tener que hacer.
+8. ~~**Un `Movement` no dice a qué variante corresponde.**~~ **Resuelta en
+   la Fase 3b, y al revés de como estaba planteada.** La pregunta era cómo
+   aplicarle un movimiento de stock a una variante si el movimiento no
+   lleva su id: agregarle los ids (y convivir con los viejos que no los
+   tienen) o resolverla por nombre y talla del lado del servidor, que es
+   exactamente la clase de cosa que los snapshots existen para no tener
+   que hacer.
+
+   No hace falta ninguna de las dos, porque **un movimiento no se aplica
+   a nada**. Son dos preguntas distintas y ahora tienen dos respuestas
+   distintas: la bitácora contesta POR QUÉ cambió algo y es un texto para
+   leer; las operaciones `BANDA`, `PRODUCTO` y `VARIANTES` contestan QUÉ
+   cambió y son las que el servidor materializa. El `Movement` se queda
+   con sus snapshots y sin ids, que es lo que lo hace legible cuando el
+   producto ya no existe.
+
+   Lo que sí hizo falta fue que las operaciones de catálogo existan
+   aunque no haya evento abierto — el agujero que la bitácora nunca pudo
+   tapar, porque un `Movement` solo se escribe con un evento en curso.

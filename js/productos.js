@@ -8,9 +8,21 @@
    ============================================================ */
 
 import * as db from './db.js';
+import * as operaciones from './operaciones.js';
 import { generarSlug } from './ui.js';
 
 const STORE = db.STORES.PRODUCTOS;
+
+/* Igual que en bandas.js: el producto y su operación entran juntos o no
+   entra ninguno (§4.5). */
+async function guardarConOperacion(producto) {
+  await db.escribirLote([
+    { store: STORE, guardar: [producto] },
+    operaciones.paraLote([operaciones.deProducto(producto)]),
+  ]);
+  return producto;
+}
+
 
 /* ------------------------------------------------------------
    TIPOS — qué es el producto
@@ -158,8 +170,7 @@ export async function crearProducto({ bandId, name, basePrice, type }) {
     updatedAt: ahora,
   };
 
-  await db.guardar(STORE, producto);
-  return producto;
+  return guardarConOperacion(producto);
 }
 
 /* ------------------------------------------------------------
@@ -180,17 +191,14 @@ export async function actualizarProducto(id, { name, basePrice, type }) {
     ? actual.slug
     : await slugLibre(generarSlug(nombre), id);
 
-  const actualizado = {
+  return guardarConOperacion({
     ...actual,
     name: nombre,
     slug,
     type: tipoValido(type ?? actual.type),
     basePrice: precio,
     updatedAt: new Date().toISOString(),
-  };
-
-  await db.guardar(STORE, actualizado);
-  return actualizado;
+  });
 }
 
 /* ------------------------------------------------------------
@@ -216,9 +224,7 @@ async function marcarActivo(id, active) {
   const actual = await db.obtener(STORE, id);
   if (!actual) throw new Error('El producto ya no existe.');
 
-  const actualizado = { ...actual, active, updatedAt: new Date().toISOString() };
-  await db.guardar(STORE, actualizado);
-  return actualizado;
+  return guardarConOperacion({ ...actual, active, updatedAt: new Date().toISOString() });
 }
 
 export function archivarProducto(id) {

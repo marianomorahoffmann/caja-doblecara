@@ -34,6 +34,7 @@
 import * as db from './db.js';
 import * as red from './red.js';
 import * as sesion from './sesion.js';
+import * as envio from './envio.js';
 
 const CLAVE_HECHO    = 'historialImportado';
 const CLAVE_RECHAZO  = 'historialRechazado';
@@ -146,6 +147,26 @@ export async function subir(alAvanzar) {
 
   const bloques = await Promise.all(turnos.map(armarEvento));
   const envios = repartir(bloques);
+
+  /* Antes de mandar el catálogo, se vacía la bandeja de salida. El
+     orden importa y no es cosmético.
+
+     Desde la Fase 3b un cambio de stock sube como DELTA ("+2"), y la
+     importación manda el stock ABSOLUTO ("hay 12"), que es la foto de
+     ahora e incluye ese +2. Si la foto llegara primero, el delta se
+     sumaría encima y quedarían 14. Al revés no: el delta se aplica
+     contra una variante que el servidor todavía no tiene, no encuentra
+     a quién sumarle, y la foto que llega después trae el número bueno.
+
+     Si el drenaje falla, se sigue igual. Casi siempre falla por lo mismo
+     que va a hacer fallar a la importación —no hay señal—, y trabar la
+     subida del historial por precaución sería cambiar un riesgo raro por
+     uno seguro. */
+  try {
+    await envio.sincronizar();
+  } catch {
+    // Sin señal no hay nada que drenar; la importación va a decirlo sola.
+  }
 
   /* El catálogo va SOLO en el primer envío, y el servidor decide si lo
      acepta: si el sello ya tiene catálogo lo ignora, porque hay un solo

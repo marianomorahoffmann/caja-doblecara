@@ -27,6 +27,7 @@
    ============================================================ */
 
 import * as db from './db.js';
+import * as operaciones from './operaciones.js';
 
 const STORE = db.STORES.VARIANTES;
 
@@ -112,7 +113,14 @@ export function validarCantidades(mapa) {
    con el stock nuevo y otras con el viejo. Y como la bitácora se escribe
    recién después de que esto termina, un fallo así no dejaba ninguna
    línea: un cambio de stock invisible, justo lo que la bitácora existe
-   para impedir. O entran todas las tallas, o no entra ninguna. */
+   para impedir. O entran todas las tallas, o no entra ninguna.
+
+   Y de acá sale también la operación que sube (Fase 3b), en esa misma
+   transacción (§4.5). Se arma con lo que este cálculo YA sabe —qué
+   talla es nueva, cuál cambió y por cuánto, cuál se fue— porque
+   recalcularlo del otro lado obligaría al servidor a mirar el stock
+   anterior, que es justo lo que no puede hacer: entre que este equipo
+   leyó y el servidor aplica, otra caja pudo haber vendido. */
 export async function sincronizarTallas(productId, mapa) {
   const objetivo = parsearCantidades(mapa);
 
@@ -121,17 +129,25 @@ export async function sincronizarTallas(productId, mapa) {
 
   const guardar = [];
   const eliminar = [];
+  const altas = [];
+  const deltas = [];
 
   // Crear las tallas nuevas y actualizar las que cambiaron de stock.
   for (const [size, stock] of objetivo) {
     const actual = porTalla.get(size);
     if (actual) {
-      if (actual.stock !== stock) guardar.push({ ...actual, stock });
+      if (actual.stock !== stock) {
+        guardar.push({ ...actual, stock });
+        // La DIFERENCIA, no el número: ver operaciones.deVariantes.
+        deltas.push({ id: actual.id, delta: stock - actual.stock });
+      }
     } else {
-      guardar.push({
+      const nueva = {
         id: db.crearId(), productId, size,
         color: null, colorHex: null, stock, priceOverride: null,
-      });
+      };
+      guardar.push(nueva);
+      altas.push({ id: nueva.id, talla: size, stock });
     }
   }
 
@@ -140,5 +156,16 @@ export async function sincronizarTallas(productId, mapa) {
     if (!objetivo.has(size)) eliminar.push(variante.id);
   }
 
-  await db.escribirLote([{ store: STORE, guardar, eliminar }]);
+  const lote = [{ store: STORE, guardar, eliminar }];
+
+  /* Sin cambios no hay operación. Esto se llama en cada "Guardar",
+     también cuando solo se corrigió el precio, y una operación que no
+     cuenta ningún hecho es una fila de más en las dos puntas. */
+  if (guardar.length > 0 || eliminar.length > 0) {
+    lote.push(operaciones.paraLote([
+      operaciones.deVariantes({ productId, altas, deltas, bajas: eliminar }),
+    ]));
+  }
+
+  await db.escribirLote(lote);
 }

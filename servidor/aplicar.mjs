@@ -65,15 +65,19 @@
    algo sería exactamente el desastre que el §4.24 prohíbe.
 
    ------------------------------------------------------------
-   Lo que NO se aplica todavía
+   La bitácora se archiva; el catálogo se aplica
    ------------------------------------------------------------
-   Los MOVIMIENTO se archivan como bitácora —igual que hace la
-   importación— pero no tocan el catálogo. No es olvido: un Movement
-   guarda snapshots (productName, bandName, talla) y ningún id, a
-   propósito, así que un movimiento de stock no dice a qué VARIANTE
-   aplicarse (§10, pregunta 8). El catálogo se sincroniza con
-   operaciones propias, que es la Fase 3b; hasta entonces la bitácora es
-   lo que se lee, no lo que se aplica.
+   Los MOVIMIENTO siguen siendo bitácora y NO tocan el catálogo, aunque
+   desde la Fase 3b el catálogo sí viva acá. No es una omisión: son dos
+   preguntas distintas. Un movimiento contesta POR QUÉ cambió algo y es
+   un texto para leer —guarda snapshots y ningún id, así que ni siquiera
+   dice a qué variante apunta—; las operaciones BANDA, PRODUCTO y
+   VARIANTES contestan QUÉ cambió y son las que se materializan.
+
+   Así se cerró la pregunta 8 del §10, que preguntaba cómo hacer para
+   aplicarle un movimiento de stock a una variante: no hay que hacerlo.
+   Y de paso se cubre lo que la bitácora nunca pudo, porque solo existe
+   con un evento abierto — un producto cargado en la apertura.
    ============================================================ */
 
 import { TIPOS } from '../js/tipos-de-operacion.js';
@@ -96,6 +100,11 @@ const uuidONada = (x) => (ES_UUID.test(String(x ?? '')) ? String(x) : null);
    nuevo. Un int serviría para cuatro de los cinco tipos, que es la peor
    cantidad. */
 const comoTexto = (x) => (x == null ? null : String(x));
+
+/* Los precios y el stock son int en la base. Un payload puede traer un
+   texto, un null o cualquier cosa: lo que no sea un número se guarda
+   como null antes que hacer rebotar la sentencia y con ella el lote. */
+const comoEntero = (x) => (Number.isFinite(Number(x)) && x !== null && x !== '' ? Math.trunc(Number(x)) : null);
 
 /* ------------------------------------------------------------
    Las sentencias de UNA operación
@@ -306,6 +315,121 @@ function sentenciasPara(sql, sello, fila) {
                   ${comoTexto(m.desde)}, ${comoTexto(m.hasta)},
                   ${m.motivo ?? null}, ${m.createdAt ?? null})
           on conflict (id) do nothing`,
+      ];
+    }
+
+    /* ---------- El catálogo ----------
+
+       Las tres insertan primero el ESQUELETO de lo que las contiene, por
+       lo mismo que las ventas lo hacen con el evento: 'producto' tiene
+       foreign key contra 'banda' y 'variante' contra 'producto', así que
+       una operación que llegue antes que su contenedor rebotaría, y una
+       sentencia que rebota tira abajo la transacción entera — o sea,
+       traba la cola por un problema de orden que se arregla solo. El
+       esqueleto no inventa nada: un id, su sello y un nombre vacío que
+       el upsert de verdad completa cuando llegue. */
+
+    case TIPOS.BANDA: {
+      const b = p.banda ?? {};
+      const id = uuidONada(b.id);
+      if (!id) return [];
+      return [
+        sql`
+          insert into banda (id, sello_id, nombre, slug, activa, creada_en)
+          values (${id}, ${sello}, ${String(b.name ?? '')}, ${b.slug ?? null},
+                  ${b.active !== false}, ${b.createdAt ?? null})
+          on conflict (id) do update set
+            nombre = excluded.nombre,
+            slug   = excluded.slug,
+            activa = excluded.activa,
+            -- La fecha de creación NO se pisa. La fila que ya está la
+            -- tiene buena, y un esqueleto la dejó en null.
+            creada_en = coalesce(banda.creada_en, excluded.creada_en)`,
+      ];
+    }
+
+    case TIPOS.PRODUCTO: {
+      const pr = p.producto ?? {};
+      const id = uuidONada(pr.id);
+      if (!id) return [];
+      const banda = uuidONada(pr.bandId);
+
+      return [
+        ...(banda ? [sql`
+          insert into banda (id, sello_id, nombre) values (${banda}, ${sello}, '')
+          on conflict (id) do nothing`] : []),
+        sql`
+          insert into producto (id, sello_id, banda_id, nombre, slug, precio_base,
+                                tipo, activo, creado_en, actualizado_en)
+          values (${id}, ${sello}, ${banda}, ${String(pr.name ?? '')}, ${pr.slug ?? null},
+                  ${comoEntero(pr.basePrice)}, ${pr.type ?? null}, ${pr.active !== false},
+                  ${pr.createdAt ?? null}, ${pr.updatedAt ?? null})
+          on conflict (id) do update set
+            banda_id       = excluded.banda_id,
+            nombre         = excluded.nombre,
+            slug           = excluded.slug,
+            precio_base    = excluded.precio_base,
+            tipo           = excluded.tipo,
+            activo         = excluded.activo,
+            creado_en      = coalesce(producto.creado_en, excluded.creado_en),
+            actualizado_en = excluded.actualizado_en`,
+      ];
+    }
+
+    /* Las tallas, que son la única parte del catálogo que se mueve en
+       deltas. Las tres listas hacen tres cosas distintas y por eso viajan
+       separadas (ver operaciones.deVariantes). */
+    case TIPOS.VARIANTES: {
+      const producto = uuidONada(p.productId);
+      if (!producto) return [];
+
+      const altas  = (Array.isArray(p.altas) ? p.altas : []).filter((v) => uuidONada(v?.id));
+      const deltas = (Array.isArray(p.deltas) ? p.deltas : []).filter((v) => uuidONada(v?.id));
+      const bajas  = (Array.isArray(p.bajas) ? p.bajas : []).map(uuidONada).filter(Boolean);
+
+      return [
+        sql`
+          insert into producto (id, sello_id, nombre) values (${producto}, ${sello}, '')
+          on conflict (id) do nothing`,
+
+        /* Un alta lleva su stock ENTERO, y no hace falta compuerta: el id
+           acaba de nacer, así que el insert por id ya es la compuerta.
+           Una variante que ya estaba no se toca. */
+        ...(altas.length ? [sql`
+          insert into variante (id, sello_id, producto_id, talla, stock)
+          select (v->>'id')::uuid, ${sello}, ${producto}, v->>'talla',
+                 coalesce((v->>'stock')::int, 0)
+            from jsonb_array_elements(${JSON.stringify(altas)}::jsonb) as v
+          on conflict (id) do nothing`] : []),
+
+        /* El delta se SUMA, que es toda la razón de que esto sean
+           operaciones (§4.2). Acá no hay CTE que haga de compuerta como
+           en VENTA, y no hace falta: dentro de aplicarPendientes el
+           'aplicada_en' se marca en la MISMA transacción, así que una
+           operación no se puede aplicar dos veces. El único orden que sí
+           importaba —la importación del historial llegando después de un
+           delta— lo resuelve historial.js drenando la bandeja antes de
+           mandar la foto.
+
+           El group by no es decoración: dos deltas para la misma
+           variante en un UPDATE ... FROM aplicarían uno solo, en
+           silencio. */
+        ...(deltas.length ? [sql`
+          update variante v set stock = v.stock + d.delta
+            from (select (x->>'id')::uuid as id, sum((x->>'delta')::int)::int as delta
+                    from jsonb_array_elements(${JSON.stringify(deltas)}::jsonb) as x
+                   group by 1) d
+           where v.id = d.id and v.sello_id = ${sello}`] : []),
+
+        /* Una talla que se vació en la grilla deja de existir, igual que
+           del lado del equipo. Las ventas que la mencionan no se
+           enteran: venta_item guarda el id sin foreign key y con sus
+           snapshots al lado, justamente para esto. */
+        ...(bajas.length ? [sql`
+          delete from variante
+           where sello_id = ${sello}
+             and id in (select x::uuid
+                          from jsonb_array_elements_text(${JSON.stringify(bajas)}::jsonb) as x)`] : []),
       ];
     }
 

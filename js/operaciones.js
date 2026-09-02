@@ -36,17 +36,25 @@
    atienden con el mismo código son un solo tipo con un campo.
 
    ------------------------------------------------------------
-   Por ahora la bitácora se archiva, no se aplica
+   La bitácora se archiva; el catálogo se aplica. Son dos cosas
    ------------------------------------------------------------
    Un Movement guarda snapshots (productName, bandName, talla) y ningún
-   id, a propósito: el caso que más interesa auditar —se creó y se
-   borró— dejaría ids apuntando a la nada. La consecuencia es que un
-   movimiento de stock no dice a qué VARIANTE hay que aplicárselo.
+   id, así que un movimiento de stock no dice a qué VARIANTE
+   aplicárselo. Eso estuvo anotado mucho tiempo como el problema que la
+   Fase 3b iba a tener que resolver (SINCRONIZACION.md §10, pregunta 8).
 
-   Hoy no importa: el catálogo todavía no vive en el servidor, así que
-   lo único que se espera de estas operaciones es que no se pierdan. El
-   día que el catálogo baje (Fase 3) va a hacer falta que el movimiento
-   lleve también su variantId. Está anotado en SINCRONIZACION.md §10.
+   Se resolvió al revés de como estaba planteado: NO agregándole ids al
+   movimiento, sino separando las dos preguntas. La bitácora contesta
+   POR QUÉ cambió algo y es un texto para leer; las operaciones de
+   catálogo (BANDA, PRODUCTO, VARIANTES) contestan QUÉ cambió y son lo
+   que el servidor aplica. Un movimiento no mueve stock del otro lado, y
+   por eso no necesita saber a qué variante apunta.
+
+   De paso resuelve el agujero que la bitácora no podía tapar: los
+   Movement solo existen con un evento abierto (el flag conRegistro de
+   montarVistaProductos), así que un producto cargado en la apertura no
+   le llegaba al servidor por ningún camino. Las operaciones de catálogo
+   no dependen de que haya evento.
    ============================================================ */
 
 import * as db from './db.js';
@@ -127,6 +135,52 @@ export const deMovimiento = (movimiento) => crear({
   tipo: TIPOS.MOVIMIENTO,
   shiftId: movimiento.shiftId,
   payload: { movimiento },
+});
+
+/* ------------------------------------------------------------
+   El catálogo
+   ------------------------------------------------------------
+   Van SIN shiftId, y no es un olvido: el catálogo es del sello y no de
+   una tocata. Una banda que se carga un martes cualquiera no pertenece
+   a ningún evento, y colgarla del último abierto sería inventar una
+   relación que no existe.
+   ------------------------------------------------------------ */
+
+/* La banda entera, tal como quedó. Es un valor absoluto y se pisa, que
+   acá es lo correcto: un nombre no tiene delta. Con dos cajas editando
+   la misma banda gana la última en subir, que es lo mismo que pasa con
+   cualquier campo de texto y no tiene arreglo mejor. */
+export const deBanda = (banda) => crear({
+  tipo: TIPOS.BANDA,
+  payload: { banda },
+});
+
+// Lo mismo para el producto. El stock no viaja acá: ver deVariantes.
+export const deProducto = (producto) => crear({
+  tipo: TIPOS.PRODUCTO,
+  payload: { producto },
+});
+
+/* Las tallas de un producto, partidas en las tres cosas distintas que
+   pueden pasarle, porque el servidor las aplica distinto:
+
+     altas  — variantes nuevas. Llevan su stock ENTERO, y eso está bien:
+              el id acaba de nacer, así que el insert por id ya es la
+              compuerta que impide contarlas dos veces.
+     deltas — variantes que ya existían y cambiaron de stock. Va la
+              DIFERENCIA (§4.2): si una caja carga +2 y otra vende 3, la
+              suma da lo correcto sin importar el orden. Con el valor
+              absoluto, la última en subir pisaría a la otra y se
+              perdería media noche sin que nadie se entere.
+     bajas  — tallas que se vaciaron en la grilla. Una casilla en blanco
+              significa "esta talla no existe" (ver sincronizarTallas).
+
+   Los tres pueden venir vacíos; lo que no pasa es que la operación
+   exista sin ninguno, porque sincronizarTallas no la crea si no cambió
+   nada. */
+export const deVariantes = ({ productId, altas, deltas, bajas }) => crear({
+  tipo: TIPOS.VARIANTES,
+  payload: { productId, altas, deltas, bajas },
 });
 
 /* ------------------------------------------------------------

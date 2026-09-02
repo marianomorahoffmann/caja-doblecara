@@ -961,6 +961,108 @@ try {
      where sello_id = ${selloA.id} and aplicada_en is null`;
   comprobar('no queda NINGUNA operación sin aplicar', trabadas === 0, `quedan ${trabadas}`);
 
+  /* --- El catálogo sube (Fase 3b) ------------------------------ */
+  titulo('El catálogo sube (Fase 3b)');
+
+  /* Sin shiftId: el catálogo es del sello, no de una tocata. */
+  const catalogar = (tipo, payload) => llamar(operaciones, {
+    operaciones: [{ id: uuid(), tipo, payload, createdAt: new Date().toISOString() }],
+  }, { token: tokenA });
+
+  const bandaNueva = uuid();
+  const productoNuevo = uuid();
+  const varianteM = uuid();
+  const varianteL = uuid();
+
+  await catalogar('BANDA', {
+    banda: { id: bandaNueva, name: 'Zarpa', slug: 'zarpa', active: true, createdAt: new Date().toISOString() },
+  });
+  const [zarpa] = await sql`select nombre, slug, activa from banda where id = ${bandaNueva}`;
+  comprobar('una banda cargada en el equipo llega al servidor',
+    zarpa?.nombre === 'Zarpa' && zarpa?.slug === 'zarpa' && zarpa?.activa === true,
+    JSON.stringify(zarpa));
+
+  await catalogar('BANDA', {
+    banda: { id: bandaNueva, name: 'Zarpa Vieja', slug: 'zarpa-vieja', active: true },
+  });
+  comprobar('renombrarla pisa el nombre y NO la fecha de creación',
+    (await sql`select nombre from banda where id = ${bandaNueva}`)[0]?.nombre === 'Zarpa Vieja'
+    && (await sql`select creada_en from banda where id = ${bandaNueva}`)[0]?.creada_en !== null);
+
+  await catalogar('BANDA', { banda: { id: bandaNueva, name: 'Zarpa Vieja', active: false } });
+  comprobar('archivarla es un campo más de la misma fila',
+    (await sql`select activa from banda where id = ${bandaNueva}`)[0]?.activa === false);
+
+  /* El producto llega ANTES que su banda a propósito: se manda con una
+     banda que el servidor no conoce, para probar el esqueleto. Sin él, la
+     foreign key tiraría abajo la transacción y trabaría la cola entera. */
+  const bandaHuerfana = uuid();
+  await catalogar('PRODUCTO', {
+    producto: {
+      id: productoNuevo, bandId: bandaHuerfana, name: 'Polera negra', slug: 'polera-negra',
+      basePrice: 15000, type: 'POLERA', active: true, createdAt: new Date().toISOString(),
+    },
+  });
+  const [prod] = await sql`
+    select nombre, precio_base, tipo, activo, banda_id from producto where id = ${productoNuevo}`;
+  comprobar('un producto cuya banda todavía no llegó no traba la cola',
+    prod?.nombre === 'Polera negra' && prod?.precio_base === 15000 && prod?.tipo === 'POLERA'
+    && prod?.banda_id === bandaHuerfana
+    && (await sql`select id from banda where id = ${bandaHuerfana}`).length === 1,
+    JSON.stringify(prod));
+
+  await catalogar('VARIANTES', {
+    productId: productoNuevo,
+    altas: [{ id: varianteM, talla: 'M', stock: 10 }, { id: varianteL, talla: 'L', stock: 4 }],
+    deltas: [], bajas: [],
+  });
+  comprobar('las tallas nuevas entran con su stock entero',
+    (await stockDe(varianteM)) === 10 && (await stockDe(varianteL)) === 4,
+    `M ${await stockDe(varianteM)}, L ${await stockDe(varianteL)}`);
+
+  /* Lo que hace que esto sean operaciones y no filas (§4.2): el cambio
+     de stock viaja como diferencia, así que se SUMA a lo que haya. */
+  await catalogar('VARIANTES', {
+    productId: productoNuevo, altas: [], bajas: [],
+    deltas: [{ id: varianteM, delta: 2 }],
+  });
+  comprobar('un cambio de stock se SUMA, no pisa (§4.2)',
+    (await stockDe(varianteM)) === 12, `hay ${await stockDe(varianteM)}`);
+
+  /* Y la prueba que importa de verdad: una venta entremedio no se pierde.
+     Con valores absolutos, la edición del catálogo pisaría el descuento
+     de la venta y desaparecerían dos poleras vendidas. */
+  const ventaEntremedio = uuid();
+  await llamar(operaciones, { operaciones: [{
+    id: uuid(), tipo: 'VENTA', shiftId: eventoVivo, createdAt: new Date().toISOString(),
+    payload: {
+      venta: { id: ventaEntremedio, shiftId: eventoVivo, total: 30000, payments: [], createdAt: new Date().toISOString() },
+      items: [{ id: uuid(), saleId: ventaEntremedio, productId: productoNuevo, variantId: varianteM,
+                productName: 'Polera negra', quantity: 2, unitPrice: 15000 }],
+    },
+  }] }, { token: tokenA });
+  await catalogar('VARIANTES', {
+    productId: productoNuevo, altas: [], bajas: [],
+    deltas: [{ id: varianteM, delta: 3 }],
+  });
+  comprobar('una venta y una edición de stock se componen sin pisarse',
+    (await stockDe(varianteM)) === 13, `12 − 2 + 3 = 13, hay ${await stockDe(varianteM)}`);
+
+  await catalogar('VARIANTES', { productId: productoNuevo, altas: [], deltas: [], bajas: [varianteL] });
+  comprobar('una talla que se vació en la grilla deja de existir',
+    (await sql`select id from variante where id = ${varianteL}`).length === 0);
+
+  comprobar('y las ventas que la mencionaban siguen enteras',
+    (await sql`select id from venta where id = ${ventaEntremedio}`).length === 1,
+    'venta_item guarda el id sin foreign key, con sus snapshots al lado');
+
+  const [{ pendientes3b }] = await sql`
+    select count(*)::int as "pendientes3b" from operacion
+     where sello_id = ${selloA.id} and aplicada_en is null`;
+  comprobar('ninguna operación de catálogo se queda pendiente', pendientes3b === 0,
+    `quedan ${pendientes3b}`);
+
+
   /* --- El aislamiento (§4.11) ---------------------------------- */
   titulo('Aislamiento por sello (§4.11)');
 
