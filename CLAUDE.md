@@ -481,6 +481,9 @@ Diferencias respecto de la tienda:
     escritos igual.
   - El icono es lo que se busca en una mesa con veinte productos. Aparece
     en la caja, en el inventario y en el informe.
+  - El tipo además **decide la forma del formulario** (`conTallas`): una
+    polera abre la grilla de tallas entera y un CD pide una sola
+    cantidad. Ver más abajo.
 - Tampoco se usa `ProductVariant.priceOverride` en la interfaz: todas las
   tallas de un producto comparten el `basePrice`. El campo queda en null.
 - `Band.active` y `Product.active` **sí se usan**, y son la baja lógica:
@@ -709,6 +712,29 @@ tallas y su stock— y **Recuperar** lo devuelve tal cual estaba.
   vino a evitar, atrapado en el momento en que se está por cometer.
 - **Sigue sin dejar operación en la bandeja**, igual que el borrado que
   reemplaza: el catálogo todavía no sincroniza (Fase 3b).
+
+**El tipo decide la forma del formulario (`productos.tipoConTallas`).**
+Cargar una polera y cargar un CD no son la misma operación: una tiene
+siete tallas y el otro tiene una cantidad. Hasta ahora los dos veían la
+grilla entera.
+- **Un CD no tiene talla**, así que seis casillas vacías al lado de la
+  única que se usa son seis oportunidades de equivocarse. Elegido el
+  tipo, el campo se llama *Cantidad* y es una sola casilla.
+- **Solo la polera lleva `conTallas`**, porque es lo único de la lista
+  que es ropa. Es la única propiedad que el tipo tiene además del icono.
+- **El tipo lo decide pero no lo cierra.** *Cargar por tallas* abre la
+  grilla igual: hay cosas con talla que no son poleras —un buzo, un
+  tote— y sale más barato un enlace que inventar un tipo por prenda.
+- **No se colapsa nunca sobre tallas cargadas.** Una casilla vacía
+  significa "esta talla no existe" y `variantes.sincronizarTallas` la
+  borra, así que esconder unas tallas con unidades adentro las borraría
+  al guardar: el stock de una polera desaparecería por haberle tocado el
+  icono de CD, sin que nadie lo pidiera ni lo viera. Si las hay, la
+  grilla se queda abierta y el aviso dice qué hacer.
+- **El selector avisa, no repinta.** Es la misma razón por la que el
+  tipo no vive en el borrador: repintar la pantalla al elegir un icono
+  perdería lo tecleado en el nombre y en las cantidades, que todavía no
+  pasaron por `leer()`.
 
 **El inventario de un evento se puede ver entero (`Shift.openingStock` y
 `closingStock`).** Cada evento fotografía el catálogo completo al abrir y

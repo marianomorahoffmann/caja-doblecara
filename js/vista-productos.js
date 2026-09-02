@@ -8,9 +8,10 @@
    La prioridad es cargar el inventario inicial rápido:
    - Agregar banda: un formulario compacto arriba.
    - Agregar producto: se abre en línea, dentro de la banda, y en el
-     mismo formulario se cargan las cantidades por talla en una grilla
-     (Única, XS…XXL). Un solo "Agregar" deja el producto con todas sus
-     tallas. Sin entrar a ningún menú aparte.
+     mismo formulario se carga el stock. Un solo "Agregar" deja el
+     producto completo, sin entrar a ningún menú aparte.
+     - Cuántas casillas se piden lo decide el TIPO: una polera abre la
+       grilla entera (Única, XS…XXL) y un CD pide una sola cantidad.
    - Editar: el producto (o la banda) se convierte en su formulario en
      el mismo lugar, sin sacarte de la pantalla.
 
@@ -341,9 +342,9 @@ export function montarVistaProductos(contenedor, {
     ]);
   }
 
-  /* Formulario de producto, para alta y edición. Incluye la grilla de
-     tallas: una casilla por talla, y con eso se carga todo el stock de
-     una sola vez. */
+  /* Formulario de producto, para alta y edición. Incluye el stock, que
+     según el tipo es la grilla de tallas entera o una sola cantidad
+     (ver campoCantidades). */
   function formProducto({ modo, banda, producto }) {
     const editando = modo === 'editar';
     const a = estado.activo;
@@ -356,8 +357,13 @@ export function montarVistaProductos(contenedor, {
       type: 'number', class: 'input input-num', required: true,
       value: a.borrador.basePrice, min: 0, step: 1, placeholder: 'Precio',
     });
-    const selectorTipo = crearSelectorTipo(a.borrador.type);
-    const grilla = grillaTallas(a.borrador.tallas || {});
+    /* El orden importa: el selector avisa al campo de cantidades cada
+       vez que se elige un tipo, así que el campo tiene que existir
+       antes. */
+    const cantidades = campoCantidades(a.borrador.tallas || {}, {
+      tipo: a.borrador.type, obligatorio: !editando,
+    });
+    const selectorTipo = crearSelectorTipo(a.borrador.type, cantidades.cambiarTipo);
     const campoMotivo = evento ? inputMotivo(a.borrador.motivo ?? '') : null;
 
     function enviar(ev) {
@@ -369,7 +375,7 @@ export function montarVistaProductos(contenedor, {
         name: inputNombre.value,
         basePrice: inputPrecio.value,
         type: selectorTipo.leer(),
-        tallas: grilla.leer(),
+        tallas: cantidades.leer(),
         motivo: campoMotivo ? campoMotivo.input.value : '',
       };
       guardarProducto({ modo, banda, producto, datos: a.borrador })
@@ -389,10 +395,7 @@ export function montarVistaProductos(contenedor, {
         el('label', { text: 'Qué es' }),
         selectorTipo.nodo,
       ]),
-      el('div', { class: 'campo' }, [
-        el('label', { text: editando ? 'Stock por talla' : 'Stock por talla (obligatorio)' }),
-        grilla.nodo,
-      ]),
+      cantidades.nodo,
       campoMotivo?.nodo ?? null,
       a.error ? el('p', { class: 'aviso-error', role: 'alert', text: a.error }) : null,
       el('div', { class: 'form-acciones' }, [
@@ -412,8 +415,12 @@ export function montarVistaProductos(contenedor, {
 
      El estado vive en una variable local y no en el borrador: repintar
      la pantalla entera por marcar un icono perdería lo tecleado en el
-     nombre y en las tallas, que no pasaron todavía por 'leer'. */
-  function crearSelectorTipo(inicial) {
+     nombre y en las tallas, que no pasaron todavía por 'leer'.
+
+     'alCambiar' es cómo se entera el campo de cantidades de que ahora
+     esto es un CD. Un aviso directo y no un repintado, por lo mismo de
+     arriba: lo tecleado todavía no está guardado en ningún lado. */
+  function crearSelectorTipo(inicial, alCambiar) {
     let elegido = productos.tipoValido(inicial ?? productos.TIPO_POR_DEFECTO);
     const botones = new Map();
 
@@ -424,6 +431,7 @@ export function montarVistaProductos(contenedor, {
         boton.classList.toggle('elegida', v === elegido);
         boton.setAttribute('aria-pressed', String(v === elegido));
       }
+      alCambiar?.(elegido);
     }
 
     for (const t of productos.TIPOS) {
@@ -443,31 +451,108 @@ export function montarVistaProductos(contenedor, {
     };
   }
 
-  /* Construye la grilla de tallas y devuelve { nodo, leer }. leer()
-     junta lo tipeado en cada casilla en un mapa { valorTalla: texto }. */
-  function grillaTallas(valores) {
-    const casillas = variantes.TALLAS.map((t) => {
-      const input = el('input', {
-        type: 'number', class: 'qty', min: 0, step: 1,
-        value: valores[t.valor] ?? '',
-        'aria-label': `Stock talla ${t.valor || 'Única'}`,
-        /* Lo que no lleva talla (un CD, un sticker) va en la casilla
-           "Única": el dato se muestra donde se usa, en vez de en un
-           párrafo arriba de la grilla. */
-        placeholder: t.valor ? null : 'CD…',
-      });
-      input.dataset.size = t.valor;
-      return { valor: t.valor, input };
+  /* ---------- El stock: la grilla de tallas, o una sola cantidad ----------
+     Lo decide el TIPO (productos.tipoConTallas). Una polera abre la
+     grilla entera y ahí está el punto: todo el stock se carga de una
+     vez. Un CD no tiene talla, y pedirle siete casillas para llenar una
+     es pedirle seis errores posibles a cambio de nada.
+
+     El tipo lo decide pero no lo cierra: "Cargar por tallas" abre la
+     grilla igual. Hay cosas con talla que no son poleras —un buzo, un
+     tote— y sale más barato un enlace que un tipo nuevo por prenda.
+
+     Y NO se colapsa sobre tallas cargadas. Una casilla vacía significa
+     "esta talla no existe" (variantes.sincronizarTallas la borra), así
+     que esconder unas tallas con unidades adentro las borraría al
+     guardar: el stock de un producto desaparecería por haber tocado el
+     icono equivocado, sin que nadie lo pidiera ni lo viera. Si las hay,
+     la grilla se queda abierta y el aviso dice qué hacer.
+
+     Devuelve { nodo, leer, cambiarTipo }. leer() junta lo tipeado en un
+     mapa { valorTalla: texto } con SOLO las casillas visibles, que es
+     justamente lo que hace segura la forma corta. */
+  function campoCantidades(iniciales, { tipo, obligatorio }) {
+    let tipoActual = productos.tipoValido(tipo);
+    let abiertaAMano = false;
+    const valores = { ...iniciales };
+    let casillas = [];
+
+    const etiqueta = el('label', {});
+    const caja = el('div', {});
+    const aviso = el('p', { class: 'ayuda' });
+    const enlace = el('button', { class: 'enlace-toggle', type: 'button' });
+
+    // Lo tecleado hasta ahora. Rehacer las casillas no puede perderlo.
+    function recordar() {
+      for (const { valor, input } of casillas) valores[valor] = input.value;
+    }
+
+    const cargada = (valor) => String(valores[valor] ?? '').trim() !== '';
+    const hayTallas = () => variantes.TALLAS.some((t) => t.valor && cargada(t.valor));
+    const delTipo = () => productos.tipoConTallas(tipoActual);
+    const porTallas = () => delTipo() || abiertaAMano || hayTallas();
+
+    enlace.addEventListener('click', () => {
+      recordar();
+      abiertaAMano = !porTallas();
+      pintarCasillas();
     });
 
-    const nodo = el('div', { class: 'grilla-tallas' }, casillas.map(({ valor, input }) =>
-      el('label', { class: 'grilla-talla' }, [
-        el('span', { class: 'grilla-talla-label', text: valor || 'Única' }),
-        input,
-      ])));
+    function pintarCasillas() {
+      const conTallas = porTallas();
+      // En la forma corta, la única casilla es la de "Única" (valor '').
+      const lista = conTallas ? variantes.TALLAS : [variantes.TALLAS[0]];
 
-    const leer = () => Object.fromEntries(casillas.map(({ valor, input }) => [valor, input.value]));
-    return { nodo, leer };
+      casillas = lista.map((t) => {
+        const input = el('input', {
+          type: 'number', class: 'qty', min: 0, step: 1,
+          value: valores[t.valor] ?? '',
+          'aria-label': conTallas ? `Stock talla ${t.valor || 'Única'}` : 'Cantidad',
+        });
+        input.dataset.size = t.valor;
+        return { valor: t.valor, input };
+      });
+
+      caja.className = conTallas ? 'grilla-tallas' : '';
+      caja.replaceChildren(...casillas.map(({ valor, input }) => (conTallas
+        ? el('label', { class: 'grilla-talla' }, [
+            el('span', { class: 'grilla-talla-label', text: valor || 'Única' }),
+            input,
+          ])
+        : input)));
+
+      // La etiqueta es la que dice de qué se trata, así que cambia con la forma.
+      etiqueta.textContent = (conTallas ? 'Stock por talla' : 'Cantidad')
+        + (obligatorio ? ' (obligatorio)' : '');
+
+      /* El enlace solo aparece cuando el tipo no manda: en una polera la
+         grilla es lo que se quiere, y "Única" ya es una de sus casillas.
+         Y desaparece cuando cerrar borraría algo (ver arriba). */
+      enlace.hidden = delTipo() || (conTallas && hayTallas());
+      enlace.textContent = conTallas ? 'Es de talla única' : 'Cargar por tallas';
+
+      const atrapada = conTallas && !delTipo() && hayTallas();
+      aviso.hidden = !atrapada;
+      aviso.textContent = atrapada ? 'Tiene tallas cargadas. Vacíalas para dejarlo en talla única.' : '';
+    }
+
+    pintarCasillas();
+
+    return {
+      nodo: el('div', { class: 'campo' }, [etiqueta, caja, enlace, aviso]),
+      leer: () => {
+        recordar();
+        return Object.fromEntries(casillas.map(({ valor }) => [valor, valores[valor]]));
+      },
+      /* Cambiar de tipo cancela el "abrir a mano": si se venía de tocar
+         el enlace y ahora se eligió CD, lo último que se dijo es CD. */
+      cambiarTipo: (nuevo) => {
+        recordar();
+        tipoActual = productos.tipoValido(nuevo);
+        abiertaAMano = false;
+        pintarCasillas();
+      },
+    };
   }
 
   /* Campo de motivo. Solo aparece con un evento abierto, y es
@@ -576,7 +661,9 @@ export function montarVistaProductos(contenedor, {
          sin que nadie entendiera por qué. Es mejor pedirlo de entrada:
          si algo se carga, se carga con lo que hay. */
       if (Object.values(cantidades).every((v) => String(v).trim() === '')) {
-        throw new Error('Falta el stock: escribe la cantidad en al menos una talla (o en “Única” si el producto no lleva tallas).');
+        // Sin decir "talla": según el tipo, el formulario puede estar
+        // mostrando una sola casilla y no habría ninguna talla a la vista.
+        throw new Error('Falta el stock: escribe al menos una cantidad.');
       }
       // Validamos las cantidades ANTES de crear, para no crear el
       // producto si algún número está mal.

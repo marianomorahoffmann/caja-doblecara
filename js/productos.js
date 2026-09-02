@@ -28,9 +28,17 @@ const STORE = db.STORES.PRODUCTOS;
 
    Mismo formato { valor, etiqueta } que los medios de pago en
    ventas.js: la interfaz recorre esta lista y no la conoce de memoria.
+
+   'conTallas' es lo único que el tipo decide además del icono: si el
+   formulario pide una cantidad o siete. Un CD no tiene talla, y siete
+   casillas vacías al lado de la única que se usa son siete
+   oportunidades de equivocarse. Solo la polera la lleva, porque es lo
+   único de esta lista que es ropa; lo que tenga talla sin ser una
+   polera —un buzo, un tote— abre la grilla a mano desde el formulario,
+   que sale más barato que inventar un tipo por prenda.
    ------------------------------------------------------------ */
 export const TIPOS = [
-  { valor: 'POLERA',   etiqueta: 'Polera' },
+  { valor: 'POLERA',   etiqueta: 'Polera', conTallas: true },
   { valor: 'CD',       etiqueta: 'CD' },
   { valor: 'VINILO',   etiqueta: 'Vinilo' },
   { valor: 'CASSETTE', etiqueta: 'Cassette' },
@@ -50,6 +58,14 @@ export function tipoValido(tipo) {
 
 export function etiquetaTipo(tipo) {
   return TIPOS.find((t) => t.valor === tipo)?.etiqueta ?? 'Otro';
+}
+
+/* Si este tipo se carga por tallas. Es una preferencia del formulario y
+   no una regla del modelo: cualquier producto puede tener las variantes
+   que quiera, y el que no reconocemos cuenta como sin tallas —que es la
+   forma corta, la que menos estorba cuando la adivinamos mal. */
+export function tipoConTallas(tipo) {
+  return TIPOS.find((t) => t.valor === tipoValido(tipo))?.conTallas === true;
 }
 
 /* Si el producto sigue en el catalogo. Igual que en las bandas, se
