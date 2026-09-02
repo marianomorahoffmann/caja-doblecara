@@ -76,20 +76,59 @@ const esPooled = (() => {
   }
 })();
 
-/* Las tablas que sql/01 tiene que haber creado. Si mañana hay un sql/02,
-   sus tablas se suman acá: es la lista de "lo que deberia estar puesto". */
-const TABLAS = [
-  'sello', 'dispositivo', 'operacion', 'intento_login',
-  // El historial (sql/04): el estado ya armado, que es lo que lee el panel.
-  'banda', 'producto', 'variante', 'evento', 'venta', 'venta_item',
-  'movimiento', 'importacion',
+/* QUÉ ARCHIVO DEJA QUÉ, y no una lista suelta de tablas.
+
+   Antes esto era eso: una lista de todo lo que "deberia estar puesto".
+   Servía mientras hubo un archivo; con seis dejó de servir, porque la
+   pregunta que uno viene a hacerle a este script no es "¿falta algo?"
+   sino "¿CUÁL me falta correr en esta base?", y de una lista de tablas
+   esa respuesta hay que deducirla a mano.
+
+   El caso que lo obligó fue concreto y ya había pasado: sql/05 y sql/06
+   salieron, la lista no se actualizó, y contra una base sin ellos esto
+   contestaba "las tablas están" — la respuesta más tranquilizadora
+   posible, justo antes de publicar el código que las necesita.
+
+   Los índices van declarados igual que las tablas porque su ausencia se
+   nota distinto: todo sigue andando, solo que sin la garantía que el
+   índice imponía, y eso no se descubre hasta que algo la necesita.
+
+   Y las columnas, porque un archivo puede no traer tabla nueva sino
+   campos sobre una que ya está (sql/06). Mirando solo tablas, esos son
+   invisibles. */
+const ESQUEMA = [
+  {
+    archivo: 'sql/01-cuentas-y-operaciones.sql',
+    tablas: ['sello', 'dispositivo', 'operacion'],
+  },
+  {
+    archivo: 'sql/02-token-unico.sql',
+    indices: ['dispositivo_token_unico'],
+  },
+  {
+    archivo: 'sql/03-limite-de-intentos.sql',
+    tablas: ['intento_login'],
+    indices: ['intento_login_vencidas'],
+  },
+  {
+    // El historial: el estado ya armado, que es lo que lee el panel.
+    archivo: 'sql/04-historial.sql',
+    tablas: ['banda', 'producto', 'variante', 'evento', 'venta', 'venta_item',
+      'movimiento', 'importacion'],
+  },
+  {
+    archivo: 'sql/05-operador.sql',
+    tablas: ['operador', 'sesion_operador', 'acceso_operador'],
+  },
+  {
+    archivo: 'sql/06-acciones-del-operador.sql',
+    columnas: [['acceso_operador', 'accion']],
+  },
 ];
 
-/* Y los indices que NO vienen con la tabla: los de sql/02 en adelante.
-   Van aparte porque su ausencia se nota distinto — todo sigue andando,
-   solo que sin la garantia que el indice imponia, y eso no se descubre
-   hasta que algo la necesita. */
-const INDICES = ['dispositivo_token_unico', 'intento_login_vencidas'];
+const TABLAS = ESQUEMA.flatMap((e) => e.tablas ?? []);
+const INDICES = ESQUEMA.flatMap((e) => e.indices ?? []);
+const COLUMNAS = ESQUEMA.flatMap((e) => e.columnas ?? []);
 
 try {
   const sql = neon(cadena);
@@ -105,31 +144,42 @@ try {
     [TABLAS]
   )).map((f) => f.table_name);
 
-  const faltan = TABLAS.filter((t) => !puestas.includes(t));
+  const indicesPuestos = (await sql.query(
+    `select indexname from pg_indexes
+      where schemaname = 'public' and indexname = any($1)`,
+    [INDICES]
+  )).map((f) => f.indexname);
 
-  if (faltan.length === TABLAS.length) {
+  /* Las columnas se preguntan de una sola vez y se comparan en memoria,
+     por lo mismo que las tablas: una consulta por columna sería un
+     viaje de ida y vuelta por cada archivo futuro. */
+  const columnasPuestas = (await sql.query(
+    `select table_name, column_name from information_schema.columns
+      where table_schema = 'public' and table_name = any($1)`,
+    [[...new Set(COLUMNAS.map(([t]) => t))]]
+  )).map((f) => `${f.table_name}.${f.column_name}`);
+
+  const sinCorrer = ESQUEMA.filter((e) =>
+    (e.tablas ?? []).some((t) => !puestas.includes(t))
+    || (e.indices ?? []).some((i) => !indicesPuestos.includes(i))
+    || (e.columnas ?? []).some(([t, c]) => !columnasPuestas.includes(`${t}.${c}`)));
+
+  if (sinCorrer.length === ESQUEMA.length) {
     console.log('\nesquema: NO está puesto en esta base.');
     console.log('Corré los archivos de sql/ en el editor de Neon, en orden.');
-  } else if (faltan.length > 0) {
-    console.log(`\nesquema: a medias. Faltan: ${faltan.join(', ')}.`);
-    console.log('Volvé a correr sql/01 entero — es idempotente, no rompe lo que ya está.');
+  } else if (sinCorrer.length > 0) {
+    /* Se nombran los archivos y no lo que falta. Son idempotentes, así
+       que la instrucción es siempre la misma —correlos— y no hay que
+       decidir nada mirando una lista de tablas sueltas. */
+    console.log('\nesquema: faltan archivos por correr en esta base:');
+    for (const e of sinCorrer) console.log(`  - ${e.archivo}`);
+    console.log('Se corren en el editor de Neon, en orden. Son idempotentes.');
   } else {
     /* Solo la CANTIDAD de cuentas. Ni los usuarios ni —jamás— las
        huellas de las contraseñas: la salida de esto es exactamente lo
        que uno copia y pega para pedir ayuda. */
-    const indicesPuestos = (await sql.query(
-      `select indexname from pg_indexes
-        where schemaname = 'public' and indexname = any($1)`,
-      [INDICES]
-    )).map((f) => f.indexname);
-    const indicesQueFaltan = INDICES.filter((i) => !indicesPuestos.includes(i));
-
     const [{ cuentas }] = await sql.query('select count(*)::int as cuentas from sello');
-    console.log('\nesquema: las tablas están.');
-    if (indicesQueFaltan.length > 0) {
-      console.log(`OJO: faltan índices (${indicesQueFaltan.join(', ')}).`);
-      console.log('Corré los archivos de sql/ que todavía no hayas corrido acá.');
-    }
+    console.log(`\nesquema: al día (${ESQUEMA.length} archivos de sql/).`);
     console.log(cuentas === 0
       ? 'cuentas: ninguna todavía. Creá una con: node hash-clave.mjs'
       : `cuentas: ${cuentas}.`);
