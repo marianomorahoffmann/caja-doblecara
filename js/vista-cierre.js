@@ -17,7 +17,7 @@ import { el, formatearCLP } from './ui.js';
 import * as turnos from './turnos.js';
 import * as catalogo from './catalogo.js';
 import * as informe from './informe.js';
-import { claseTono } from './piezas-evento.js';
+import { filaStock } from './piezas-evento.js';
 
 export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
   const estado = {
@@ -228,7 +228,8 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
           ? el('p', { class: 'ayuda ayuda-ok', text: `Las ${stock.length} tallas contadas cuadran con lo esperado.` })
           : el('div', {}, [
               el('p', { class: 'ayuda', text: `${cuadran} de ${stock.length} tallas cuadran. Estas no:` }),
-              el('ul', { class: 'lista-descuadres' }, descuadres.map((s) => filaDescuadre(s, tonos))),
+              el('ul', { class: 'lista-stock' }, descuadres.map((s) =>
+                filaStock(s, tonos, [['esperado', s.esperado], ['contado', s.contado]]))),
             ]),
       ]) : null,
 
@@ -252,22 +253,6 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
   function imprimirInforme(turnoCerrado) {
     informe.abrirInformeDeEvento(turnoCerrado)
       .catch((err) => { estado.error = err.message; pintar(); });
-  }
-
-  function filaDescuadre(s, tonos) {
-    const falta = s.diferencia < 0;
-    return el('li', { class: 'descuadre' }, [
-      el('div', { class: 'descuadre-datos' }, [
-        el('span', { class: 'descuadre-nombre', text: `${s.productName} · ${s.talla}` }),
-        el('span', { class: 'fila-sub banda-nombre' + claseTono(tonos, s.bandName), text: s.bandName ?? '' }),
-      ]),
-      el('span', { class: 'descuadre-num', text: `esperado ${s.esperado}` }),
-      el('span', { class: 'descuadre-num', text: `contado ${s.contado}` }),
-      el('span', {
-        class: 'descuadre-dif ' + (falta ? 'dif-alerta' : 'dif-sobra'),
-        text: (s.diferencia > 0 ? '+' : '') + s.diferencia,
-      }),
-    ]);
   }
 
   // Los datos los pide el router al mostrar la pantalla (ver app.js).

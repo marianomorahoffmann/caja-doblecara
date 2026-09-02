@@ -18,6 +18,9 @@
    El documento está pensado por DESTINATARIO, no como un bloque único:
      - Hoja 1: el arqueo de caja, con el desglose por medio de pago.
        Es la que se queda quien maneja el dinero.
+     - Hoja 2: el inventario completo, talla por talla. Es la contracara
+       de la anterior —una cuenta el dinero y la otra la mercadería— y
+       se usa cargando la camioneta de vuelta.
      - Una hoja por banda: cuánto vendió de su merch y cuánto entró por
        eso. Se le manda esa hoja a cada banda. No es "lo que le
        corresponde": la caja no lleva comisiones de banda a propósito
@@ -180,33 +183,23 @@ function hojaArqueo(turno, resumen, pctComision) {
       ])
     : null;
 
-  // Cierre de inventario, en una línea: qué cuadró y qué no.
+  /* Cierre de inventario, en una línea: qué cuadró y qué no.
+
+     Acá va solo el titular, que es lo que le interesa a quien cuadra la
+     caja; el detalle vive entero en la hoja siguiente (hojaInventario).
+     La misma tabla en dos páginas del mismo documento es la forma más
+     segura de que algún día digan cosas distintas. */
   const stock = turno.closingStock ?? [];
   const descuadres = stock.filter((s) => s.diferencia !== 0);
   const inventario = stock.length
     ? el('section', { class: 'informe-seccion' }, [
         tituloSeccion('Inventario al cerrar'),
-        descuadres.length === 0
-          ? el('p', { class: 'informe-nota', text: `Las ${stock.length} tallas contadas cuadraron con lo esperado.` })
-          : el('div', {}, [
-              el('p', { class: 'informe-nota', text: `${stock.length - descuadres.length} de ${stock.length} tallas cuadraron. Estas no:` }),
-              el('table', { class: 'informe-tabla' }, [
-                el('thead', {}, el('tr', {}, [
-                  el('th', { text: 'Producto' }),
-                  el('th', { text: 'Talla' }),
-                  el('th', { class: 'num', text: 'Esperado' }),
-                  el('th', { class: 'num', text: 'Contado' }),
-                  el('th', { class: 'num', text: 'Dif.' }),
-                ])),
-                el('tbody', {}, descuadres.map((s) => el('tr', {}, [
-                  el('td', { text: s.productName }),
-                  el('td', { text: s.talla }),
-                  el('td', { class: 'num', text: String(s.esperado) }),
-                  el('td', { class: 'num', text: String(s.contado) }),
-                  el('td', { class: 'num informe-alerta', text: (s.diferencia > 0 ? '+' : '') + s.diferencia }),
-                ]))),
-              ]),
-            ]),
+        el('p', {
+          class: 'informe-nota' + (descuadres.length ? ' informe-alerta' : ''),
+          text: descuadres.length === 0
+            ? `Las ${stock.length} tallas contadas cuadraron con lo esperado.`
+            : `${stock.length - descuadres.length} de ${stock.length} tallas cuadraron. El detalle de ${descuadres.length === 1 ? 'la que no' : `las ${descuadres.length} que no`}, en la hoja de inventario.`,
+        }),
       ])
     : null;
 
@@ -246,6 +239,103 @@ function metrica(etiqueta, valor, clase = '') {
 
 function tituloSeccion(texto) {
   return el('h2', { class: 'informe-seccion-titulo', text: texto });
+}
+
+/* ------------------------------------------------------------
+   HOJA 2 — El inventario, talla por talla
+   ------------------------------------------------------------
+   La contracara de la hoja de arqueo: una cuenta el dinero y esta la
+   mercadería. Se usa dos veces —cargando la camioneta de vuelta, y
+   semanas después, cuando hay que acordarse de si esas poleras estaban
+   o no estaban.
+
+   Muestra el inventario COMPLETO y no solo lo que no cuadró, que es lo
+   único que el informe decía hasta ahora. Las dos fotos existían desde
+   el primer día (turnos.abrirTurno fotografía el catálogo entero), pero
+   la de la apertura no se imprimía en ninguna parte: para saber cuántas
+   poleras habían salido de la casa había que abrir el respaldo .json.
+
+   Va agrupada por banda y no con una columna "Banda" repetida en cada
+   fila, porque así es como está puesta la mesa: se recorre banda por
+   banda, y el nombre repetido cuarenta veces es ruido.
+
+   La sección es 'larga' a propósito: con veinte productos la tabla mide
+   más que una página, y ahí "no partir" es imposible de cumplir (ver
+   css/informe.css).
+   ------------------------------------------------------------ */
+function hojaInventario(turno) {
+  const filas = turnos.inventarioDeTurno(turno);
+  if (filas.length === 0) return null;
+
+  const cerrado = !!turno.closedAt;
+  const descuadres = filas.filter((f) => f.diferencia);
+  const suma = (campo) => filas.reduce((total, f) => total + (f[campo] ?? 0), 0);
+  // Una talla que no existía en uno de los dos extremos: se creó o se
+  // borró con el evento abierto, y su lado vacío se dibuja con un guión.
+  const hayHuecos = filas.some((f) => f.inicial == null || (cerrado && f.contado == null));
+
+  const metricas = el('div', { class: 'informe-metricas' }, [
+    metrica('Tallas', String(filas.length)),
+    metrica('Unidades al abrir', String(suma('inicial'))),
+    cerrado ? metrica('Unidades al cerrar', String(suma('contado'))) : metrica('Estado', 'Abierto'),
+    cerrado ? metrica('Descuadres', String(descuadres.length), descuadres.length ? 'informe-alerta' : '') : null,
+  ].filter(Boolean));
+
+  // Se agrupa por nombre y en orden de aparición: las filas ya vienen en
+  // el orden del catálogo, así que esto solo junta las que quedaron
+  // sueltas al final (las que se borraron durante el evento).
+  const porBanda = new Map();
+  for (const f of filas) {
+    const banda = f.bandName ?? 'Sin banda';
+    if (!porBanda.has(banda)) porBanda.set(banda, []);
+    porBanda.get(banda).push(f);
+  }
+
+  const num = (valor) => (valor == null ? '—' : String(valor));
+
+  const cuerpo = [...porBanda].flatMap(([banda, suyas]) => [
+    el('tr', { class: 'informe-grupo' }, el('td', { colspan: cerrado ? '5' : '3', text: banda })),
+    ...suyas.map((f) => el('tr', {}, [
+      el('td', { text: f.productName }),
+      el('td', { text: f.talla }),
+      el('td', { class: 'num', text: num(f.inicial) }),
+      cerrado ? el('td', { class: 'num', text: num(f.contado) }) : null,
+      // Sin diferencia no se dibuja nada: acá casi todas cuadran, y una
+      // columna de "+0" escondería justamente las que no.
+      cerrado ? el('td', {
+        class: 'num' + (f.diferencia ? ' informe-alerta' : ''),
+        text: f.diferencia ? (f.diferencia > 0 ? '+' : '') + f.diferencia : '',
+      }) : null,
+    ].filter(Boolean))),
+  ]);
+
+  return el('div', { class: 'informe-hoja' }, [
+    cabeceraHoja(turno, 'Inventario'),
+    metricas,
+    el('section', { class: 'informe-seccion informe-seccion-larga' }, [
+      tituloSeccion(cerrado ? 'Lo que se llevó y lo que volvió' : 'Lo que se montó al abrir'),
+      el('table', { class: 'informe-tabla' }, [
+        el('thead', {}, el('tr', {}, [
+          el('th', { text: 'Producto' }),
+          el('th', { text: 'Talla' }),
+          el('th', { class: 'num', text: 'Al abrir' }),
+          cerrado ? el('th', { class: 'num', text: 'Al cerrar' }) : null,
+          cerrado ? el('th', { class: 'num', text: 'Dif.' }) : null,
+        ].filter(Boolean))),
+        el('tbody', {}, cuerpo),
+        el('tfoot', {}, el('tr', {}, [
+          el('td', { text: 'Unidades' }),
+          el('td', { text: '' }),
+          el('td', { class: 'num fuerte', text: String(suma('inicial')) }),
+          cerrado ? el('td', { class: 'num fuerte', text: String(suma('contado')) }) : null,
+          cerrado ? el('td', { text: '' }) : null,
+        ].filter(Boolean))),
+      ]),
+      hayHuecos
+        ? el('p', { class: 'informe-nota', text: 'Un guión significa que esa talla no existía en ese momento: el producto se creó o se borró con el evento abierto. La bitácora del evento dice cuándo y por qué.' })
+        : null,
+    ].filter(Boolean)),
+  ]);
 }
 
 /* ------------------------------------------------------------
@@ -454,9 +544,11 @@ function construirInforme(turno, resumen, pctComision) {
 
   return el('div', { class: 'informe' }, [
     hojaArqueo(turno, resumen, pctComision),
+    // Puede no haber ninguna: un evento sin catálogo cargado.
+    hojaInventario(turno),
     ...hojasBanda,
     ultima,
-  ]);
+  ].filter(Boolean));
 }
 
 /* ------------------------------------------------------------

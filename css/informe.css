@@ -114,7 +114,7 @@ html.informe-abierto #informe-print {
   margin: 0;
 }
 
-/* ---- Tres métricas destacadas ---- */
+/* ---- Métricas destacadas (tres o cuatro, en fila) ---- */
 .informe-metricas {
   display: flex;
   gap: 14px;
@@ -206,6 +206,20 @@ html.informe-abierto #informe-print {
   vertical-align: -2px;
   margin-right: 6px;
 }
+/* El renglón que abre cada banda dentro de una tabla. No es un dato:
+   es un rótulo, así que va sin línea abajo y pegado a sus filas. En la
+   hoja de inventario evita repetir el nombre de la banda cuarenta
+   veces, que es lo que pasaría con una columna. */
+.informe-grupo td {
+  padding: 14px 0 4px;
+  border-bottom: none;
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.informe-grupo:first-child td { padding-top: 4px; }
+
 .informe-tabla .num { text-align: right; font-family: var(--font-mono); }
 .informe-tabla th.num { text-align: right; }
 .informe-tabla .fuerte { font-weight: 600; }

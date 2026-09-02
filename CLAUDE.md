@@ -395,10 +395,24 @@ fuera del flujo de la app: la clase
 `informe-abierto` en `<html>` enciende el telón y, al imprimir, esconde
 todo menos las hojas.
 - Está pensado **por destinatario**, no como un bloque único: hoja 1 el
-  arqueo (con medios de pago), una hoja por banda con su bruto, y al final
-  el registro cronológico de todas las ventas. Cada bloque arranca en hoja
-  nueva (`break-after: page`), así se le manda a cada banda su página sin
-  recortar nada.
+  arqueo (con medios de pago), hoja 2 el inventario completo, una hoja por
+  banda con su bruto, y al final el registro cronológico de todas las
+  ventas. Cada bloque arranca en hoja nueva (`break-after: page`), así se
+  le manda a cada banda su página sin recortar nada.
+- **La hoja de inventario es la contracara de la de arqueo**: una cuenta
+  el dinero y la otra la mercadería, y por eso van juntas al principio.
+  Muestra el inventario entero —talla por talla, al abrir y al cerrar— y
+  no solo lo que no cuadró, que era lo único que el informe decía.
+  - **Agrupada por banda, sin columna "Banda".** Así es como está puesta
+    la mesa: se recorre banda por banda, y el nombre repetido cuarenta
+    veces es ruido.
+  - **El detalle no se repite en la hoja de arqueo**, que se queda solo
+    con el titular ("3 de 5 tallas cuadraron"). La misma tabla en dos
+    páginas del mismo documento es la forma más segura de que algún día
+    digan cosas distintas.
+  - Su sección va marcada como `informe-seccion-larga`: con veinte
+    productos la tabla mide más que una página, y ahí "no partir" es
+    imposible de cumplir.
 - La hoja de cada banda **no** dice "lo que le corresponde": el reparto
   según el trato se hace aparte, la caja no lleva comisiones de banda (ver
   arriba). Muestra lo vendido de su merch menos lo único que sí es un
@@ -596,6 +610,41 @@ tocar. Se calcula al abrir el evento y **se congela ahí**.
 - **Solo la caja ordena así.** El inventario y el cierre siguen alfabéticos,
   que es como se busca algo puntual. Es también la razón por la que el tono
   de banda no puede salir de la posición en pantalla (ver más abajo).
+
+**El inventario de un evento se puede ver entero (`Shift.openingStock` y
+`closingStock`).** Cada evento fotografía el catálogo completo al abrir y
+guarda el conteo completo al cerrar. Las dos fotos existían desde el
+primer día; lo que la pantalla mostraba era **solo las tallas que no
+cuadraron**, así que para saber cuántas poleras habían salido de la casa
+había que abrir el respaldo `.json` a mano.
+- **Los descuadres siguen arriba y a la vista**, porque son los únicos
+  que piden una acción. Lo que se agregó abajo, plegado, es el
+  inventario completo: qué se llevó y qué quedó, sin comparar nada.
+- **Se despliega en el lugar y sin repintar** —el `hidden` se toca a
+  mano—, así que no hay estado que guardar en ninguna parte. Arranca
+  plegado porque son cuarenta o cincuenta tallas: abiertas por defecto
+  empujarían el arqueo fuera de la pantalla, y el arqueo se mira
+  siempre mientras que esto solo a veces.
+- **Por eso ahora aparece también durante el evento.** Cuando el bloque
+  era únicamente el conteo del cierre no tenía nada que decir con el
+  evento abierto, y `revision` lo tapaba de puro trámite. Ahora muestra
+  lo que se montó al abrir —que es un dato que se busca justo mientras
+  se vende— y cuesta un renglón.
+- **La lista recorre las dos fotos, no una.** El catálogo pudo cambiar a
+  mitad de evento: un producto creado esa noche está solo en la del
+  cierre y uno borrado solo en la de la apertura. Manda el orden del
+  cierre, que es el catálogo tal como quedó, y lo que dejó de existir
+  cae al final con un guión donde no hay número.
+- **La fila es una sola pieza** (`piezas-evento.filaStock`), compartida
+  por el resultado del cierre, el detalle del evento y esta lista. Antes
+  el mismo `<li>` estaba escrito dos veces en dos archivos, y las
+  etiquetas de los números —«esperado/contado» o «al abrir/al cerrar»—
+  son lo único que cambia, así que llegan de afuera.
+- **La fusión de las dos fotos vive en el dominio**
+  (`turnos.inventarioDeTurno`) y no en la pantalla que la dibuja, porque
+  la miran tres: el detalle del evento, la fase de venta y la hoja del
+  informe. Si cada una fusionara por su cuenta, el PDF y la pantalla
+  podrían llegar a listas distintas del mismo evento.
 
 **Movimientos: la bitácora del catálogo (`js/movimientos.js`).** Editar
 stock o precio **pisa** el dato anterior. Sin registro, un faltante se

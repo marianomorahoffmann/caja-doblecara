@@ -365,6 +365,37 @@ export async function fijarComisionTarjeta(id, valor) {
   return actualizado;
 }
 
+/* El inventario completo de un evento: una fila por talla, con lo que
+   había al abrir y —si ya cerró— lo que se contó al cerrar.
+
+   Son dos fotos de momentos distintos y el catálogo pudo cambiar entre
+   medio, así que recorrer una sola perdería filas: un producto creado a
+   mitad de evento está únicamente en la del cierre, y uno borrado
+   únicamente en la de la apertura. Manda el orden del cierre, que es el
+   catálogo tal como quedó, y lo que dejó de existir se agrega al final
+   —que es donde corresponde que esté algo que ya no se puede contar—
+   con la cantidad del otro extremo en null, no en cero: "no existía" y
+   "había cero" no son lo mismo.
+
+   Vive acá y no en la pantalla que la dibuja porque la miran tres: el
+   detalle del evento, la fase de venta y la hoja del informe. Cuando
+   cada una fusionara por su cuenta, el PDF y la pantalla podrían llegar
+   a listas distintas del mismo evento. */
+export function inventarioDeTurno(turno) {
+  const apertura = turno.openingStock ?? [];
+  const cierre = turno.closingStock ?? [];
+  const alAbrir = new Map(apertura.map((s) => [s.variantId, s.cantidad]));
+  const soloApertura = (s) => ({ ...s, inicial: s.cantidad, contado: null, diferencia: 0 });
+
+  if (cierre.length === 0) return apertura.map(soloApertura);
+
+  const contadas = new Set(cierre.map((s) => s.variantId));
+  return [
+    ...cierre.map((s) => ({ ...s, inicial: alAbrir.get(s.variantId) ?? null })),
+    ...apertura.filter((s) => !contadas.has(s.variantId)).map(soloApertura),
+  ];
+}
+
 /* Qué comisión rige para un evento: la suya, que desde ahora se declara al
    abrirlo. El fallback a la última usada es para los eventos abiertos antes
    de ese cambio, que tienen cardFeePct en null.

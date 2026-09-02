@@ -201,37 +201,100 @@ export function bloquePorBanda(resumen, { pctComision = 0, tonos = new Map() } =
 }
 
 /* ------------------------------------------------------------
-   Inventario al cerrar: qué talla no cuadró
+   Una fila del inventario: la talla a la izquierda, sus números
    ------------------------------------------------------------
-   Solo las que no cuadraron: si están todas bien, alcanza con decirlo
-   en una línea. Sin conteo guardado —un evento abierto— no hay bloque.
+   La comparten las tres pantallas que muestran stock talla por talla:
+   el resultado del cierre, el detalle de un evento y el inventario
+   completo de acá abajo. Las etiquetas de los números cambian según
+   qué se está mirando —"esperado/contado" cuando se audita un conteo,
+   "al abrir/al cerrar" cuando se mira el evento entero—, así que
+   llegan armadas de afuera: la fila solo sabe dibujarlas.
+
+   Sin diferencia no se dibuja el número de la derecha. En una lista de
+   descuadres nunca es cero; en el inventario completo lo es casi
+   siempre, y cuarenta "+0" seguidos esconderían justamente los tres
+   que no lo son.
+   ------------------------------------------------------------ */
+export function filaStock(s, tonos, numeros) {
+  return el('li', { class: 'fila-stock' }, [
+    el('div', { class: 'fila-stock-datos' }, [
+      el('span', { class: 'fila-stock-nombre', text: `${s.productName} · ${s.talla}` }),
+      el('span', { class: 'fila-sub banda-nombre' + claseTono(tonos, s.bandName), text: s.bandName ?? '' }),
+    ]),
+    ...numeros.map(([etiqueta, valor]) => el('span', {
+      class: 'fila-stock-num',
+      text: `${etiqueta} ${valor == null ? '—' : valor}`,
+    })),
+    s.diferencia ? el('span', {
+      class: 'fila-stock-dif ' + (s.diferencia < 0 ? 'dif-alerta' : 'dif-sobra'),
+      text: (s.diferencia > 0 ? '+' : '') + s.diferencia,
+    }) : null,
+  ].filter(Boolean));
+}
+
+/* ------------------------------------------------------------
+   Inventario del evento: qué había al abrir y qué quedó al cerrar
+   ------------------------------------------------------------
+   La tarjeta contesta dos preguntas distintas, y por eso tiene dos
+   partes:
+
+   - Qué talla NO cuadró. Es la que pide una acción —hay que averiguar
+     qué pasó con esas tres poleras—, así que va arriba y a la vista.
+     Era lo único que este bloque mostraba.
+   - Qué se llevó y qué quedó, sin comparar nada. El dato estaba
+     guardado desde el primer día —abrirTurno fotografía el catálogo
+     entero, ver turnos.js— y no se mostraba en ninguna pantalla: para
+     saber cuántas poleras habían salido de la casa había que abrir el
+     respaldo .json a mano.
+
+   La lista completa arranca plegada y se despliega en el lugar, sin
+   repintar (por eso el hidden se toca a mano y no hay estado que
+   guardar en ninguna parte). Son cuarenta o cincuenta tallas: abiertas
+   por defecto empujarían el arqueo fuera de la pantalla, y el arqueo
+   se mira siempre mientras que esto solo a veces.
+
+   Con el evento todavía abierto no hay conteo, así que queda la
+   segunda mitad sola: lo que se montó esta noche. Antes ahí el bloque
+   directamente no se dibujaba.
    ------------------------------------------------------------ */
 export function bloqueInventario(turno, { tonos = new Map() } = {}) {
-  const stock = turno.closingStock ?? [];
-  if (stock.length === 0) return null;
+  const apertura = turno.openingStock ?? [];
+  const cierre = turno.closingStock ?? [];
+  if (apertura.length === 0 && cierre.length === 0) return null;
 
-  const descuadres = stock.filter((s) => s.diferencia !== 0);
+  const cerrado = cierre.length > 0;
+  const descuadres = cierre.filter((s) => s.diferencia !== 0);
+  const completo = turnos.inventarioDeTurno(turno);
+
+  const numeros = (s) => (cerrado
+    ? [['al abrir', s.inicial], ['al cerrar', s.contado]]
+    : [['al abrir', s.inicial]]);
+
+  const lista = el('ul', { class: 'lista-stock' }, completo.map((s) => filaStock(s, tonos, numeros(s))));
+  lista.hidden = true;
+
+  const plegado = `Ver las ${completo.length} tallas del evento`;
+  const ver = el('button', {
+    class: 'enlace-toggle', type: 'button', text: plegado, 'aria-expanded': 'false',
+    onclick: () => {
+      lista.hidden = !lista.hidden;
+      ver.setAttribute('aria-expanded', String(!lista.hidden));
+      ver.textContent = lista.hidden ? plegado : 'Ocultar el inventario completo';
+    },
+  });
 
   return el('div', { class: 'tarjeta bloque' }, [
-    el('h3', { class: 'form-titulo', text: 'Inventario al cerrar' }),
-    descuadres.length === 0
-      ? el('p', { class: 'ayuda ayuda-ok', text: `Las ${stock.length} tallas contadas cuadraron con lo esperado.` })
+    el('h3', { class: 'form-titulo', text: cerrado ? 'Inventario del evento' : 'Inventario al abrir' }),
+    !cerrado ? null : descuadres.length === 0
+      ? el('p', { class: 'ayuda ayuda-ok', text: `Las ${cierre.length} tallas contadas cuadraron con lo esperado.` })
       : el('div', {}, [
-          el('p', { class: 'ayuda', text: `${stock.length - descuadres.length} de ${stock.length} tallas cuadraron. Estas no:` }),
-          el('ul', { class: 'lista-descuadres' }, descuadres.map((s) => el('li', { class: 'descuadre' }, [
-            el('div', { class: 'descuadre-datos' }, [
-              el('span', { class: 'descuadre-nombre', text: `${s.productName} · ${s.talla}` }),
-              el('span', { class: 'fila-sub banda-nombre' + claseTono(tonos, s.bandName), text: s.bandName ?? '' }),
-            ]),
-            el('span', { class: 'descuadre-num', text: `esperado ${s.esperado}` }),
-            el('span', { class: 'descuadre-num', text: `contado ${s.contado}` }),
-            el('span', {
-              class: 'descuadre-dif ' + (s.diferencia < 0 ? 'dif-alerta' : 'dif-sobra'),
-              text: (s.diferencia > 0 ? '+' : '') + s.diferencia,
-            }),
-          ]))),
+          el('p', { class: 'ayuda', text: `${cierre.length - descuadres.length} de ${cierre.length} tallas cuadraron. Estas no:` }),
+          el('ul', { class: 'lista-stock' }, descuadres.map((s) =>
+            filaStock(s, tonos, [['esperado', s.esperado], ['contado', s.contado]]))),
         ]),
-  ]);
+    ver,
+    lista,
+  ].filter(Boolean));
 }
 
 /* ------------------------------------------------------------
@@ -615,10 +678,16 @@ export async function cargarEvento(turno) {
    'revision' es la diferencia entre las dos pantallas, y no es el estado
    del evento: se puede estar revisando uno abierto. Mientras se vende
    interesa lo que está pasando —cuánto entró, cuánto hay en el cajón,
-   qué se vendió—; al revisar, además, cómo se reparte y cómo cerró. Por
-   eso el desglose por banda y el inventario del cierre no aparecen en la
-   caja: ahí serían dos tarjetas para mirar en un momento en el que no
-   se mira nada.
+   qué se vendió—; al revisar, además, cómo se reparte. Por eso el
+   desglose por banda no aparece durante la venta: sería una tarjeta para
+   mirar en un momento en el que no se mira nada.
+
+   El inventario sí aparece en las dos, y hasta hace poco no: cuando el
+   bloque mostraba únicamente los descuadres del cierre, durante el
+   evento no tenía nada que decir —el conteo todavía no existe—, así que
+   'revision' lo tapaba de puro trámite. Ahora muestra también lo que se
+   montó al abrir, que es un dato que se busca justo mientras se vende
+   ("¿cuántas M traje?"), y llega plegado: cuesta un renglón.
 
    'comision' llega armado desde afuera porque es el único bloque con
    estado propio (lo que se está tecleando) y con permiso de escritura.
@@ -631,7 +700,7 @@ export function bloquesDeEvento(datos, { listaVentas, revision = false, comision
     revision ? bloquePorBanda(resumen, { pctComision, tonos }) : null,
     comision,
     bloqueEfectivo(turno, resumen),
-    revision ? bloqueInventario(turno, { tonos }) : null,
+    bloqueInventario(turno, { tonos }),
     listaVentas.nodo(resumen),
     bloqueMovimientos(movs, { tonos }),
   ].filter(Boolean);

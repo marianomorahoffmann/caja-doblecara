@@ -309,10 +309,14 @@ body {
    producto tiene más de una: para "Única" el renglón sobra. */
 .conteo-producto .grilla-tallas { justify-content: flex-end; }
 
-/* ---------- Descuadres del inventario ---------- */
+/* ---------- Inventario: una fila por talla ----------
+   La misma fila sirve para las dos listas que muestran stock: los
+   descuadres del cierre y el inventario completo del evento. Se llamaba
+   .descuadre cuando era solo lo primero; el nombre dejó de ser cierto
+   cuando la lista completa —donde casi todo cuadra— empezó a usarla. */
 
-.lista-descuadres { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
-.descuadre {
+.lista-stock { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+.fila-stock {
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -321,11 +325,11 @@ body {
   border-bottom: 1px solid var(--border);
   font-size: 0.86rem;
 }
-.descuadre:last-child { border-bottom: none; }
-.descuadre-datos { flex: 1; min-width: 140px; display: flex; flex-direction: column; }
-.descuadre-nombre { font-weight: 500; }
-.descuadre-num { font-family: var(--font-mono); color: var(--text-muted); white-space: nowrap; }
-.descuadre-dif { font-family: var(--font-mono); font-weight: 700; white-space: nowrap; }
+.fila-stock:last-child { border-bottom: none; }
+.fila-stock-datos { flex: 1; min-width: 140px; display: flex; flex-direction: column; }
+.fila-stock-nombre { font-weight: 500; }
+.fila-stock-num { font-family: var(--font-mono); color: var(--text-muted); white-space: nowrap; }
+.fila-stock-dif { font-family: var(--font-mono); font-weight: 700; white-space: nowrap; }
 
 /* Falta mercadería (negativo) es lo preocupante; que sobre es raro pero
    no es una pérdida, así que se marca distinto. */
