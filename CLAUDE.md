@@ -163,6 +163,52 @@ el servidor, y desde la Fase 3a el servidor la aplica.
   respaldo convertiría restaurar un `.json` en una forma de **empujar**
   operaciones viejas al servidor, que es justo lo que §4.22 prohíbe.
 
+**El catálogo baja, y bajar es FUNDIR (`js/catalogo-remoto.js`).** La
+otra mitad de la Fase 3b. La primera hizo que un producto cargado acá
+llegue al servidor; esta hace que llegue al otro equipo, que es el
+entregable: un notebook nuevo inicia sesión, aprieta *Traer el catálogo
+del sello* y queda con el inventario entero en vez de que alguien vuelva
+a tipear cuarenta poleras.
+- **Se suma y se actualiza; NUNCA se borra** (§4.24). Después de vaciar
+  la bandeja, una fila local que el servidor no tiene es una que nunca
+  subió —un equipo que todavía no importó su historial—, así que
+  borrarla sería perder stock real en silencio, que es lo único que esta
+  app no puede hacer.
+  - La contrapartida, dicha entera: una talla vaciada en **otro** equipo
+    vuelve a aparecer acá. El servidor la borró, y "no viene en la
+    respuesta" es indistinguible de "nunca la tuve". Archivar sí se
+    propaga —`active` es un campo, no una ausencia—, que es la forma
+    normal de sacar algo del catálogo. Queda anotado en §10.
+- **No se baja con la bandeja sin vaciar, y es la condición dura.** El
+  stock del servidor es la suma de los deltas que le llegaron; con
+  operaciones sin subir esa suma no las incluye, y bajarla pisaría una
+  venta o una reposición que sí ocurrió. Primero se drena; si quedó
+  algo, no se baja nada y se dice por qué. Es lo contrario de
+  `historial.js`, que ante el mismo fallo sigue: allá lo que se manda
+  entra con ON CONFLICT DO NOTHING y no pisa nada.
+- **Lo que se escribe no deja operación en la bandeja.** No rompe el
+  §4.5 —«el dato y su operación en la misma transacción»—, porque esa
+  regla es para lo que se decide ACÁ: esto es la copia de una decisión
+  ajena que ya está anotada del otro lado. Si dejara operación, cada
+  bajada le devolvería al servidor lo que acaba de recibir.
+- **`createdAt` no se pisa nunca si acá ya hay uno.** Es el ancla del
+  tono de cada banda (se reparten por orden de creación), así que un
+  createdAt que se mueve es una banda que cambia de color sola.
+- **Un choque de slug se salta y se explica.** `slug` es índice ÚNICO en
+  IndexedDB: dos equipos que crearon «Zarpa» cada uno por su lado
+  abortarían la transacción entera con un error que no dice nada. Se
+  omite esa fila —y lo que cuelga de ella, que sería invisible— y el
+  panel dice cuál renombrar.
+- **Es un botón y no algo automático al arrancar.** La fusión pisa el
+  stock local con el del servidor, y eso no puede pasar solo mientras
+  alguien monta la mesa: si el servidor está atrasado por otro equipo,
+  la caja mostraría unidades que no están.
+- **Del lado del servidor baja un ÁRBOL COMPLETO o no baja.** Un
+  producto cuya banda todavía es un esqueleto —la fila de nombre vacío
+  que `aplicar.mjs` inserta para que la foreign key no trabe la cola— no
+  viaja: del otro lado sería una banda sin nombre. Cuando llegue la
+  banda de verdad, la próxima bajada lo trae.
+
 **El log se convierte en estado (`servidor/aplicar.mjs`).** El servidor
 recibe operaciones desde la Fase 1, pero hasta la Fase 2 solo las
 archivaba: las tablas del estado —`evento`, `venta`, `venta_item`,
@@ -387,6 +433,15 @@ el panel de configuración (y así los conteos son los de ese momento).
 Cuando cada vista se refrescaba sola al montarse, arrancar la app
 disparaba nueve lecturas del catálogo para dibujar seis pantallas que
 nadie estaba mirando.
+
+**El motor de envío no rechaza al segundo que llama: lo hace esperar.**
+`envio.sincronizar()` es la excepción a la guarda de abajo, y por lo
+mismo que la justifica. Cuando ya hay una pasada en vuelo devuelve **esa
+pasada**, no un `false`. El `false` decía "falló" cuando lo único que
+pasaba era que el reloj del motor había despertado medio segundo antes,
+y eso rompía de verdad a quien espera a que la bandeja quede vacía para
+hacer otra cosa (`catalogo-remoto.js`): un fallo intermitente que
+dependía de la hora exacta del click.
 
 **Toda acción asincrónica lleva guarda de re-entrada.** Cobrar, abrir y
 cerrar un evento, anular, guardar un producto o una banda, borrar y
@@ -670,9 +725,10 @@ en casa y no aparece en la caja.
     abrir, y esto es una declaración posterior. Esa talla aparece con un
     guión del lado de la apertura, igual que un producto creado esa misma
     noche — que, mirado desde la caja, es exactamente lo que pasó.
-- **Es lo único que se escribe sin dejar operación en la bandeja**, y
-  desde que el catálogo sincroniza (Fase 3b) lo es de verdad: es lo único
-  que queda. El servidor no tiene dónde ponerlo —`evento` no guarda qué
+- **Es la única DECISIÓN que se toma acá sin dejar operación en la
+  bandeja.** (La fusión del catálogo bajado también escribe sin dejar
+  ninguna, pero eso no es una decisión de este equipo: es la copia de
+  una ajena.) El servidor no tiene dónde ponerlo —`evento` no guarda qué
   se dejó en casa— y lo que sí le importa, qué se trajo, ya viajó en el
   `openingStock` del `EVENTO_ABIERTO`. Vuelve a hacer falta cuando dos
   cajas compartan un evento (Fase 4), no antes.
@@ -1009,6 +1065,7 @@ js/sesion.js            la cuenta del sello en este equipo: entrar y salir
 js/cuenta.js            la cuenta entera según el servidor: equipos y lo que guardó
 js/envio.js             el motor que vacía la bandeja contra el servidor
 js/historial.js         subir a la cuenta lo que este equipo ya tenía (§4.21)
+js/catalogo-remoto.js   traer el catálogo del sello y fundirlo con el de acá
 js/latido.js            cada cinco minutos: cómo está este equipo (§4.25)
 js/ajustes.js           ajustes de la app: hoy, la última comisión usada
 js/instalar.js          la oferta de instalar la PWA, compartida por dos pantallas
@@ -1038,7 +1095,8 @@ icons/                  íconos PWA generados desde el logo
 marca/                  assets originales de marca (no los usa la app)
 netlify.toml            build del sitio y enrutado de /api/* a las funciones
 netlify/functions/      la API: salud, sesion, operaciones, historial, latido,
-                        cuenta, operador-sesion, operador-sellos, operador-equipo
+                        cuenta, catalogo, operador-sesion, operador-sellos,
+                        operador-equipo
 package.json            dependencias del SERVIDOR. La app no usa ninguna
 probar-base.mjs         ¿anda la cadena? ¿está el esquema? Lee .env, no publica
 probar-api.mjs          corre los endpoints acá mismo, contra la base de dev

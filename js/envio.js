@@ -51,7 +51,9 @@ const ESPERAS = [15_000, 30_000, 60_000, 120_000, 300_000];
 
 let temporizador = null;
 let fallosSeguidos = 0;
-let corriendo = false;
+/* La pasada que está en vuelo, si hay una. No es un booleano a
+   propósito: ver sincronizar(). */
+let enCurso = null;
 
 /* Lo que el panel muestra. Se guarda acá y no se recalcula porque
    'ultimoError' es lo único que explica por qué un número no baja. */
@@ -73,14 +75,32 @@ export const verEstado = () => ({ ...estado });
    Sube todo lo que haya, de a lotes, hasta vaciar la bandeja o fallar.
    Devuelve true si terminó bien.
    ------------------------------------------------------------ */
-export async function sincronizar() {
-  // La guarda de re-entrada, igual que en toda acción asincrónica de
-  // esta app: dos pasadas a la vez subirían el mismo lote dos veces.
-  // No rompería nada —el servidor descarta duplicados— pero sí gastaría
-  // el doble de red por nada.
-  if (corriendo) return false;
-  corriendo = true;
+export function sincronizar() {
+  /* La guarda de re-entrada, igual que en toda acción asincrónica de
+     esta app: dos pasadas a la vez subirían el mismo lote dos veces. No
+     rompería nada —el servidor descarta duplicados— pero sí gastaría el
+     doble de red por nada.
 
+     Lo que devuelve cuando ya hay una en vuelo es LA PASADA QUE ESTÁ
+     CORRIENDO, y no un false. La diferencia importa desde que alguien
+     espera a que la bandeja quede vacía para hacer otra cosa
+     (catalogo-remoto.js): con un false, ese llamador leía "no se pudo
+     subir" cuando lo único que pasaba era que el reloj de acá arriba
+     había despertado medio segundo antes. Un fallo intermitente que
+     dependía de la hora exacta del click, que es la peor clase.
+
+     Igual espera lo mismo que si la hubiera empezado él: es la misma
+     pasada, y termina cuando termina. */
+  if (enCurso) return enCurso;
+
+  enCurso = unaPasada().finally(() => {
+    enCurso = null;
+    avisar();
+  });
+  return enCurso;
+}
+
+async function unaPasada() {
   try {
     const laLlave = await sesion.token();
     estado.pendientes = await operaciones.cuantasPendientes();
@@ -142,9 +162,6 @@ export async function sincronizar() {
       ? null   // sin señal no es un error que haya que anunciar: es el estado normal de un evento
       : 'No se pudo subir: ' + err.message;
     return false;
-  } finally {
-    corriendo = false;
-    avisar();
   }
 }
 

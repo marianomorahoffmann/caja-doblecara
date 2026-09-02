@@ -18,7 +18,7 @@
 | Fase 2 · El panel del operador | **hecha** (2a, 2b, 2c) y publicada, pero **falta correr `sql/05` y `sql/06` en producción**: hasta que estén, `/panel/` se sirve y no puede autenticar a nadie |
 | Fase 3a · El servidor aplica el log | **hecha**, sin publicar |
 | Fase 3b · El catálogo **sube** | **hecha**, sin publicar |
-| Fase 3b · El catálogo **baja** | sin empezar |
+| Fase 3b · El catálogo **baja** | **hecha**, sin publicar |
 | Fase 3c en adelante | sin empezar |
 
 **Cómo leerlo.** El §4 son las decisiones y el porqué de cada una; es lo que hay
@@ -1333,7 +1333,7 @@ tocó, así que nada de esto puede impedir que una caja arranque.
 otro lado —en «Los últimos eventos» y en el panel— y no solamente como un
 contador de operaciones recibidas.
 
-**3b · El catálogo sube y baja.** La mitad que sube está hecha.
+**3b · El catálogo sube y baja.** Hecha.
 
 Hasta acá el catálogo **no subía por ningún camino**: lo único que
 viajaba de un alta o un cambio de stock era la línea de bitácora, y solo
@@ -1355,13 +1355,42 @@ Un producto cargado en la apertura no le llegaba al servidor.
       catálogo: al revés, el absoluto de la importación y el delta
       pendiente se sumarían.
 - [x] 10 comprobaciones nuevas en `probar-api.mjs` (128 en total).
-- [ ] `GET /api/catalogo` y la fusión del lado del equipo, que no puede
-      ser un reemplazo: el §4.24 dice que el catálogo **no** deja de
-      vivir en el dispositivo.
+Y la bajada:
 
-**Entregable de la mitad hecha:** un producto cargado acá aparece del
-otro lado, con o sin evento abierto. Falta que aparezca en el otro
-equipo, que es la bajada.
+- [x] `GET /api/catalogo`: el catálogo del sello, traducido al modelo del
+      cliente en la misma frontera donde la importación traduce al revés.
+      Solo lo pide una **caja**; el operador mira números, no inventario.
+- [x] Baja un **árbol completo o no baja**: un producto cuya banda
+      todavía es un esqueleto —la fila con el nombre vacío que
+      `aplicar.mjs` inserta para que la foreign key no trabe la cola— no
+      viaja, porque del otro lado sería una banda sin nombre.
+- [x] `js/catalogo-remoto.js` **funde, no reemplaza** (§4.24). Lo que hay
+      acá y no está allá se queda: después de vaciar la bandeja, una fila
+      local que el servidor no tiene es una que nunca subió, y borrarla
+      sería perder stock real en silencio.
+- [x] **No se baja con la bandeja sin vaciar.** El stock del servidor es
+      la suma de los deltas que le llegaron; con operaciones sin subir,
+      esa suma todavía no las incluye y bajarla pisaría una venta o una
+      reposición que sí ocurrió. Se drena primero y, si quedó algo, no se
+      baja nada y se dice por qué.
+- [x] Lo que se escribe **no deja operación en la bandeja**: es la copia
+      de una decisión ajena, no una decisión de este equipo. Si la
+      dejara, cada bajada le devolvería al servidor lo que acaba de
+      recibir.
+- [x] Un choque de slug —dos equipos que crearon «Zarpa» cada uno por su
+      lado— se salta esa fila y se explica, en vez de abortar la
+      transacción entera contra el índice único de IndexedDB.
+- [x] `envio.sincronizar()` deja de contestar `false` cuando ya hay una
+      pasada en vuelo: devuelve **esa** pasada. Con el `false`, quien
+      espera a que la bandeja quede vacía leía "no se pudo subir" cuando
+      lo único que pasaba era que el reloj del motor había despertado
+      medio segundo antes.
+- [x] 11 comprobaciones nuevas en `probar-api.mjs` (139 en total).
+
+**Entregable de 3b:** un producto cargado en un equipo aparece en el
+otro. Un notebook nuevo inicia sesión, aprieta *Traer el catálogo del
+sello* y queda con el inventario entero, con sus tallas, sus precios y su
+stock.
 
 **3c · Los eventos bajan.** Lista de eventos del servidor y unirse a uno
 abierto; un equipo nuevo inicia sesión y queda listo para vender.
@@ -1588,3 +1617,22 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
    Lo que sí hizo falta fue que las operaciones de catálogo existan
    aunque no haya evento abierto — el agujero que la bitácora nunca pudo
    tapar, porque un `Movement` solo se escribe con un evento en curso.
+
+9. **Una talla vaciada en otro equipo no desaparece acá.** Lo dejó la
+   Fase 3b y es la contracara de que la fusión no borre nunca
+   (`js/catalogo-remoto.js`): el servidor borró esa variante, así que no
+   viene en la respuesta, y "no viene" es indistinguible de "nunca la
+   tuve". Vuelve a aparecer con su stock y hay que vaciarla de nuevo.
+   - **Por qué se aceptó igual:** la alternativa es borrar lo local que
+     el servidor no tiene, y ahí un equipo que todavía no subió su
+     historial perdería su catálogo entero. Perder stock en silencio es
+     lo único que esta app no puede hacer; una talla de más se ve y se
+     arregla en un click.
+   - **Y es angosto:** archivar un producto o una banda **sí** se
+     propaga, porque `active` es un campo y no una ausencia — y archivar
+     es la forma normal de sacar algo del catálogo desde que no se borra
+     nada.
+   - **Cómo se cerraría:** una lápida del lado del servidor (una fila que
+     dice "esta variante se borró y cuándo"), que es trabajo de la Fase
+     4, cuando dos cajas comparten un evento y la diferencia empieza a
+     costar plata.

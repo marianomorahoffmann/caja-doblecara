@@ -33,6 +33,7 @@ import * as instalar from './instalar.js';
 import * as sesion from './sesion.js';
 import * as envio from './envio.js';
 import * as historial from './historial.js';
+import * as catalogoRemoto from './catalogo-remoto.js';
 /* 'servidor' y no 'cuenta': acá 'cuenta' ya nombra a la sesión de este
    equipo, y son dos cosas distintas — el token que tengo yo contra lo
    que sabe el servidor de todos. */
@@ -79,6 +80,8 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
   let sinc = envio.verEstado();
   // El historial local y si ya se ofreció subirlo.
   let hist = { resumen: null, hecho: null, rechazado: false, subiendo: false, avance: null, mensaje: null };
+  // La bajada del catálogo: solo mientras corre y lo que dejó dicho.
+  let bajada = { corriendo: false, mensaje: null, conflictos: [] };
   /* Lo que el servidor sabe de la cuenta: sus equipos y lo que quedó
      guardado allá. 'sin-pedir' | 'pidiendo' | 'ok' | 'falla'. */
   let enElServidor = { estado: 'sin-pedir' };
@@ -338,6 +341,7 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
       sinc.ultimoError ? el('p', { class: 'aviso-error', role: 'alert', text: sinc.ultimoError }) : null,
 
       bloqueHistorial(),
+      bloqueCatalogoRemoto(),
       bloqueServidor(),
 
       /* La advertencia existe desde que el login es obligatorio (§4.9):
@@ -356,6 +360,70 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
         } }),
       ]),
     ].filter(Boolean);
+  }
+
+  /* ------------------------------------------------------------
+     Traer el catálogo del sello (Fase 3b)
+     ------------------------------------------------------------
+     Un botón y nada más, sin oferta ni insistencia, al revés que el
+     historial de acá arriba. Son dos cosas distintas: subir el historial
+     se hace UNA vez en la vida del equipo y por eso se ofrece; traer el
+     catálogo se hace cuantas veces haga falta, y lo que se ofrece cada
+     vez se aprende a ignorar.
+
+     Que sea manual y no automático al arrancar es deliberado. La fusión
+     pisa el stock local con el del servidor, y eso no puede pasar solo
+     mientras alguien está montando la mesa: si el servidor está atrasado
+     por un equipo que todavía no subió, la caja mostraría unidades que
+     no están. Lo pide quien sabe por qué lo está pidiendo.
+
+     Vive acá, en Configuración, y no en la pestaña Catálogo: es de la
+     familia de cosas que se revisan ANTES de salir a un evento, como el
+     diagnóstico y los respaldos.
+     ------------------------------------------------------------ */
+  function bloqueCatalogoRemoto() {
+    if (bajada.corriendo) {
+      return el('p', { class: 'ayuda', text: 'Trayendo el catálogo del sello…' });
+    }
+
+    return el('div', {}, [
+      /* Los conflictos NO son un error de la bajada: bajó todo lo demás.
+         Son dos filas que se llaman igual y hay que resolver a mano, así
+         que se listan una por una con el nombre puesto. */
+      ...bajada.conflictos.map((texto) =>
+        el('p', { class: 'ayuda', role: 'alert', text: texto })),
+
+      bajada.mensaje ? el('p', { class: 'aviso-error', role: 'alert', text: bajada.mensaje }) : null,
+
+      el('div', { class: 'form-acciones' }, [
+        el('button', {
+          class: 'btn', text: 'Traer el catálogo del sello', onclick: traerCatalogo,
+        }),
+      ]),
+    ].filter(Boolean));
+  }
+
+  async function traerCatalogo() {
+    // Guarda de re-entrada, como toda acción asincrónica de esta app.
+    if (bajada.corriendo) return;
+    bajada = { corriendo: true, mensaje: null, conflictos: [] };
+    pintar();
+
+    const r = await catalogoRemoto.bajar();
+
+    bajada = {
+      corriendo: false,
+      mensaje: r.ok ? null : r.mensaje,
+      conflictos: r.ok ? r.resumen.conflictos : [],
+    };
+
+    if (r.ok) {
+      estado.mensaje = { tipo: 'ok', texto: catalogoRemoto.contar(r.resumen) };
+      /* Se recuentan los almacenes: el bloque de "lo que hay guardado"
+         está en esta misma pantalla y acaba de cambiar. */
+      conteo = await exportar.resumenDatos();
+    }
+    pintar();
   }
 
   /* ------------------------------------------------------------

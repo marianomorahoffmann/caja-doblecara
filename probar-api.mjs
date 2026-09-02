@@ -62,6 +62,7 @@ const { default: operaciones } = await import('./netlify/functions/operaciones.m
 const { default: latido } = await import('./netlify/functions/latido.mjs');
 const { default: historial } = await import('./netlify/functions/historial.mjs');
 const { default: cuenta } = await import('./netlify/functions/cuenta.mjs');
+const { default: catalogoApi } = await import('./netlify/functions/catalogo.mjs');
 const { default: operadorSesion } = await import('./netlify/functions/operador-sesion.mjs');
 const { default: operadorSellos } = await import('./netlify/functions/operador-sellos.mjs');
 const { default: operadorEquipo } = await import('./netlify/functions/operador-equipo.mjs');
@@ -1061,6 +1062,76 @@ try {
      where sello_id = ${selloA.id} and aplicada_en is null`;
   comprobar('ninguna operación de catálogo se queda pendiente', pendientes3b === 0,
     `quedan ${pendientes3b}`);
+
+
+  /* --- El catálogo baja (Fase 3b) ------------------------------ */
+  titulo('El catálogo baja (Fase 3b)');
+
+  const pedirCatalogo = (token) => llamar(catalogoApi, null, { metodo: 'GET', token });
+
+  const bajado = await pedirCatalogo(tokenA);
+  const bandasBajadas    = new Map((bajado.cuerpo?.bandas    ?? []).map((b) => [b.id, b]));
+  const productosBajados = new Map((bajado.cuerpo?.productos ?? []).map((p) => [p.id, p]));
+  const variantesBajadas = new Map((bajado.cuerpo?.variantes ?? []).map((v) => [v.id, v]));
+
+  comprobar('un equipo pide el catálogo del sello y lo recibe',
+    bajado.estado === 200 && bandasBajadas.has(bandaId) && productosBajados.has(productoId),
+    JSON.stringify(bajado.cuerpo).slice(0, 160));
+
+  /* Los nombres que llegan son los del CLIENTE, no los de la base. La
+     traducción va en el borde, igual que en la importación pero al
+     revés: lo que llega a la app tiene la forma que la app guarda. */
+  const poleraBajada = productosBajados.get(productoId);
+  comprobar('viene con los nombres del modelo del cliente, no los de la base',
+    poleraBajada?.name === 'Polera' && poleraBajada?.basePrice === 12000
+    && poleraBajada?.bandId === bandaId && poleraBajada?.active === true,
+    JSON.stringify(poleraBajada));
+
+  comprobar('el stock de cada talla es el que quedó después de aplicar el log',
+    variantesBajadas.get(varianteId)?.stock === (await stockDe(varianteId)),
+    `${variantesBajadas.get(varianteId)?.stock} vs ${await stockDe(varianteId)}`);
+
+  comprobar('la variante trae su talla y su producto',
+    variantesBajadas.get(varianteId)?.size === 'M'
+    && variantesBajadas.get(varianteId)?.productId === productoId,
+    JSON.stringify(variantesBajadas.get(varianteId)));
+
+  /* Archivar no es borrar: la banda archivada baja igual, con su campo
+     en false. Es lo que hace que archivar en un equipo se propague al
+     otro sin necesidad de ninguna lápida. */
+  comprobar('una banda archivada baja con active en false',
+    bandasBajadas.get(bandaNueva)?.active === false,
+    JSON.stringify(bandasBajadas.get(bandaNueva)));
+
+  /* Los esqueletos. 'bandaHuerfana' la creó aplicar.mjs con el nombre
+     vacío para que la foreign key no trabara la cola; mandarla pintaría
+     una banda sin nombre del otro lado. Y su producto tampoco baja: sin
+     su banda, ninguna pantalla lo mostraría. */
+  comprobar('una banda esqueleto no baja',
+    !bandasBajadas.has(bandaHuerfana),
+    `${bandasBajadas.size} banda(s): ${[...bandasBajadas.values()].map((b) => b.name).join(', ')}`);
+
+  comprobar('ni el producto que cuelga de ella',
+    !productosBajados.has(productoNuevo));
+
+  comprobar('ni las tallas de ese producto',
+    !variantesBajadas.has(varianteM),
+    'un árbol incompleto no baja: baja entero o no baja');
+
+  /* Y lo de siempre, que acá pesa más que en otros endpoints: esta
+     respuesta es el inventario completo de un sello. */
+  const ajeno = await pedirCatalogo(tokenB);
+  comprobar('el catálogo de un sello no se ve desde otro (§4.11)',
+    ajeno.estado === 200
+    && !(ajeno.cuerpo?.bandas ?? []).some((b) => b.id === bandaId)
+    && !(ajeno.cuerpo?.productos ?? []).some((p) => p.id === productoId),
+    JSON.stringify(ajeno.cuerpo).slice(0, 120));
+
+  const sinLlave = await llamar(catalogoApi, null, { metodo: 'GET' });
+  comprobar('sin token no se da el catálogo', sinLlave.estado === 401);
+
+  const porPost = await llamar(catalogoApi, {}, { token: tokenA });
+  comprobar('y solo contesta GET, como /api/cuenta', porPost.estado === 405);
 
 
   /* --- El aislamiento (§4.11) ---------------------------------- */
