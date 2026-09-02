@@ -159,18 +159,26 @@ function sentenciasPara(sql, sello, fila) {
         sql`
           insert into evento (id, sello_id, titulo, abierto_en,
                               efectivo_inicial, comision_pct,
-                              orden_bandas, stock_apertura)
+                              orden_bandas, stock_apertura,
+                              bandas_ocultas, productos_ocultos)
           values (${evento}, ${sello}, ${t.title ?? null}, ${t.openedAt ?? null},
                   ${t.openingFloat ?? null}, ${t.cardFeePct ?? null},
                   ${JSON.stringify(t.bandOrder ?? [])}::jsonb,
-                  ${JSON.stringify(t.openingStock ?? [])}::jsonb)
+                  ${JSON.stringify(t.openingStock ?? [])}::jsonb,
+                  ${JSON.stringify(t.hiddenBands ?? [])}::jsonb,
+                  ${JSON.stringify(t.hiddenProducts ?? [])}::jsonb)
           on conflict (id) do update set
             titulo           = coalesce(evento.titulo, excluded.titulo),
             abierto_en       = coalesce(evento.abierto_en, excluded.abierto_en),
             efectivo_inicial = coalesce(evento.efectivo_inicial, excluded.efectivo_inicial),
             comision_pct     = coalesce(evento.comision_pct, excluded.comision_pct),
             orden_bandas     = coalesce(evento.orden_bandas, excluded.orden_bandas),
-            stock_apertura   = coalesce(evento.stock_apertura, excluded.stock_apertura)`,
+            stock_apertura   = coalesce(evento.stock_apertura, excluded.stock_apertura),
+            -- Con coalesce, igual que las de arriba: no pisar la lista
+            -- que ya haya es lo que impide que una apertura reaplicada
+            -- deshaga un 'Sumar al evento' posterior (EVENTO_VISIBLES).
+            bandas_ocultas    = coalesce(evento.bandas_ocultas, excluded.bandas_ocultas),
+            productos_ocultos = coalesce(evento.productos_ocultos, excluded.productos_ocultos)`,
       ];
     }
 
@@ -315,6 +323,29 @@ function sentenciasPara(sql, sello, fila) {
                   ${comoTexto(m.desde)}, ${comoTexto(m.hasta)},
                   ${m.motivo ?? null}, ${m.createdAt ?? null})
           on conflict (id) do nothing`,
+      ];
+    }
+
+    /* Qué se lleva a la tocata, cuando cambia DESPUÉS de abrir
+       (turnos.sumarAlEvento). Durante el evento solo se puede sumar,
+       nunca sacar: sacar algo a mitad de evento lo dejaría fuera del
+       conteo del cierre, así que un faltante se podría hacer desaparecer
+       escondiendo el producto.
+
+       Van las listas ENTERAS y se pisan, al revés que el stock. Un
+       conjunto no tiene delta: "ahora lo oculto es esto". Con dos cajas
+       sumando cosas a la vez gana la última en subir, y lo que se pierde
+       es que una de las dos tenga que volver a apretar el botón — no un
+       dato. */
+    case TIPOS.EVENTO_VISIBLES: {
+      if (!evento) return [];
+      return [
+        ...conEvento,
+        sql`
+          update evento set
+            bandas_ocultas    = ${JSON.stringify(p.hiddenBands ?? [])}::jsonb,
+            productos_ocultos = ${JSON.stringify(p.hiddenProducts ?? [])}::jsonb
+          where id = ${evento} and sello_id = ${sello}`,
       ];
     }
 

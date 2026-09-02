@@ -19,7 +19,14 @@
 | Fase 3a · El servidor aplica el log | **hecha**, sin publicar |
 | Fase 3b · El catálogo **sube** | **hecha**, sin publicar |
 | Fase 3b · El catálogo **baja** | **hecha**, sin publicar |
-| Fase 3c en adelante | sin empezar |
+| Fase 3c · Los eventos **bajan** | **hecha**, sin publicar |
+| Fase 4 en adelante | sin empezar |
+
+> **Lo que falta correr en producción, en orden:** `sql/05`, `sql/06`
+> (Fase 2), `sql/07` (3a) y `sql/08` (3c). Los archivos van **antes** que
+> el código que los necesita: sin `sql/07` el servidor acepta las
+> operaciones y no las aplica, y sin `sql/08` unirse a un evento trae el
+> catálogo entero, con lo que se dejó en casa adentro.
 
 **Cómo leerlo.** El §4 son las decisiones y el porqué de cada una; es lo que hay
 que consultar cuando algo del código no se entienda. El §6 es el orden en que se
@@ -1392,10 +1399,46 @@ otro. Un notebook nuevo inicia sesión, aprieta *Traer el catálogo del
 sello* y queda con el inventario entero, con sus tallas, sus precios y su
 stock.
 
-**3c · Los eventos bajan.** Lista de eventos del servidor y unirse a uno
-abierto; un equipo nuevo inicia sesión y queda listo para vender.
+**3c · Los eventos bajan.** Hecha.
 
-**Entregable:** cargás un producto en un equipo y aparece en el otro.
+Un segundo notebook llega a la mesa a mitad de la tocata, inicia sesión y
+se une al evento que ya está en curso. Que abriera el suyo no es un
+detalle estético: serían dos arqueos con dos efectivos iniciales, dos
+informes, y un cierre que no cuadra en ninguno de los dos porque la mitad
+de las ventas está en el otro.
+
+- [x] `GET /api/eventos` devuelve el evento **abierto** y nada más. Uno
+      cerrado es interesante por sus ventas, y esas no viajan: mandar la
+      cáscara —su arqueo, su conteo, sin una venta adentro— sería peor
+      que no mandarla.
+- [x] Un **esqueleto** no se confunde con un evento abierto. La fila que
+      `aplicar.mjs` crea cuando una venta llega antes que su apertura
+      tiene `cerrado_en` en null igual que uno vivo; se distingue por
+      `abierto_en`.
+- [x] `sql/08`: `evento` gana `bandas_ocultas` y `productos_ocultos`.
+      Sin eso la segunda caja mostraría el catálogo entero, con los
+      productos que se quedaron en la casa.
+- [x] `EVENTO_VISIBLES`: `turnos.sumarAlEvento` deja de ser la única
+      escritura sin operación. Con dos cajas, lo que una suma a mitad de
+      noche tiene que existir para la otra.
+- [x] `js/eventos-remotos.js`: unirse es traer el catálogo primero y el
+      evento después. Sin catálogo, el evento habla de variantes que este
+      equipo no tiene y la caja aparece vacía.
+- [x] No se une un equipo que ya tiene **su propio** evento abierto: dos
+      abiertos en la misma base romperían `turnos.turnoAbierto()`, que
+      devuelve el primero que encuentra.
+- [x] Se vuelve a preguntar **después** de bajar el catálogo: en ese rato
+      el evento pudo cerrarse desde la otra caja, y unirse a uno cerrado
+      sería vender dentro de un arqueo que ya se hizo.
+- [x] La tarjeta va **arriba** de «Abrir un evento» en la pantalla de
+      Eventos: cuando aparece, la de abajo es justamente el error que
+      viene a evitar.
+- [x] 12 comprobaciones nuevas en `probar-api.mjs` (151 en total).
+
+**Entregable de 3c:** un segundo equipo inicia sesión, aprieta *Unirse al
+evento* y queda cobrando en la misma caja — con el mismo efectivo
+inicial, la misma comisión, el mismo orden de bandas y sin los productos
+que se quedaron en casa.
 
 ### Fase 4 · Dos cajas en el mismo evento
 

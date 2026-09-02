@@ -340,6 +340,7 @@ async function iniciar() {
       // Reabrir un evento cerrado lo vuelve el evento en curso: se sigue
       // en la caja, igual que después de abrir uno nuevo.
       alReabrir: () => irA('caja'),
+      alUnirse: () => irA('caja'),
     }),
     /* El catálogo del sello, fuera de todo evento. Hasta ahora solo se
        podía mirar con un evento abierto o a mitad de la apertura, y el

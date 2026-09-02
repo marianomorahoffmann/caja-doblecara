@@ -358,10 +358,11 @@ export async function reabrirTurno(id) {
    con un guión del lado de la apertura, igual que un producto creado esa
    misma noche. Que es, mirado desde la caja, exactamente lo que pasó.
 
-   No deja operación en la bandeja de salida, y es el único caso: el
-   servidor no tiene dónde poner esto. Lo que sí le importa —qué se
-   trajo— viaja en el openingStock del EVENTO_ABIERTO, y eso ya salió.
-   Cuando el catálogo sincronice (Fase 3b) va a haber que revisarlo. */
+   Sube como cualquier otra escritura, desde la Fase 3c. Durante mucho
+   tiempo fue la única que no lo hacía, porque el servidor no tenía dónde
+   ponerla; ahora sí (sql/08) y hace falta de verdad: con dos cajas en un
+   evento, un producto que una suma a mitad de noche no existiría para la
+   otra. */
 export async function sumarAlEvento(id, { bandId = null, productId = null } = {}) {
   const turno = await db.obtener(STORE, id);
   if (!turno) throw new Error('El evento ya no existe.');
@@ -372,7 +373,12 @@ export async function sumarAlEvento(id, { bandId = null, productId = null } = {}
     hiddenBands: (turno.hiddenBands ?? []).filter((x) => x !== bandId),
     hiddenProducts: (turno.hiddenProducts ?? []).filter((x) => x !== productId),
   };
-  await db.guardar(STORE, actualizado);
+
+  // El dato y su operación, en la misma transacción (§4.5).
+  await db.escribirLote([
+    { store: STORE, guardar: [actualizado] },
+    operaciones.paraLote([operaciones.deVisiblesDeEvento(actualizado)]),
+  ]);
   return actualizado;
 }
 

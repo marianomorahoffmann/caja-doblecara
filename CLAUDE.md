@@ -209,6 +209,41 @@ a tipear cuarenta poleras.
   viaja: del otro lado sería una banda sin nombre. Cuando llegue la
   banda de verdad, la próxima bajada lo trae.
 
+**Unirse al evento que ya está en curso (`js/eventos-remotos.js`).** La
+Fase 3c, y el final del camino que empezó con la bandeja de salida. Un
+segundo notebook llega a la mesa a mitad de la tocata, inicia sesión y se
+une al evento abierto del sello en vez de abrir uno propio.
+- **Que abriera el suyo no es un detalle estético.** Serían dos arqueos
+  con dos efectivos iniciales, dos informes, y un cierre que no cuadra en
+  ninguno de los dos porque la mitad de las ventas está en el otro.
+- **Unirse es traer el CATÁLOGO primero y el evento después.** Sin
+  catálogo, el evento que baja habla de variantes que este equipo no
+  tiene: la caja aparecería vacía y el conteo del cierre no podría
+  existir. De paso hereda la regla dura de `catalogo-remoto.js` —no se
+  baja con la bandeja sin vaciar—, que es el único momento en que este
+  equipo puede estar en desacuerdo con el servidor.
+- **Se pregunta dos veces por el evento, y la segunda no es de más.**
+  Entre la primera y el final pasó una subida entera y una bajada de
+  catálogo; en ese rato el evento pudo cerrarse desde la otra caja, y
+  unirse a uno cerrado sería vender dentro de un arqueo que ya se hizo.
+- **Un equipo con su propio evento abierto no se une, y se le dice por
+  qué.** Dos eventos abiertos en la misma base romperían
+  `turnos.turnoAbierto()`, que devuelve el primero que encuentra: la app
+  entraría a vender en cualquiera de los dos sin decir en cuál.
+- **Guardar el evento no deja operación en la bandeja**, por lo mismo que
+  la fusión del catálogo: es la copia de una decisión ajena. Un
+  `EVENTO_ABIERTO` emitido acá no rompería nada —el upsert solo rellena—
+  pero mentiría sobre quién lo abrió y cuándo.
+- **Del lado del servidor baja el ABIERTO y nada más.** Un evento cerrado
+  es interesante por sus ventas, y esas no viajan: mandar la cáscara —su
+  arqueo, su conteo, sin una sola venta adentro— haría que la pantalla
+  mostrara un evento que vendió cero. Y un **esqueleto** tampoco baja: la
+  fila que `aplicar.mjs` crea cuando una venta llega antes que su
+  apertura tiene `cerrado_en` en null igual que un evento vivo, así que
+  se distingue por `abierto_en`.
+- **La tarjeta va ARRIBA de «Abrir un evento».** Cuando aparece, la de
+  abajo es exactamente el error que esto viene a evitar.
+
 **El log se convierte en estado (`servidor/aplicar.mjs`).** El servidor
 recibe operaciones desde la Fase 1, pero hasta la Fase 2 solo las
 archivaba: las tablas del estado —`evento`, `venta`, `venta_item`,
@@ -725,13 +760,19 @@ en casa y no aparece en la caja.
     abrir, y esto es una declaración posterior. Esa talla aparece con un
     guión del lado de la apertura, igual que un producto creado esa misma
     noche — que, mirado desde la caja, es exactamente lo que pasó.
-- **Es la única DECISIÓN que se toma acá sin dejar operación en la
-  bandeja.** (La fusión del catálogo bajado también escribe sin dejar
-  ninguna, pero eso no es una decisión de este equipo: es la copia de
-  una ajena.) El servidor no tiene dónde ponerlo —`evento` no guarda qué
-  se dejó en casa— y lo que sí le importa, qué se trajo, ya viajó en el
-  `openingStock` del `EVENTO_ABIERTO`. Vuelve a hacer falta cuando dos
-  cajas compartan un evento (Fase 4), no antes.
+- **Sube como cualquier otra escritura, desde la Fase 3c**
+  (`EVENTO_VISIBLES`). Durante mucho tiempo fue la única que no lo hacía,
+  porque el servidor no tenía dónde ponerla; ahora sí (`sql/08`) y hace
+  falta de verdad: con dos cajas en un evento, un producto que una suma a
+  mitad de noche no existiría para la otra.
+  - **Viajan las listas ENTERAS y se pisan**, al revés que el stock. Un
+    conjunto no tiene delta: «ahora lo oculto es esto» es una frase
+    completa, «+1 oculto» no significa nada. Con dos cajas sumando a la
+    vez gana la última en subir, y lo que se pierde es que alguien tenga
+    que volver a apretar el botón — no un dato.
+  - **Una apertura reaplicada no lo deshace.** El upsert de
+    `EVENTO_ABIERTO` rellena y no pisa, así que un reintento no puede
+    devolver a la casa lo que se sumó después.
 - **Los tonos no se recalculan sobre lo visible.** Se reparten en
   `catalogo.arbol()`, sobre todas las bandas; si se repartieran después
   de podar, esconder una banda le cambiaría el color a las demás.
@@ -1066,6 +1107,7 @@ js/cuenta.js            la cuenta entera según el servidor: equipos y lo que gu
 js/envio.js             el motor que vacía la bandeja contra el servidor
 js/historial.js         subir a la cuenta lo que este equipo ya tenía (§4.21)
 js/catalogo-remoto.js   traer el catálogo del sello y fundirlo con el de acá
+js/eventos-remotos.js   unirse al evento que el sello ya tiene abierto (§3c)
 js/latido.js            cada cinco minutos: cómo está este equipo (§4.25)
 js/ajustes.js           ajustes de la app: hoy, la última comisión usada
 js/instalar.js          la oferta de instalar la PWA, compartida por dos pantallas
@@ -1095,8 +1137,8 @@ icons/                  íconos PWA generados desde el logo
 marca/                  assets originales de marca (no los usa la app)
 netlify.toml            build del sitio y enrutado de /api/* a las funciones
 netlify/functions/      la API: salud, sesion, operaciones, historial, latido,
-                        cuenta, catalogo, operador-sesion, operador-sellos,
-                        operador-equipo
+                        cuenta, catalogo, eventos, operador-sesion,
+                        operador-sellos, operador-equipo
 package.json            dependencias del SERVIDOR. La app no usa ninguna
 probar-base.mjs         ¿anda la cadena? ¿está el esquema? Lee .env, no publica
 probar-api.mjs          corre los endpoints acá mismo, contra la base de dev

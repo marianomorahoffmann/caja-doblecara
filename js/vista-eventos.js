@@ -24,13 +24,14 @@ import * as informe from './informe.js';
 import * as instalar from './instalar.js';
 import * as ventasDom from './ventas.js';
 import * as ajustes from './ajustes.js';
+import * as eventosRemotos from './eventos-remotos.js';
 /* Tres cosas y no siete: desde que la pantalla del evento se arma en
    piezas-evento.js, acá no se nombra ningún bloque suelto. Los tonos y
    los movimientos también se piden allá (cargarEvento), así que sus
    módulos ya no hacen falta en este archivo. */
 import { cargarEvento, bloquesDeEvento, crearListaVentas } from './piezas-evento.js';
 
-export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}) {
+export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUnirse } = {}) {
   const estado = {
     viendoId: null,     // evento pasado que se está inspeccionando
     error: null,
@@ -45,6 +46,13 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
 
   let lista = [];
   let breves = new Map();   // id de evento -> { totalVendido, nVentas } para la lista
+  /* El evento abierto del sello, según el servidor. 'sin-pedir' mientras
+     no se preguntó; queda en 'falla' sin señal y no se muestra nada, que
+     es lo correcto: esta pantalla es local y tiene que funcionar igual
+     con el servidor caído. */
+  let enElSello = { estado: 'sin-pedir' };
+  let uniendose = false;
+  let errorUnirse = null;
   let detalle = null;   // { turno, resumen } del evento que se inspecciona
 
   // La lista de ventas del detalle va en solo lectura: sin 'alAnular'.
@@ -76,6 +84,25 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
       detalle = null;
     }
     pintar();
+
+    /* Al final y sin bloquear: todo lo de arriba es local y tiene que
+       estar en pantalla aunque el servidor no conteste nunca. Misma
+       forma que el panel de Configuración. */
+    await preguntarPorElSello();
+  }
+
+  /* ¿El sello tiene un evento abierto que este equipo no conoce?
+     ------------------------------------------------------------
+     Se pregunta cada vez que se muestra esta pantalla, y no en un
+     temporizador: acá se llega al empezar la noche o al cerrar un
+     evento, que son exactamente los dos momentos en que la respuesta
+     importa. Un reloj preguntando cada treinta segundos gastaría señal
+     durante horas para contestar lo mismo. */
+  async function preguntarPorElSello() {
+    enElSello = { estado: 'pidiendo' };
+    const r = await eventosRemotos.eventoAbierto();
+    enElSello = r.ok ? { estado: 'ok', evento: r.evento } : { estado: 'falla' };
+    pintar();
   }
 
   function pintar() {
@@ -91,6 +118,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
         el('h2', { text: 'Eventos' }),
       ]),
       llamadaInstalar(),
+      llamadaUnirse(),
       llamadaApertura(),
       lista.length ? listaEventos() : el('p', { class: 'vacio', text: 'Todavía no hay eventos. Abre el primero acá arriba.' }),
     ];
@@ -122,6 +150,65 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
   /* Abrir un evento no es apretar un botón y listo: hay que declarar el
      efectivo y revisar el stock. Por eso lleva a su propia pantalla, en
      vez de resolverse con un campo suelto acá. */
+  /* ------------------------------------------------------------
+     Unirse al evento que el sello ya tiene abierto (Fase 3c)
+     ------------------------------------------------------------
+     Va ARRIBA de "Abrir un evento" y no debajo, porque cuando aparece
+     es la acción correcta y la de abajo es el error que viene a evitar:
+     un segundo equipo que abre su propio evento parte la tocata en dos
+     arqueos que no cuadran ninguno.
+
+     Solo aparece si el evento del servidor no está en la lista de acá.
+     Si ya está —porque este equipo lo abrió, o porque se unió antes y
+     lo cerró— no hay nada que ofrecer. */
+  function llamadaUnirse() {
+    if (enElSello.estado !== 'ok' || !enElSello.evento) return null;
+    if (lista.some((t) => t.id === enElSello.evento.id)) return null;
+
+    const remoto = enElSello.evento;
+    const desde = new Date(remoto.openedAt);
+
+    return el('div', { class: 'tarjeta bloque' }, [
+      el('p', { class: 'anulacion-titulo', text: 'El sello tiene un evento abierto' }),
+      /* Dos líneas y no una: la hora la escribe el navegador y en
+         castellano termina en punto («04:11 a. m.»), así que cualquier
+         frase pegada atrás quedaba con dos puntos seguidos. */
+      el('p', { class: 'ayuda', text: `«${remoto.title ?? 'sin título'}» · desde las `
+        + desde.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) }),
+      el('p', { class: 'ayuda', text: 'Unirse trae también el catálogo.' }),
+
+      errorUnirse ? el('p', { class: 'aviso-error', role: 'alert', text: errorUnirse }) : null,
+
+      el('div', { class: 'form-acciones' }, [
+        el('button', {
+          class: 'btn btn-primary',
+          text: uniendose ? 'Uniéndose…' : 'Unirse al evento',
+          disabled: uniendose,
+          onclick: unirseAlEvento,
+        }),
+      ]),
+    ].filter(Boolean));
+  }
+
+  async function unirseAlEvento() {
+    // Guarda de re-entrada, como toda acción asincrónica de esta app.
+    if (uniendose) return;
+    uniendose = true;
+    errorUnirse = null;
+    pintar();
+
+    const r = await eventosRemotos.unirse();
+
+    uniendose = false;
+    errorUnirse = r.ok ? null : r.mensaje;
+    pintar();
+
+    /* Y a vender. No hace falta refrescar esta pantalla: el evento pasa
+       a ser el abierto de este equipo, así que lo que corresponde es la
+       caja — igual que después de abrir uno. */
+    if (r.ok) alUnirse?.();
+  }
+
   function llamadaApertura() {
     /* El botón suelto, sin tarjeta alrededor. Cuando la tarjeta explicaba
        algo, envolverlo tenía sentido; vaciada de texto quedaba un recuadro

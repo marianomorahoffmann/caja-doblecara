@@ -233,6 +233,25 @@ export const deReaperturaDeEvento = (turno) => crear({
   payload: { reabiertoEn: new Date().toISOString() },
 });
 
+/* Lo que se sumó al evento ya empezado (turnos.sumarAlEvento).
+
+   Viajan las listas ENTERAS y se pisan, al revés que el stock: un
+   conjunto no tiene delta. "Ahora lo oculto es esto" es una frase
+   completa; "+1 oculto" no significa nada.
+
+   Se manda lo OCULTO y no lo visible, como se guarda (ver
+   catalogo.soloVisibles): con una lista de lo visible, un producto
+   creado a mitad de evento no estaría en ella y nacería invisible del
+   otro lado. */
+export const deVisiblesDeEvento = (turno) => crear({
+  tipo: TIPOS.EVENTO_VISIBLES,
+  shiftId: turno.id,
+  payload: {
+    hiddenBands: turno.hiddenBands ?? [],
+    hiddenProducts: turno.hiddenProducts ?? [],
+  },
+});
+
 /* La corrección de la comisión (turnos.fijarComisionTarjeta). Es una
    reparación y no el camino normal, pero tiene que subir igual: cambia
    lo que el informe le descuenta a cada banda, y un servidor con el

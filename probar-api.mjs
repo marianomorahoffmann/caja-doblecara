@@ -63,6 +63,7 @@ const { default: latido } = await import('./netlify/functions/latido.mjs');
 const { default: historial } = await import('./netlify/functions/historial.mjs');
 const { default: cuenta } = await import('./netlify/functions/cuenta.mjs');
 const { default: catalogoApi } = await import('./netlify/functions/catalogo.mjs');
+const { default: eventosApi } = await import('./netlify/functions/eventos.mjs');
 const { default: operadorSesion } = await import('./netlify/functions/operador-sesion.mjs');
 const { default: operadorSellos } = await import('./netlify/functions/operador-sellos.mjs');
 const { default: operadorEquipo } = await import('./netlify/functions/operador-equipo.mjs');
@@ -167,6 +168,7 @@ Faltan tablas en esta base: ${faltan.join(', ')}.`);
   const columnas = [
     ['acceso_operador', 'accion', 'sql/06-acciones-del-operador.sql'],
     ['operacion', 'aplicada_en', 'sql/07-aplicar-el-log.sql'],
+    ['evento', 'bandas_ocultas', 'sql/08-que-se-lleva-a-la-tocata.sql'],
   ];
 
   for (const [tabla, columna, archivo] of columnas) {
@@ -1132,6 +1134,125 @@ try {
 
   const porPost = await llamar(catalogoApi, {}, { token: tokenA });
   comprobar('y solo contesta GET, como /api/cuenta', porPost.estado === 405);
+
+
+  /* --- Los eventos bajan (Fase 3c) ----------------------------- */
+  titulo('Los eventos bajan (Fase 3c)');
+
+  const pedirEvento = (token) => llamar(eventosApi, null, { metodo: 'GET', token });
+  const mandarA = (tipo, shiftId, payload) => llamar(operaciones, {
+    operaciones: [{ id: uuid(), tipo, shiftId, payload, createdAt: new Date().toISOString() }],
+  }, { token: tokenA });
+
+  /* Un ESQUELETO: la fila que aplicar.mjs crea cuando una venta llega
+     antes que la apertura de su evento. Tiene 'cerrado_en' en null igual
+     que un evento abierto, así que sin el filtro de 'abierto_en' pasaría
+     por uno — y este equipo se uniría a un evento que no existe. */
+  const esqueleto = uuid();
+  const ventaHuerfana = uuid();
+  await mandarA('VENTA', esqueleto, {
+    venta: { id: ventaHuerfana, shiftId: esqueleto, total: 1000, payments: [], createdAt: new Date().toISOString() },
+    items: [],
+  });
+
+  /* 'eventoVivo' quedó abierto —lo reabrió la prueba de más arriba—,
+     así que la respuesta correcta es ESE y no el esqueleto que acaba de
+     nacer, que además, por tener 'abierto_en' en null, sería el primero
+     en un 'order by ... desc'. */
+  const conEsqueleto = await pedirEvento(tokenA);
+  comprobar('un esqueleto no se confunde con un evento abierto',
+    conEsqueleto.estado === 200 && conEsqueleto.cuerpo?.evento?.id === eventoVivo,
+    JSON.stringify(conEsqueleto.cuerpo?.evento?.id));
+
+  // Se cierra para dejar el terreno limpio: lo que sigue es otro evento.
+  await mandarA('EVENTO_CERRADO', eventoVivo, {
+    closedAt: new Date().toISOString(), countedCash: 54000, difference: 0, closingStock: [],
+  });
+
+  const sinAbierto = await pedirEvento(tokenA);
+  comprobar('sin ningún evento abierto no hay nada a qué unirse',
+    sinAbierto.estado === 200 && sinAbierto.cuerpo?.evento === null,
+    JSON.stringify(sinAbierto.cuerpo));
+
+  /* Y ahora uno de verdad, con lo que se dejó en casa. */
+  const enCurso = uuid();
+  const abiertoEn = new Date().toISOString();
+  await mandarA('EVENTO_ABIERTO', enCurso, {
+    turno: {
+      id: enCurso, title: 'Tocata compartida', openedAt: abiertoEn,
+      openingFloat: 40000, cardFeePct: 2.95,
+      bandOrder: [bandaId],
+      openingStock: [{ variantId: varianteId, bandName: 'Banda de prueba', productName: 'Polera', talla: 'M', cantidad: 5 }],
+      hiddenBands: [bandaNueva],
+      hiddenProducts: [productoNuevo],
+    },
+  });
+
+  const traido = await pedirEvento(tokenA);
+  const ev = traido.cuerpo?.evento;
+  comprobar('el evento abierto baja entero y con los nombres del cliente',
+    ev?.id === enCurso && ev?.title === 'Tocata compartida'
+    && ev?.openingFloat === 40000 && ev?.cardFeePct === 2.95
+    && ev?.closedAt === null,
+    JSON.stringify(ev));
+
+  comprobar('baja el orden de las bandas y la foto del stock de apertura',
+    Array.isArray(ev?.bandOrder) && ev.bandOrder[0] === bandaId
+    && ev?.openingStock?.[0]?.variantId === varianteId
+    && ev?.openingStock?.[0]?.cantidad === 5,
+    JSON.stringify({ bandOrder: ev?.bandOrder, openingStock: ev?.openingStock }));
+
+  /* Lo que hace falta para que la segunda caja no muestre el catálogo
+     entero: sin esto, en la mesa aparecerían los productos que se
+     quedaron en la casa (sql/08). */
+  comprobar('y baja qué se dejó en casa',
+    ev?.hiddenBands?.[0] === bandaNueva && ev?.hiddenProducts?.[0] === productoNuevo,
+    JSON.stringify({ hiddenBands: ev?.hiddenBands, hiddenProducts: ev?.hiddenProducts }));
+
+  /* 'Sumar al evento' a mitad de noche. Con dos cajas, lo que una suma
+     tiene que existir para la otra. */
+  await mandarA('EVENTO_VISIBLES', enCurso, { hiddenBands: [], hiddenProducts: [productoNuevo] });
+  const trasSumar = (await pedirEvento(tokenA)).cuerpo?.evento;
+  comprobar('sumar algo al evento ya empezado se ve del otro lado',
+    trasSumar?.hiddenBands?.length === 0 && trasSumar?.hiddenProducts?.[0] === productoNuevo,
+    JSON.stringify({ hiddenBands: trasSumar?.hiddenBands, hiddenProducts: trasSumar?.hiddenProducts }));
+
+  /* La apertura otra vez —un reintento, o el mismo equipo subiendo dos
+     veces— NO puede deshacer lo que se sumó después. De eso se encarga
+     el coalesce del upsert. */
+  await mandarA('EVENTO_ABIERTO', enCurso, {
+    turno: { id: enCurso, title: 'Tocata compartida', openedAt: abiertoEn, hiddenBands: [bandaNueva] },
+  });
+  const trasReabrir = (await pedirEvento(tokenA)).cuerpo?.evento;
+  comprobar('una apertura reaplicada no deshace lo que se sumó después',
+    trasReabrir?.hiddenBands?.length === 0,
+    JSON.stringify(trasReabrir?.hiddenBands));
+
+  const ajenoEvento = await pedirEvento(tokenB);
+  comprobar('el evento abierto de un sello no se ve desde otro (§4.11)',
+    ajenoEvento.estado === 200 && ajenoEvento.cuerpo?.evento === null,
+    JSON.stringify(ajenoEvento.cuerpo));
+
+  const sinLlaveEvento = await llamar(eventosApi, null, { metodo: 'GET' });
+  comprobar('sin token no se da el evento', sinLlaveEvento.estado === 401);
+
+  const eventoPorPost = await llamar(eventosApi, {}, { token: tokenA });
+  comprobar('y solo contesta GET', eventoPorPost.estado === 405);
+
+  /* Y cuando se cierra deja de estar: unirse a un evento cerrado sería
+     vender dentro de un arqueo que ya se hizo. */
+  await mandarA('EVENTO_CERRADO', enCurso, {
+    closedAt: new Date().toISOString(), countedCash: 40000, difference: 0, closingStock: [],
+  });
+  const trasCerrar = await pedirEvento(tokenA);
+  comprobar('un evento cerrado ya no se ofrece para unirse',
+    trasCerrar.cuerpo?.evento === null, JSON.stringify(trasCerrar.cuerpo));
+
+  const [{ pendientes3c }] = await sql`
+    select count(*)::int as "pendientes3c" from operacion
+     where sello_id = ${selloA.id} and aplicada_en is null`;
+  comprobar('ninguna operación del evento se queda pendiente', pendientes3c === 0,
+    `quedan ${pendientes3c}`);
 
 
   /* --- El aislamiento (§4.11) ---------------------------------- */

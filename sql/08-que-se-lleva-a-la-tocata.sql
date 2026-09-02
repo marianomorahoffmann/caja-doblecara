@@ -1,0 +1,47 @@
+-- ============================================================
+-- 08 · Qué se lleva a la tocata
+-- ------------------------------------------------------------
+-- Se corre igual que los otros: pegándolo en el editor SQL de Neon, en
+-- cada rama. Es idempotente.
+--
+-- ------------------------------------------------------------
+-- Qué falta hoy
+-- ------------------------------------------------------------
+-- El catálogo es del sello y no de la noche: las mismas poleras van a
+-- una tocata, no van a la siguiente y vuelven a la de después. Al abrir
+-- un evento se marca con una casilla qué bandas y qué productos van, y
+-- el resto se queda en casa (Shift.hiddenBands / hiddenProducts).
+--
+-- Eso vivía SOLO en el dispositivo. Mientras hubo una sola caja no
+-- importaba: el servidor no tenía a quién contárselo, y lo que sí le
+-- importa —qué se trajo— ya viajaba fotografiado en el 'stock_apertura'
+-- del EVENTO_ABIERTO.
+--
+-- Desde la Fase 3c importa, y mucho. Un segundo equipo se une al evento
+-- abierto del sello, y si no supiera qué se dejó en casa mostraría en la
+-- caja los veinte productos del catálogo entero: cada botón de más es
+-- uno que hay que esquivar cobrando, con gente esperando.
+--
+-- ------------------------------------------------------------
+-- Se guarda lo OCULTO, no lo visible
+-- ------------------------------------------------------------
+-- Igual que del lado del cliente, y por la misma razón: con una lista de
+-- lo visible, un producto creado a mitad de evento no estaría en ella y
+-- nacería invisible. Con una de lo oculto, lo nuevo se ve.
+--
+-- Y una lista vacía —o un null, que es como quedan los eventos ya
+-- importados— significa "todo". Por eso estas columnas no llevan
+-- default ni not null: los eventos que ya están en la base siguen
+-- valiendo tal como están, sin migrar nada.
+--
+-- ------------------------------------------------------------
+-- jsonb y no dos tablas
+-- ------------------------------------------------------------
+-- La misma decisión que 'orden_bandas', 'stock_apertura' y
+-- 'stock_cierre' (ver sql/04): no se consultan por adentro. Se leen
+-- enteras cuando alguien mira el evento. Partirlas en tablas sería dos
+-- joins para nunca preguntarles nada.
+-- ============================================================
+
+alter table evento add column if not exists bandas_ocultas    jsonb;
+alter table evento add column if not exists productos_ocultos jsonb;

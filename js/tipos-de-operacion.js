@@ -42,6 +42,14 @@ export const TIPOS = {
   EVENTO_REABIERTO: 'EVENTO_REABIERTO',
   EVENTO_COMISION:  'EVENTO_COMISION',
 
+  /* Qué se lleva a la tocata, cuando cambia después de abrir
+     (turnos.sumarAlEvento, Fase 3c). Hasta que los eventos bajaron, esto
+     era lo único que se escribía sin dejar operación: el servidor no
+     tenía dónde ponerlo. Ahora sí (sql/08), y hace falta — sin esto, un
+     producto que una caja suma a mitad de evento no existe para la
+     otra. */
+  EVENTO_VISIBLES:  'EVENTO_VISIBLES',
+
   /* Y el catálogo (Fase 3b). Tres y no ocho, por la misma regla que
      colapsó los cinco movimientos en uno: crear una banda y renombrarla
      son el mismo trabajo del otro lado —un upsert por id— y archivarla

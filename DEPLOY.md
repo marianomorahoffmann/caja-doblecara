@@ -136,7 +136,7 @@ en mal momento, en un equipo que todavía no tiene cuenta.
 
 ## 5. La API
 
-Nueve endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
+Once endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
 
 | | |
 |---|---|
@@ -146,6 +146,8 @@ Nueve endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
 | `POST /api/historial` | Con `Authorization: Bearer`. La importación del estreno (§4.21): eventos pasados, sus ventas y —si es el primer equipo— el catálogo |
 | `POST /api/latido` | Con `Authorization: Bearer`. Cada cinco minutos, cómo está un equipo: versión, espacio, cuánto le falta subir y cómo le fue al diagnóstico (§4.25). No necesitó migración: las columnas ya estaban en `sql/01` |
 | `GET /api/cuenta` | Con `Authorization: Bearer`. Solo lee: los equipos del sello con su último latido, lo que quedó guardado y los últimos eventos. El único con token que es GET, por eso mismo |
+| `GET /api/catalogo` | Con `Authorization: Bearer`. El catálogo del sello para un equipo que no lo tiene (Fase 3b). Baja un árbol completo o no baja: un producto cuya banda todavía es un esqueleto no viaja |
+| `GET /api/eventos` | Con `Authorization: Bearer`. El evento **abierto** del sello, entero, para unirse a él (Fase 3c). Uno cerrado no baja: lo que lo hace interesante son sus ventas, y esas no viajan |
 | `POST /api/operador-sesion` | El login del rol que administra el servicio (§4.12). Otra tabla que la de los sellos, y su sesión **sí vence**: 30 días |
 | `GET /api/operador-sellos` | Con token de operador. La portada del panel: todos los sellos con sus equipos, sus operaciones y su último evento |
 | `POST /api/operador-equipo` | Con token de operador. Lo **único** que el operador escribe: el nombre de un equipo y su baja (§4.8). Cada cambio deja su fila en `acceso_operador` |

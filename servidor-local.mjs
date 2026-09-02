@@ -67,6 +67,7 @@ const FUNCIONES = {
   '/api/latido':      (await import('./netlify/functions/latido.mjs')).default,
   '/api/cuenta':      (await import('./netlify/functions/cuenta.mjs')).default,
   '/api/catalogo':    (await import('./netlify/functions/catalogo.mjs')).default,
+  '/api/eventos':     (await import('./netlify/functions/eventos.mjs')).default,
   '/api/operador-sesion': (await import('./netlify/functions/operador-sesion.mjs')).default,
   '/api/operador-sellos': (await import('./netlify/functions/operador-sellos.mjs')).default,
   '/api/operador-equipo': (await import('./netlify/functions/operador-equipo.mjs')).default,
