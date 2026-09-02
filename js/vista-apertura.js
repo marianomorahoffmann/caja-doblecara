@@ -55,7 +55,11 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
   const pie = el('div', {});
   contenedor.replaceChildren(cabecera, zonaInventario, pie);
 
-  const inventario = montarVistaProductos(zonaInventario);
+  /* Con casillas de "Visible": montar la caja es decidir cuánto dinero
+     hay, cuánto stock hay y QUÉ SE LLEVA. Las tres cosas se contestan en
+     esta pantalla y en el mismo repaso del catálogo, que es el momento
+     en que uno tiene la mesa en la cabeza. */
+  const inventario = montarVistaProductos(zonaInventario, { conVisibilidad: true });
 
   let hayVariantes = false;
 
@@ -186,11 +190,22 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
       return;
     }
 
-    const planas = await catalogo.variantesPlanas();
+    /* Las unidades son las que SE LLEVAN, no las del catálogo entero:
+       es el número contra el que se va a cuadrar al cerrar, así que
+       contar lo que se queda en casa lo volvería inservible. */
+    const ocultos = inventario.ocultos();
+    const arbol = catalogo.soloVisibles(await catalogo.arbol(), {
+      hiddenBands: ocultos.bandas,
+      hiddenProducts: ocultos.productos,
+    });
+    const planas = catalogo.aplanar(arbol);
+
     estado.error = null;
     estado.confirmando = {
       monto,
       comision,
+      ocultos,
+      fuera: ocultos.bandas.length + ocultos.productos.length,
       unidades: planas.reduce((suma, v) => suma + v.stock, 0),
       // El mismo nombre que va a quedar guardado, incluido el propuesto por
       // fecha si el campo quedó vacío (ver turnos.abrirTurno).
@@ -200,7 +215,7 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
   }
 
   function confirmacion() {
-    const { monto, comision, unidades, nombre } = estado.confirmando;
+    const { monto, comision, unidades, nombre, ocultos, fuera } = estado.confirmando;
 
     return [
       el('div', { class: 'tarjeta bloque apertura-confirmar' }, [
@@ -223,6 +238,16 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
           el('strong', { text: ajustes.formatearPorcentaje(comision) }),
           el('span', { text: '.' }),
         ]),
+        /* Lo que se deja en casa se dice en positivo y con el número,
+           porque es la mitad de la decisión que nadie revisa: si sobra
+           una banda desmarcada por error, este es el último renglón
+           donde se puede ver antes de que el conteo del cierre lo
+           descubra. Solo aparece si hay algo fuera. */
+        fuera ? el('p', { class: 'apertura-confirmar-linea' }, [
+          el('span', { text: 'Quedan fuera ' }),
+          el('strong', { text: listaFuera(ocultos) }),
+          el('span', { text: '. Se pueden sumar después, con el evento abierto.' }),
+        ]) : null,
         el('p', { class: 'ayuda', text: 'El efectivo inicial no se puede cambiar después.' }),
         el('div', { class: 'form-acciones' }, [
           el('button', { class: 'btn btn-primary', text: 'Confirmar y empezar a vender', onclick: abrir }),
@@ -231,8 +256,16 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
             onclick: () => { estado.confirmando = null; pintar(); },
           }),
         ]),
-      ]),
+      ].filter(Boolean)),
     ];
+  }
+
+  // "2 bandas y 1 producto", con los plurales que correspondan.
+  function listaFuera({ bandas, productos }) {
+    const partes = [];
+    if (bandas.length) partes.push(`${bandas.length} banda${bandas.length === 1 ? '' : 's'}`);
+    if (productos.length) partes.push(`${productos.length} producto${productos.length === 1 ? '' : 's'}`);
+    return partes.join(' y ');
   }
 
   function abrir(evento) {
@@ -246,6 +279,8 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
       openingFloat: estado.confirmando.monto,
       cardFeePct: estado.confirmando.comision,
       title: estado.titulo,
+      hiddenBands: estado.confirmando.ocultos.bandas,
+      hiddenProducts: estado.confirmando.ocultos.productos,
     })
       .then(() => {
         estado.error = null; estado.monto = ''; estado.titulo = '';

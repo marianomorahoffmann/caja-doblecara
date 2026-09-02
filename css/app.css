@@ -309,6 +309,31 @@ body {
    producto tiene más de una: para "Única" el renglón sobra. */
 .conteo-producto .grilla-tallas { justify-content: flex-end; }
 
+/* ---------- Lo que no va a este evento ----------
+   Se apaga en vez de desaparecer: en la apertura se está montando la
+   caja, y ver lo que se está dejando fuera es la mitad de la decisión.
+   Los botones NO se apagan —hay que poder volver a marcarlo—, así que
+   el apagado va sobre los datos y no sobre la fila entera. */
+
+.grupo-banda.esta-oculto .grupo-titulo,
+.grupo-banda.esta-oculto .producto-datos,
+.grupo-banda.esta-oculto .vacio-productos,
+.producto-fila.esta-oculto .producto-datos { opacity: 0.4; }
+
+.toggle-visible {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.toggle-visible input { cursor: pointer; accent-color: var(--text); }
+.toggle-visible input:disabled { cursor: default; }
+.toggle-visible:has(input:disabled) { opacity: 0.4; cursor: default; }
+
 /* ---------- Inventario: una fila por talla ----------
    La misma fila sirve para las dos listas que muestran stock: los
    descuadres del cierre y el inventario completo del evento. Se llamaba

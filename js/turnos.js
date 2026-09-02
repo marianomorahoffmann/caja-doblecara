@@ -109,8 +109,22 @@ export function tituloDe(turno) {
 
    El título es solo una etiqueta para ubicarse ("Feria de invierno"); no
    participa en ningún cálculo. Nunca queda vacío: si no se escribe uno,
-   entra el nombre por fecha (ver tituloPorFecha). */
-export async function abrirTurno({ openingFloat = 0, title = '', cardFeePct } = {}) {
+   entra el nombre por fecha (ver tituloPorFecha).
+
+   Y se declara QUÉ SE LLEVA: las bandas y los productos que quedan
+   fuera de esta tocata (hiddenBands / hiddenProducts, ver
+   catalogo.soloVisibles). Es una propiedad del evento y no del
+   producto —las mismas poleras van a una tocata, no van a la siguiente
+   y vuelven a la de después—, así que vive en el turno, al lado del
+   bandOrder y del openingStock.
+
+   Lo que queda fuera NO entra al openingStock: no se trajo, así que no
+   hay nada que contar al cerrar. Esa es toda la razón por la que la
+   foto se saca DESPUÉS de podar el árbol y no antes. */
+export async function abrirTurno({
+  openingFloat = 0, title = '', cardFeePct,
+  hiddenBands = [], hiddenProducts = [],
+} = {}) {
   const monto = Number(openingFloat);
   if (!Number.isFinite(monto) || monto < 0) {
     throw new Error('El efectivo inicial debe ser un número mayor o igual a 0.');
@@ -124,7 +138,8 @@ export async function abrirTurno({ openingFloat = 0, title = '', cardFeePct } = 
     ? await ajustes.leerUltimaComision()
     : ajustes.normalizarComision(cardFeePct);
 
-  const inventario = await catalogo.variantesPlanas();
+  const ocultos = { hiddenBands, hiddenProducts };
+  const inventario = catalogo.aplanar(catalogo.soloVisibles(await catalogo.arbol(), ocultos));
   const bandOrder = await ordenHistoricoDeBandas();
   const openedAt = new Date();
 
@@ -136,6 +151,11 @@ export async function abrirTurno({ openingFloat = 0, title = '', cardFeePct } = 
     openingFloat: monto,
     // El orden de las bandas en la caja, congelado acá (ver arriba).
     bandOrder,
+    /* Lo que NO se lleva a esta tocata. Se guardan los ids de lo
+       oculto y no de lo visible: así lo que se cree durante el evento
+       nace visible (ver catalogo.soloVisibles). */
+    hiddenBands: [...hiddenBands],
+    hiddenProducts: [...hiddenProducts],
     countedCash: null,     // efectivo contado al cerrar
     difference: null,      // contado − esperado
     /* Comisión de tarjeta de ESTE evento, declarada recién ahí arriba.
@@ -321,6 +341,39 @@ export async function reabrirTurno(id) {
     operaciones.paraLote([operaciones.deReaperturaDeEvento(reabierto)]),
   ]);
   return reabierto;
+}
+
+/* Suma al evento en curso una banda o un producto que se había dejado
+   fuera al abrir.
+   ------------------------------------------------------------
+   Va en un solo sentido: se suma, nunca se saca. No es una limitación
+   pendiente de resolver, es la regla. Sacar algo a mitad de evento lo
+   dejaría fuera del conteo del cierre, y entonces un faltante se podría
+   hacer desaparecer escondiendo el producto —exactamente el agujero que
+   la bitácora existe para tapar (ver movimientos.js)—. Lo que se dejó
+   fuera al abrir no se trajo; lo que se trajo se cuenta.
+
+   openingStock NO se toca. Es lo que se DECLARÓ al abrir, y esto es una
+   declaración posterior: en el inventario del evento esa talla aparece
+   con un guión del lado de la apertura, igual que un producto creado esa
+   misma noche. Que es, mirado desde la caja, exactamente lo que pasó.
+
+   No deja operación en la bandeja de salida, y es el único caso: el
+   servidor no tiene dónde poner esto. Lo que sí le importa —qué se
+   trajo— viaja en el openingStock del EVENTO_ABIERTO, y eso ya salió.
+   Cuando el catálogo sincronice (Fase 3b) va a haber que revisarlo. */
+export async function sumarAlEvento(id, { bandId = null, productId = null } = {}) {
+  const turno = await db.obtener(STORE, id);
+  if (!turno) throw new Error('El evento ya no existe.');
+  if (turno.closedAt) throw new Error('El evento ya está cerrado.');
+
+  const actualizado = {
+    ...turno,
+    hiddenBands: (turno.hiddenBands ?? []).filter((x) => x !== bandId),
+    hiddenProducts: (turno.hiddenProducts ?? []).filter((x) => x !== productId),
+  };
+  await db.guardar(STORE, actualizado);
+  return actualizado;
 }
 
 /* CORRIGE la comisión de tarjeta de UN evento, incluso ya cerrado.

@@ -41,7 +41,11 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
     if (estado.resultado) { pintar(); return; }
     turno = await turnos.turnoAbierto();
     resumen = turno ? await turnos.resumenTurno(turno) : null;
-    arbol = await catalogo.arbol();
+    /* Se cuenta lo que se trajo, no el catálogo entero: pedir el conteo
+       de unas poleras que quedaron en casa sería inventar un descuadre.
+       Es la contracara del openingStock, que se fotografía con el mismo
+       filtro (ver turnos.abrirTurno). */
+    arbol = catalogo.soloVisibles(await catalogo.arbol(), turno);
     planas = catalogo.aplanar(arbol);
     pintar();
   }

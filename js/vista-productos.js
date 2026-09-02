@@ -31,6 +31,7 @@ import * as bandas from './bandas.js';
 import * as productos from './productos.js';
 import * as variantes from './variantes.js';
 import * as movimientos from './movimientos.js';
+import * as turnos from './turnos.js';
 
 /* conRegistro lo decide quien monta la vista: en la apertura va en false
    (todavía no hay evento que auditar), en la fase de venta en true.
@@ -39,8 +40,14 @@ import * as movimientos from './movimientos.js';
    mira es el INVENTARIO de esta noche, y afuera el CATÁLOGO del sello,
    que sigue existiendo entre una tocata y la otra. Es la misma pantalla
    porque se editan las mismas cosas; son dos nombres porque no se están
-   contestando la misma pregunta. */
-export function montarVistaProductos(contenedor, { conRegistro = false, titulo = 'Inventario' } = {}) {
+   contestando la misma pregunta.
+
+   conVisibilidad enciende las casillas de "Visible": qué bandas y qué
+   productos se llevan a la tocata que se está por abrir. Solo la usa la
+   apertura, y lo que elige no se guarda acá —esta vista no conoce
+   ningún evento todavía—: queda en memoria y lo lee vista-apertura al
+   confirmar, con ocultos(). */
+export function montarVistaProductos(contenedor, { conRegistro = false, conVisibilidad = false, titulo = 'Inventario' } = {}) {
   /* Estado de la pantalla.
        addBanda   — el formulario de arriba para agregar bandas.
        activo     — la ÚNICA edición/alta abierta a la vez (abrir una
@@ -61,6 +68,10 @@ export function montarVistaProductos(contenedor, { conRegistro = false, titulo =
        (con nombres iguales el slug se resuelve solo, así que el duplicado
        entraba sin protestar). */
     guardando: false,
+    /* Qué queda FUERA de este evento, por id. En la apertura lo va
+       llenando la casilla de cada banda y de cada producto; en la fase
+       de venta llega del turno abierto y solo se puede vaciar. */
+    ocultos: { bandas: new Set(), productos: new Set() },
   };
 
   // Catálogo completo en memoria: bandas con sus productos y variantes.
@@ -72,8 +83,53 @@ export function montarVistaProductos(contenedor, { conRegistro = false, titulo =
 
   async function refrescar() {
     evento = conRegistro ? await movimientos.eventoEnCurso() : null;
+    /* Con un evento abierto la verdad está en el turno, no en memoria:
+       lo que se dejó fuera se decidió al abrirlo. En la apertura, en
+       cambio, no se recarga —lo que se acaba de marcar tiene que
+       sobrevivir a un refresco del catálogo. */
+    if (conRegistro) {
+      estado.ocultos.bandas = new Set(evento?.hiddenBands ?? []);
+      estado.ocultos.productos = new Set(evento?.hiddenProducts ?? []);
+    }
     arbol = await catalogo.arbol();
     pintar();
+  }
+
+  /* ---------- Qué va a este evento y qué no ----------
+     La casilla de la apertura. Marcada = va; desmarcada = se queda en
+     casa. Es una casilla de verdad y no un botón que dice "Visible",
+     porque un botón rotulado con un estado no aclara si eso es lo que
+     hay o lo que va a pasar al apretarlo. Y de paso viene gratis el
+     teclado y el lector de pantalla.
+
+     La fila se apaga en vez de desaparecer: acá se está montando la
+     caja, y ver lo que se está dejando fuera es la mitad de la
+     decisión. */
+  function casillaVisible(tipo, id, { deshabilitada = false } = {}) {
+    const caja = el('input', { type: 'checkbox', disabled: deshabilitada });
+    caja.checked = !estado.ocultos[tipo].has(id);
+    caja.addEventListener('change', () => {
+      if (caja.checked) estado.ocultos[tipo].delete(id);
+      else estado.ocultos[tipo].add(id);
+      pintar();
+    });
+    return el('label', { class: 'toggle-visible' }, [caja, el('span', { text: 'Visible' })]);
+  }
+
+  /* El camino de vuelta, durante el evento: algo que se dejó fuera al
+     abrir y sí hacía falta. Solo suma (ver turnos.sumarAlEvento). */
+  function botonSumar(tipo, id) {
+    const boton = el('button', {
+      class: 'btn btn-sm', text: 'Sumar al evento',
+      title: 'Se dejó fuera al abrir. Súmalo para poder venderlo y contarlo al cerrar.',
+      onclick: () => {
+        boton.disabled = true;
+        turnos.sumarAlEvento(evento.id, tipo === 'bandas' ? { bandId: id } : { productId: id })
+          .then(() => refrescar())
+          .catch((err) => { estado.error = err.message; pintar(); });
+      },
+    });
+    return boton;
   }
 
   function pintar() {
@@ -143,6 +199,7 @@ export function montarVistaProductos(contenedor, { conRegistro = false, titulo =
 
   function grupoBanda(banda) {
     const editandoBanda = estado.activo?.modo === 'editar-banda' && estado.activo.id === banda.id;
+    const oculta = estado.ocultos.bandas.has(banda.id);
 
     const cabecera = editandoBanda ? formEditarBanda(banda) : cabeceraBanda(banda);
 
@@ -154,12 +211,16 @@ export function montarVistaProductos(contenedor, { conRegistro = false, titulo =
       ? formProducto({ modo: 'nuevo', banda })
       : el('button', { class: 'btn btn-sm btn-agregar', onclick: () => abrirNuevoProducto(banda.id), text: '+ Agregar producto' });
 
-    return el('section', { class: `grupo-banda tono-${banda.tono}` }, [cabecera, cuerpoProductos, pieAgregar]);
+    return el('section', {
+      class: `grupo-banda tono-${banda.tono}${oculta ? ' esta-oculto' : ''}`,
+    }, [cabecera, cuerpoProductos, pieAgregar]);
   }
 
   function cabeceraBanda(banda) {
     const confirmando = estado.confirmando?.tipo === 'banda' && estado.confirmando.id === banda.id;
     const tieneProductos = banda.productos.length > 0;
+
+    const oculta = estado.ocultos.bandas.has(banda.id);
 
     return el('div', { class: 'grupo-cabecera' }, [
       el('div', { class: 'grupo-titulo' }, [
@@ -168,6 +229,8 @@ export function montarVistaProductos(contenedor, { conRegistro = false, titulo =
       el('div', { class: 'fila-acciones' }, confirmando
         ? confirmacionInline(() => eliminarBanda(banda.id))
         : [
+            conVisibilidad ? casillaVisible('bandas', banda.id) : null,
+            evento && oculta ? botonSumar('bandas', banda.id) : null,
             el('button', { class: 'btn btn-sm', text: 'Editar', onclick: () => abrirEditarBanda(banda) }),
             el('button', {
               class: 'btn btn-sm', text: 'Eliminar',
@@ -175,7 +238,7 @@ export function montarVistaProductos(contenedor, { conRegistro = false, titulo =
               title: tieneProductos ? 'Quita los productos de la banda antes de eliminarla' : null,
               onclick: () => pedirConfirmar('banda', banda.id),
             }),
-          ]),
+          ].filter(Boolean)),
     ]);
   }
 
@@ -225,7 +288,14 @@ export function montarVistaProductos(contenedor, { conRegistro = false, titulo =
           })))
       : el('span', { class: 'fila-sub', text: 'sin stock cargado' });
 
-    return el('div', { class: 'producto-fila' }, [
+    /* Una banda oculta se lleva sus productos: la casilla de cada uno
+       queda sin efecto, así que se deshabilita en vez de dejarla
+       marcada mintiendo. Y no se le pone la clase de apagado a la fila,
+       que ya la está apagando el grupo entero. */
+    const bandaOculta = estado.ocultos.bandas.has(banda.id);
+    const oculto = estado.ocultos.productos.has(producto.id);
+
+    return el('div', { class: 'producto-fila' + (oculto && !bandaOculta ? ' esta-oculto' : '') }, [
       el('div', { class: 'producto-datos' }, [
         el('div', { class: 'producto-cabeza' }, [
           iconoTipo(producto.type),
@@ -237,9 +307,11 @@ export function montarVistaProductos(contenedor, { conRegistro = false, titulo =
       el('div', { class: 'fila-acciones' }, confirmando
         ? confirmacionInline((motivo) => eliminarProducto(banda, producto, motivo), { pedirMotivo: !!evento })
         : [
+            conVisibilidad ? casillaVisible('productos', producto.id, { deshabilitada: bandaOculta }) : null,
+            evento && oculto && !bandaOculta ? botonSumar('productos', producto.id) : null,
             el('button', { class: 'btn btn-sm', text: 'Editar', onclick: () => abrirEditarProducto(producto) }),
             el('button', { class: 'btn btn-sm', text: 'Eliminar', onclick: () => pedirConfirmar('producto', producto.id) }),
-          ]),
+          ].filter(Boolean)),
     ]);
   }
 
@@ -584,6 +656,18 @@ export function montarVistaProductos(contenedor, { conRegistro = false, titulo =
   }
 
   /* Los datos los pide quien monta la vista: el router al mostrar la
-     pantalla, o vista-apertura.js dentro de su propio refrescar(). */
-  return { refrescar };
+     pantalla, o vista-apertura.js dentro de su propio refrescar().
+
+     ocultos() es lo unico que sale para afuera, y solo lo usa la
+     apertura: que se lea desde aca y no se guarde solo es lo que
+     permite que esta vista no sepa nada de turnos abiertos ni de
+     eventos por abrir. Devuelve arreglos y no los Sets, para que quien
+     los reciba no pueda modificarle el estado por la espalda. */
+  return {
+    refrescar,
+    ocultos: () => ({
+      bandas: [...estado.ocultos.bandas],
+      productos: [...estado.ocultos.productos],
+    }),
+  };
 }

@@ -611,6 +611,47 @@ tocar. Se calcula al abrir el evento y **se congela ahí**.
   que es como se busca algo puntual. Es también la razón por la que el tono
   de banda no puede salir de la posición en pantalla (ver más abajo).
 
+**Qué se lleva a esta tocata (`Shift.hiddenBands` y `hiddenProducts`).**
+El catálogo es del sello y no de la noche: las mismas poleras van a una
+tocata, no van a la siguiente y vuelven a la de después. Al abrir se
+marca con una casilla qué bandas y qué productos van; el resto se queda
+en casa y no aparece en la caja.
+- **Visible es una propiedad del EVENTO, no del producto.** Por eso vive
+  en el `Shift`, al lado del `bandOrder` y del `openingStock`, y no como
+  un campo del `Product`. Un campo en el producto diría "esto ya no
+  existe", que es otra cosa y tiene su propio lugar (`active`).
+- **Se guarda lo OCULTO y no lo visible**, y la diferencia importa. Con
+  una lista de lo visible, un producto creado a mitad de evento no
+  estaría en ella y nacería invisible: habría que acordarse de sumarlo.
+  Con una de lo oculto, lo nuevo se ve. Y una lista vacía significa
+  "todo", así que los eventos anteriores a este cambio funcionan igual
+  sin migrar nada.
+- **Lo que no se lleva no entra al `openingStock`**, y de ahí cuelga todo
+  lo demás: no está en la caja, no se cuenta al cerrar y no sale en la
+  hoja de inventario. Pedir el conteo de unas poleras que quedaron en la
+  casa sería inventar un descuadre.
+- **Durante el evento solo se puede SUMAR, nunca sacar**
+  (`turnos.sumarAlEvento`, botón *Sumar al evento* en la pestaña
+  Inventario). Sacar algo a mitad de evento lo dejaría fuera del conteo
+  del cierre, así que un faltante se podría hacer desaparecer escondiendo
+  el producto — el agujero exacto que la bitácora existe para tapar. Lo
+  que se dejó fuera al abrir no se trajo; lo que se trajo se cuenta.
+  - Y sumar **no toca el `openingStock`**: eso es lo que se declaró al
+    abrir, y esto es una declaración posterior. Esa talla aparece con un
+    guión del lado de la apertura, igual que un producto creado esa misma
+    noche — que, mirado desde la caja, es exactamente lo que pasó.
+- **Es lo único que se escribe sin dejar operación en la bandeja.** El
+  servidor no tiene dónde ponerlo, y lo que sí le importa —qué se trajo—
+  ya viajó en el `openingStock` del `EVENTO_ABIERTO`. Hay que revisarlo
+  cuando el catálogo sincronice (Fase 3b).
+- **Los tonos no se recalculan sobre lo visible.** Se reparten en
+  `catalogo.arbol()`, sobre todas las bandas; si se repartieran después
+  de podar, esconder una banda le cambiaría el color a las demás.
+- La casilla dice **"Visible"** y es una casilla de verdad, no un botón
+  rotulado con un estado: un botón que dice "Visible" no aclara si eso es
+  lo que hay o lo que va a pasar al apretarlo. De paso vienen gratis el
+  teclado y el lector de pantalla.
+
 **El inventario de un evento se puede ver entero (`Shift.openingStock` y
 `closingStock`).** Cada evento fotografía el catálogo completo al abrir y
 guarda el conteo completo al cerrar. Las dos fotos existían desde el
@@ -833,7 +874,8 @@ js/bandas.js            dominio de bandas: reglas, validación, guarda de borrad
 js/productos.js         dominio de productos: slug único, borrado en cascada
 js/variantes.js         dominio de variantes: tallas y sincronización por grilla
 js/catalogo.js          arma el árbol bandas → productos → variantes (lo comparten
-                        la caja, el inventario, la apertura y el cierre)
+                        la caja, el inventario, la apertura y el cierre), y lo
+                        poda a lo que se lleva a un evento (soloVisibles)
 js/turnos.js            dominio de turnos: apertura, resumen, arqueo y cierre
 js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
 js/movimientos.js       bitácora: qué se tocó del catálogo durante un evento

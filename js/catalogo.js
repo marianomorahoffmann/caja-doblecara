@@ -61,6 +61,38 @@ export function aplanar(arbolCatalogo) {
   return filas;
 }
 
+/* El árbol podado a lo que se lleva a UN evento.
+   ------------------------------------------------------------
+   Un sello puede tener cinco bandas en el catálogo y llevar dos a la
+   tocata del sábado. Lo que no se lleva no tiene por qué estar en la
+   caja: cada botón de más es uno que hay que esquivar cobrando, con
+   gente esperando.
+
+   Se guarda lo OCULTO y no lo visible (Shift.hiddenBands y
+   hiddenProducts), y la diferencia importa. Con una lista de lo
+   visible, un producto creado a mitad de evento no estaría en ella y
+   nacería invisible —habría que acordarse de sumarlo—. Con una de lo
+   oculto, lo nuevo se ve, que es lo que uno espera de algo que acaba de
+   crear. Y una lista vacía significa "todo", así que los eventos de
+   antes de este cambio funcionan igual sin migrar nada.
+
+   Los tonos NO se recalculan acá: llegan repartidos desde arbol(),
+   sobre todas las bandas. Si se repartieran sobre las visibles,
+   esconder una banda le cambiaría el color a las demás, que es lo
+   contrario de lo que un color de identidad tiene que hacer. */
+export function soloVisibles(arbolCatalogo, turno) {
+  const ocultas = new Set(turno?.hiddenBands ?? []);
+  const ocultos = new Set(turno?.hiddenProducts ?? []);
+  if (ocultas.size === 0 && ocultos.size === 0) return arbolCatalogo;
+
+  return arbolCatalogo
+    .filter((banda) => !ocultas.has(banda.id))
+    .map((banda) => ({
+      ...banda,
+      productos: banda.productos.filter((p) => !ocultos.has(p.id)),
+    }));
+}
+
 // Atajo para cuando solo hace falta la lista plana.
 export async function variantesPlanas() {
   return aplanar(await arbol());

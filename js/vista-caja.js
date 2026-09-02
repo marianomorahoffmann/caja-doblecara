@@ -42,9 +42,13 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
   let porVariante = new Map(); // variantId -> { variante, producto, banda }
 
   async function refrescar() {
+    // Solo lo que se trajo a esta tocata (catalogo.soloVisibles): en la
+    // pantalla donde se cobra, un botón de más es uno que hay que
+    // esquivar con gente esperando.
+    const turno = await turnos.turnoAbierto();
     arbol = ordenarPorVolumen(
-      await catalogo.arbol(),
-      (await turnos.turnoAbierto())?.bandOrder,
+      catalogo.soloVisibles(await catalogo.arbol(), turno),
+      turno?.bandOrder,
     );
     // Índice plano para buscar los datos de una variante al vuelo (carrito).
     porVariante = catalogo.indexarPorVariante(arbol);
