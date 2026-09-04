@@ -20,7 +20,8 @@
 | Fase 3b · El catálogo **sube** | **hecha**, sin publicar |
 | Fase 3b · El catálogo **baja** | **hecha**, sin publicar |
 | Fase 3c · Los eventos **bajan** | **hecha**, sin publicar |
-| Fase 4 en adelante | sin empezar |
+| **Fase 4 · La cuenta es la dueña** | sin empezar — es el §11, y va **después** de publicar lo de arriba |
+| Fase 5 en adelante | sin empezar |
 
 > **Lo que falta correr en producción, en orden:** `sql/05`, `sql/06`
 > (Fase 2), `sql/07` (3a) y `sql/08` (3c). Los archivos van **antes** que
@@ -28,10 +29,24 @@
 > operaciones y no las aplica, y sin `sql/08` unirse a un evento trae el
 > catálogo entero, con lo que se dejó en casa adentro.
 
+> ## ⚠️ LEER EL §11 ANTES QUE NADA
+>
+> El modelo cambió: **la cuenta pasa a ser dueña de los datos, y el
+> equipo pasa a ser una réplica.** Son **cinco** decisiones invertidas,
+> listadas en el §11.2 — no todo el §4, aunque el cambio de tono se note
+> en todo. Nada de lo construido hasta la Fase 3 se tira, pero **esas
+> cinco hay que leerlas con el §11 al lado**, porque quedaron al revés.
+>
+> Lo que el §11 **no** toca: la condición del §1. Nada en el camino de
+> cobrar puede necesitar señal.
+
 **Cómo leerlo.** El §4 son las decisiones y el porqué de cada una; es lo que hay
 que consultar cuando algo del código no se entienda. El §6 es el orden en que se
 construye. Los §§7 a 10 son las consecuencias: cómo se prueba, qué se descartó,
-qué archivos ya escritos quedan desactualizados y qué falta decidir.
+qué archivos ya escritos quedan desactualizados y qué falta decidir. El
+**§11 es el giro a la cuenta**, acordado después de terminar la Fase 3, y
+manda sobre las cinco decisiones que enumera — no sobre el §1, que sigue
+arriba de todo.
 
 ---
 
@@ -54,12 +69,26 @@ qué archivos ya escritos quedan desactualizados y qué falta decidir.
 
 Y una condición que no se negocia:
 
-> **La app sigue funcionando offline.** Sin señal se vende igual, y lo que se
-> vendió sube solo cuando la señal vuelve. No se puede perder un registro por
-> una mala conexión.
+> **La mala señal no arruina un evento.** Sin señal se vende, se cobra, se
+> cierra y se imprime igual, y lo que se hizo sube solo cuando la señal vuelve.
+> No se puede perder un registro por una mala conexión.
 
-Todo lo que sigue está subordinado a esa frase. Cuando una decisión de diseño
-choque contra ella, gana ella.
+La regla concreta que sale de ahí, y que es la que se puede probar: **nada en
+el camino de cobrar puede necesitar señal.** Se abre la app con `?red=off`
+(§7), se cobra, se cierra y se imprime el informe. Eso tiene que pasar siempre.
+
+**Pero funcionar sin señal es la tolerancia, no el objetivo.** El objetivo es
+que **todos los eventos terminen en la cuenta**. Un evento que terminó y no
+subió no es un evento que salió bien: es una deuda, y la app tiene que decirlo
+en vez de dejarla callada en un contador del panel de Configuración.
+
+> **Esto se escribió al revés hasta el §11**, y conviene saberlo porque explica
+> el tono de todo lo que sigue. La condición decía *"la app sigue funcionando
+> offline"*, y agregaba que todo lo demás estaba subordinado a esa frase. Era
+> un proyecto offline con sincronización encima. Ahora es al revés (§11.1), y
+> lo que sobrevive intacto de aquella postura es el recuadro de arriba: no
+> porque el modo offline sea sagrado, sino porque una tocata en un sótano es
+> un miércoles cualquiera.
 
 ---
 
@@ -115,6 +144,11 @@ Veinticinco decisiones. Las tres que el resto da por sentadas son la **4.2**
 (viajan operaciones, no filas), la **4.11** (el aislamiento entre sellos es del
 servidor) y la **4.16** (sin stock se confirma, no se bloquea): si alguna se
 cae, hay que releer todo lo demás.
+
+Desde el §11 hay una cuarta, y no está en esta lista porque es más nueva que
+ella: **11.3.a**, la réplica obedece — cuando los datos difieren, gana el
+servidor. Cinco acuerdos de acá abajo quedaron invertidos por ella y están
+enumerados en el §11.2; cada uno lleva la nota en su lugar.
 
 | | Acuerdo |
 |---|---|
@@ -219,9 +253,22 @@ equipo instalado con la base vacía: sus datos siguen existiendo, pero en el
 origen viejo, invisibles para la app nueva.
 
 **Por qué después de la Fase 1.** Con los datos en el servidor, mudarse cuesta
-**un login por equipo**: entra al dominio nuevo, inicia sesión y se rehidrata
-solo. Antes de eso costaría restaurar el `.json` a mano en cada dispositivo. Es
-el momento más barato que va a existir.
+**un login por equipo** en vez de restaurar el `.json` a mano en cada
+dispositivo. Es el momento más barato que va a existir.
+
+> **Pero «se rehidrata solo» todavía no es cierto, y conviene saber cuánto.**
+> Lo que baja hoy es el **catálogo** (Fase 3b) y el **evento abierto** (3c).
+> Los eventos pasados **no bajan por ningún camino**: suben con el historial
+> y se quedan allá. Así que un equipo que cruza al dominio nuevo arranca
+> pudiendo vender —que es lo que importa— pero **sin su historia**, salvo que
+> alguien restaure el `.json`.
+>
+> La Fase 4 mejora la mitad visible: la pantalla principal lista los eventos
+> de la cuenta, así que la historia se **ve**. Abrir uno y leer sus ventas
+> sigue necesitando que ese evento esté en este equipo. Si el día de la
+> mudanza eso resulta caro, lo que falta es un endpoint que baje eventos
+> cerrados — y no está en ninguna fase, a propósito: hasta ahora nadie lo
+> necesitó.
 
 **Por qué igual conviene tener el dominio desde ya.** Hoy `algo.netlify.app` no
 es solo dónde vive la app: **es su identidad**. El día que haya que salir de
@@ -322,6 +369,13 @@ adelante el equipo funciona offline para siempre.
 **El límite está en la primera vez.** Un equipo nuevo necesita señal una vez,
 igual que para unirse a un evento (§4.15). Después, nunca más.
 
+**Y este acuerdo es la forma operativa de la condición del §1.** «Nada en el
+camino de cobrar puede necesitar señal» empieza acá: si la puerta consultara
+al servidor, todo lo que hay detrás heredaría esa dependencia. Por eso
+`sesion.hayToken()` lee IndexedDB y no toca la red, y por eso el §11 no lo
+tocó — es lo primero que habría que romper para volver la app dependiente de
+la conexión, y es justamente lo que no se hace.
+
 #### 4.11 El aislamiento por sello es una regla del servidor, no de la interfaz
 
 **Toda fila lleva su `sello_id`, y toda consulta filtra por el sello del
@@ -387,6 +441,15 @@ dispositivo y el respaldo `.json` los saca completos, sin depender de nadie.
 Lo que no existe —y por ahora no se construye— es un botón para llevarse la
 copia del servidor.
 
+> **El §11 sube la apuesta de este acuerdo, y de paso explica por qué la
+> réplica se queda.** Con la cuenta como dueña de los datos, «la cuenta se
+> desactiva» pasa a significar bastante más que antes. Lo que impide que eso
+> sea un rehén es exactamente la decisión 11.3.a: el equipo guarda una
+> **réplica completa**, indefinidamente. Un sello que se va conserva su
+> catálogo, sus eventos y sus ventas en su propio notebook, y el `.json` los
+> saca. La réplica no está ahí sólo para vender sin señal — también es lo
+> que hace que este acuerdo se pueda cumplir sin pedirle permiso a nadie.
+
 ### · El evento compartido
 
 #### 4.15 Uno abre el evento, el otro se une
@@ -411,6 +474,15 @@ número negativo.
 guarda `esperado`, `contado` y `diferencia` por talla. Un stock negativo cae
 solo en el lugar donde el proyecto ya decidió que las diferencias se ven en
 vez de taparse.
+
+**El §11 no lo toca, y conviene decirlo porque se puede leer al revés.** Que
+la réplica obedezca al servidor (11.3.a) **no** significa que el stock del
+servidor pueda negarse a cobrar. La jerarquía tiene tres escalones y el orden
+importa: manda **la pila que la persona tiene delante**, después el servidor,
+después este equipo. El servidor gana sobre la réplica cuando los dos
+recuerdan un número distinto; ninguno de los dos le gana a la mercadería que
+está sobre la mesa. Un acuerdo que autorizara a rechazar una venta porque el
+servidor dice cero sería este mismo acuerdo, dado vuelta.
 
 **Se aplica siempre, aunque haya un solo dispositivo.** Dos comportamientos
 distintos según cuántos equipos haya confunde justo cuando hay gente
@@ -552,20 +624,24 @@ No es opcional: el equipo B necesita saber qué productos hay para poder
 venderlos. Es lo que hace verdadera la frase "una cuenta carga los mismos
 eventos en varios dispositivos".
 
-**Si un equipo borra un producto y el otro lo estaba vendiendo, la venta vale.**
-De facto ocurrió: alguien pagó y se llevó algo. El borrado también se aplica —el
-producto queda dado de baja— y el descuento de stock se descarta, porque un
-producto borrado no tiene stock donde restar. Los dos hechos son ciertos y la
-bitácora los cuenta juntos: *"se dio de baja con 3 unidades"* y *"se vendió 1
-desde el celular a las 23:50"*.
+**Si un equipo archiva un producto y el otro lo estaba vendiendo, la venta
+vale y el stock se descuenta igual.** No hay nada que arbitrar: archivar es
+escribir `active` en false, así que la variante sigue existiendo con su stock
+y el delta de la venta se aplica sobre ella como sobre cualquier otra. Los dos
+hechos son ciertos, y son compatibles.
 
-La venta sobrevive sola gracias a los snapshots, y el código ya tolera que la
-variante haya desaparecido (`ventas.js:265`: si no existe, "no hay dónde
-devolver, y la anulación igual procede").
+> **Este acuerdo se simplificó solo cuando dejó de existir el borrado
+> (§11.3.b), y vale mostrar de dónde viene.** Decía que el descuento de stock
+> *se descartaba*, porque un producto borrado no tiene stock donde restar, y
+> que los dos hechos se leían juntos en la bitácora. Todo eso era necesario
+> mientras algo podía desaparecer del catálogo. Con la baja lógica no hay caso
+> raro que resolver: la fila está, el delta suma, y el único cambio es un
+> campo. Tres párrafos que se volvieron una frase.
 
-**No se construye nada para arbitrar este choque.** Es raro (ver la nota sobre
-la señal en §2), y cuando pasa, las dos personas están en la misma mesa y se
-hablan. Misma postura que §4.18 y §4.17: la app hace visible, no arbitra.
+Lo que sí se conserva es la red de abajo: la venta sobrevive sola gracias a los
+snapshots, y el código tolera que la variante no esté (`ventas.js:265`: si no
+existe, "no hay dónde devolver, y la anulación igual procede"). Eso cubre los
+datos viejos, de cuando el borrado existía.
 
 #### 4.21 El estreno sube todo el historial
 
@@ -597,6 +673,25 @@ cuántos eventos y cuántas ventas está por subir antes de apretar.
 Si falla a mitad, se reintenta sin miedo: la idempotencia por id (§5.1) hace
 que lo ya subido no se duplique.
 
+> **Dos frases de acá se invirtieron en el §11.3.e: «sube todo» y «una sola
+> vez por equipo».** La carga pasa a ser **por evento**, desde la pantalla
+> principal, con lo local etiquetado LOCAL y un botón por fila. El motivo es
+> el del §1: si el objetivo es que todos los eventos terminen en la cuenta,
+> subirlos tiene que ser algo que se pueda hacer de a uno y cuando se
+> quiera, no un rito de estreno que ocurre una vez y no vuelve.
+>
+> **Lo que sigue en pie es todo lo demás**, y es la mayor parte: sigue
+> siendo una importación en bloque y no un log de operaciones (un evento
+> cerrado es inmutable); sigue teniendo su endpoint aparte; los eventos los
+> importa cada equipo y el catálogo lo decide el servidor; y sigue yendo con
+> confirmación. Del lado del servidor no cambia nada — `importacion` ya
+> acumula con un upsert que suma, así que varias subidas chicas le dan lo
+> mismo que una grande.
+>
+> **Y `historial.js` pasa a ser transitorio** (§11.2): existe para rescatar
+> lo que se hizo antes de que hubiera cuenta. Desde que hay cuenta, un
+> evento sube solo por la bandeja de salida.
+
 #### 4.22 Restaurar un `.json` significa "este equipo está roto"
 
 Sobre una base ya sincronizada, `db.reemplazarTodo` es peligroso: o pisa lo
@@ -605,9 +700,27 @@ local con algo viejo, o —peor— empuja algo viejo al servidor.
 Queda reservado a reconstruir un equipo desde cero. Nunca es una forma de
 subir datos.
 
+> **Con la cuenta como dueña esto se vuelve más simple, no más complicado.**
+> Restaurar es rehacer la réplica, y una réplica se corrige sola: se restaura,
+> se drena lo que haya quedado en la bandeja y se baja el catálogo, que gana
+> (11.3.a). Lo que pisó de más se arregla en la primera bajada.
+>
+> Lo que **no** se arregla solo es lo que un `.json` puede arrastrar y el
+> servidor no puede corregir: operaciones viejas en la bandeja (por eso la
+> `outbox` no entra al respaldo, Fase 1a) y —desde 4b— eventos estampados con
+> **otro sello**. Restaurar en una máquina que está en otra cuenta es el mismo
+> caso que cambiar de cuenta, y se resuelve en el mismo lugar.
+
 #### 4.23 El respaldo automático a carpeta sobrevive
 
 Sin discusión. Es la red que funciona cuando el servidor no.
+
+**Lo que cambió con el §11 es su rango, no su existencia.** Era *la* red de
+seguridad; pasa a ser la segunda, detrás de la cuenta. Eso no lo debilita: lo
+vuelve más honesto. Una copia que vive en una carpeta de ese notebook es
+justamente la que sigue estando cuando el problema es la cuenta —suspendida,
+desactivada (§4.14) o sencillamente caída—, y una red de seguridad que depende
+de aquello contra lo que protege no es una red.
 
 #### 4.24 Un servidor muerto es una degradación, no un desastre
 
@@ -620,6 +733,18 @@ la carpeta. Se pierde la sincronización, nunca el evento.
 propósito.** La consecuencia concreta es que la Fase 3 no puede significar que
 el catálogo *deje* de vivir en el dispositivo. El servidor es donde los
 equipos se ponen de acuerdo, no donde están los datos.
+
+> **La segunda frase se invirtió en el §11.2, y la primera no.** La cuenta
+> pasó a ser la dueña de los datos y el equipo a guardar una réplica. Lo que
+> sigue en pie es todo lo demás de este acuerdo: con el servidor caído se
+> vende, se cierra, se imprime y se respalda, y eso se prueba a propósito.
+>
+> Lo que cambia es que **la degradación ahora vence**. Aguantar sin servidor
+> durante el evento es el diseño funcionando; seguir sin servidor una semana
+> después es una deuda, porque el objetivo pasó a ser que todos los eventos
+> terminen en la cuenta (§1). Antes esto no tenía continuación: un evento que
+> nunca subía era un evento que había salido bien. Ahora la app tiene que
+> decir que falta, y para eso está la etiqueta **LOCAL** del §11.3.e.
 
 **Sin cartel permanente.** El diagnóstico gana un chequeo ("el servidor
 responde") y ahí se lee, junto a los otros seis. Es la misma jurisprudencia de
@@ -662,6 +787,15 @@ a un evento, leída desde el celular.
 
 **Solo reportan los equipos con sesión iniciada.** Un contador de curiosos que
 abrieron la URL pública es ruido.
+
+> **Este acuerdo fue la primera grieta del modelo viejo, meses antes del
+> §11.** Está escrito arriba, en el §1: el punto 1 arrancó siendo *"que las
+> apps y las sesiones se reporten al servidor"* —un monitor de
+> instalaciones— y al desarmarlo apareció que lo que se quería mirar no era
+> el dispositivo sino **la cuenta**. Ahí el dispositivo pasó a ser plomería.
+> El §11 no hace más que llevar esa misma inversión desde lo que se *mira*
+> hasta dónde *viven* los datos. Vale saberlo: el giro no vino de afuera,
+> estaba adentro y tardó en llegar hasta el fondo.
 
 ---
 
@@ -1079,7 +1213,7 @@ operaciones. Donde no hay nada que escribir ese argumento no aplica —
 |---|---|
 | **El motor pregunta cada tanto, no le avisan** | Un temporizador cada quince segundos que mira si hay algo pendiente cuesta una consulta a IndexedDB. La alternativa —que `ventas.js` avise cuando escribe— haría que el dominio de las ventas conociera al de la sincronización, que es la clase de nudo que después no se desata |
 | **Se borra de la bandeja DESPUÉS de que el servidor confirma** | Si el proceso muere entre una cosa y la otra, esas operaciones se reenvían y allá se descartan por id. El orden es ese porque el error tolerable es subir dos veces; perder una venta no lo es |
-| **Un 400 traba la cola y lo dice; no descarta nada** | Significa que este equipo mandó algo que el servidor no acepta: un error nuestro, que no se arregla esperando. Descartar la operación sería perder una venta en silencio. Se deja trabada, el contador no baja y el panel explica por qué — un problema visible es mejor que un dato perdido |
+| **Un 400 traba la cola y lo dice; no descarta nada** | Significa que este equipo mandó algo que el servidor no acepta: un error nuestro, que no se arregla esperando. Descartar la operación sería perder una venta en silencio. Se deja trabada, el contador no baja y el panel explica por qué — un problema visible es mejor que un dato perdido. **Lo que el §11.3.a agrega es que trabada no puede ser el final**: una cola que no avanza es una verdad paralela viviendo en un notebook. Tiene que subir o descartarse con autoridad del servidor, y mientras tanto verse |
 | **Sin señal no es un error que se anuncie** | `ultimoError` queda en null y el punto es ámbar, no rojo. Es el estado normal de un evento, y es exactamente lo que esta app está hecha para aguantar |
 | **Cerrar sesión no revoca nada** | Es "este navegador se olvida de la cuenta". Revocar es una decisión del sello que se toma desde el panel y afecta a un equipo que capaz está en otra ciudad. Y no borra la bandeja: si quedaron ventas sin subir, siguen ahí |
 
@@ -1440,7 +1574,116 @@ evento* y queda cobrando en la misma caja — con el mismo efectivo
 inicial, la misma comisión, el mismo orden de bandas y sin los productos
 que se quedaron en casa.
 
-### Fase 4 · Dos cajas en el mismo evento
+### Fase 4 · La cuenta es la dueña
+
+El giro del §11, convertido en trabajo. Va **antes** que dos cajas en el
+mismo evento, y no por tamaño: mientras la pantalla principal siga
+mostrando lo que hay en este notebook, un evento que no subió no se ve en
+ningún lado, y esa es la deuda que el §1 ahora nombra como el problema
+central. Dos cajas cobrando a la vez sobre esa base sería construir el
+piso de arriba sin el de abajo.
+
+> **Antes de empezar, publicar la Fase 3.** Están sin publicar 3a, 3b y
+> 3c, y faltan `sql/05` a `sql/08` en producción (ver la tabla del
+> encabezado). Nada de lo que sigue debería construirse encima: alarga la
+> distancia entre lo que anda acá y lo que anda allá, que ya es de cuatro
+> archivos de SQL.
+>
+> Y **4a viaja EN esa publicación**, no después. Es la única tarea de esta
+> fase con una ventana que se cierra.
+
+**4a · Nada se borra.** La decisión 11.3.c, que hoy no se cumple: vaciar
+una talla la borra acá **y** en el servidor.
+
+- `js/variantes.js` deja de calcular `eliminar`; una casilla que se vacía
+  sobre una talla existente pasa a ser un delta hacia cero.
+- `js/operaciones.js`: `bajas` sale del payload de `VARIANTES`.
+- `servidor/aplicar.mjs` pierde su `delete from variante`, y **las
+  `bajas` que lleguen se ignoran en vez de rechazarse**: los notebooks se
+  actualizan a mano (`sw.js` no llama a `skipWaiting`), así que va a
+  seguir recibiéndolas de cajas viejas por semanas, y un rechazo trabaría
+  la cola de esos equipos (§5.1).
+- El `openingStock` y el conteo del cierre dejan afuera las tallas en
+  cero (`js/turnos.js`, `js/vista-cierre.js`) — la mitad de la decisión
+  que se ve en pantalla.
+
+**Por qué tiene que ir con la publicación de la Fase 3, y no un día
+después.** `sql/07` todavía no está corrido, así que en producción están
+**todas** las operaciones sin aplicar. El día que se corra, se drenan de
+una sentada. Si para entonces el aplicador ya ignora `bajas`, todos los
+borrados que están esperando en esa cola se drenan sin borrar nada: la
+transición sale gratis y no hay que migrar nada. En el orden inverso, ese
+mismo drenaje ejecuta los borrados viejos de golpe.
+
+**4b · El evento sabe de quién es.** El estampado de sello del §11.3.e,
+que es lo que le da dientes a «una vez cargados pertenecen única y
+exclusivamente a esa cuenta». Va temprano porque sin esto, cargar un
+evento desde la pantalla nueva sería una promesa escrita en un cartel.
+
+Es además la primera vez que un dato **local** lleva un `selloId`, y eso
+arrastra dos cosas que hay que decidir acá y no cuando aparezcan: qué
+pasa al restaurar un `.json` con eventos de otro sello adentro (§4.22), y
+qué pasa con el catálogo cuando un equipo con réplica de una cuenta entra
+a otra. El §11.3.e resuelve los eventos y deja el catálogo abierto.
+
+**4c · La lista de eventos de la cuenta.** `GET /api/eventos` pasa a
+saber listar, no solo devolver el abierto. El filtro por `cerrado_en is
+null` se queda para el caso «unirse» (Fase 3c), que sigue necesitándolo.
+
+Antes de escribirlo hay que resolver una duda de forma: **`/api/cuenta`
+ya devuelve los últimos eventos con lo vendido**. Dos endpoints que
+contestan lo mismo son dos que algún día contestan distinto — es el
+mismo criterio con el que el operador reusa `/api/cuenta` en vez de tener
+el suyo (Fase 2). Y hay un hueco abajo: las ventas de un evento cerrado
+**no bajan**, así que la pantalla va a listar eventos de la cuenta que
+este equipo no puede abrir. Qué se muestra al tocarlos es parte de 4d.
+
+**4d · La pantalla principal es la de la cuenta.** El entregable de la
+fase y lo que hace visible el cambio de modelo. `js/vista-eventos.js`
+mezcla la lista del servidor con la local, muestra una sola vez lo que
+está en las dos, etiqueta **LOCAL** lo que todavía no subió y ofrece
+cargarlo ahí mismo. `js/historial.js` se parte en «subir este evento» y
+queda documentado como transitorio.
+
+**La etiqueta LOCAL es permanente, no un residuo de la importación.** Un
+evento hecho sin señal es LOCAL hasta que sube, y esa es la forma en que
+la app dice lo que el §1 le exige decir: que hay una deuda. Que además
+sirva para rescatar los eventos anteriores a la cuenta es un uso más, y
+ese sí se termina.
+
+**Y hay una pregunta que 4d tiene que contestar y no puede esquivar:
+cómo termina un pendiente que no puede subir.** El §11.3.a dice que un
+cambio hecho offline sube o se descarta bajo autoridad del servidor, pero
+nunca se queda pendiente para siempre. Hoy hay tres formas de llegar a
+ese callejón —un 400 que traba la cola, un equipo revocado, y una bandeja
+sin vaciar cuando el equipo cambia de cuenta— y las tres terminan en una
+cola que no avanza y que nadie mira. Mostrarlas es de esta fase; **qué se
+hace con ellas hay que decidirlo acá**, porque es la pantalla donde se
+van a ver.
+
+**4e · La bitácora sin evento.** La decisión 11.3.d: `shiftId` opcional,
+y el registro se escribe también editando el catálogo entre eventos. No
+depende de nada de lo anterior, así que puede adelantarse si conviene.
+
+Lo que hay que resolver es **dónde se lee**: `movimientosDeTurno` busca
+por índice, y un índice de IndexedDB se saltea las filas con la clave en
+null — o sea que hoy un movimiento sin evento no aparecería en ninguna
+consulta que exista. Registrar sin poder leer es media función.
+
+**4f · La documentación se pone al día.** El proyecto explica sus
+decisiones en prosa, así que un cambio de modelo es un cambio de
+documentación, y es trabajo de verdad: los comentarios de cabecera de
+`js/catalogo-remoto.js`, `js/historial.js` y `servidor/aplicar.mjs`
+afirman el modelo viejo, y `CLAUDE.md` tiene varios párrafos escritos al
+revés. Va al final a propósito: escrita antes, describiría lo que se
+pensaba hacer y no lo que quedó.
+
+**Entregable:** se entra a la cuenta y aparecen **todos** los eventos del
+sello. Los que este equipo tiene y todavía no subió dicen LOCAL, y se
+cargan de a uno. Es el punto 1 del §1, esta vez desde la caja y con lo
+local incluido.
+
+### Fase 5 · Dos cajas en el mismo evento
 
 - Refresco cada ~30 s: bajar operaciones nuevas y aplicar deltas.
 - Confirmación al vender sin stock (§4.16).
@@ -1449,11 +1692,15 @@ que se quedaron en casa.
 
 **Entregable:** dos personas cobrando de la misma caja.
 
-### Fase 5 · Pulido
+### Fase 6 · Pulido
 
-- Revocar dispositivos desde el panel.
 - El informe distingue qué equipo registró cada venta.
 - Reabrir un evento con varios equipos.
+
+> **«Revocar dispositivos desde el panel» estaba acá y ya está hecho**, desde
+> la Fase 2c (`POST /api/operador-equipo`). Llegó antes de lo previsto porque
+> apareció el caso que lo justificaba —el equipo que se perdió, en un sello
+> con un solo notebook— y ese caso no podía esperar al pulido.
 
 ---
 
@@ -1506,7 +1753,7 @@ Con el motivo, para no volver sobre ellas.
 | **Código de emparejamiento de 6 dígitos** | Se prefirió el login clásico. El token por dispositivo conserva lo importante: no vence a mitad de evento y se revoca solo. |
 | **Bloquear la venta por falta de stock con varios equipos** | El número de la app deja de ser la verdad cuando hay dos cajas sobre la misma pila. Ver §4.16. |
 | **Permisos distintos por equipo** (uno que solo cobra, otro que además cierra) | Se quedó sin caso de uso. Entre §4.17 (anula quien cobró), §4.18 (el cierre avisa en vez de bloquear) y §4.15 (cualquiera abre o se une), no queda ninguna acción que un equipo deba tener y otro no. |
-| **Maquinaria para resolver un producto borrado que otro estaba vendiendo** | Es raro —la señal es del lugar, no del equipo (§2)— y cuando pasa, las dos personas están en la misma mesa. La regla alcanza: de facto ocurrió, la venta vale (§4.20). |
+| **Maquinaria para resolver un producto borrado que otro estaba vendiendo** | Descartada dos veces, y la segunda es definitiva: **ya no hay producto borrado**. Archivar escribe un campo y la variante sigue con su stock, así que la venta vale y el delta se aplica igual (§4.20, §11.3.b). No queda choque que arbitrar. |
 | **Un interruptor de modo sin conexión en pantalla** | Se resuelve con un parámetro en la URL que muere al recargar (§7). No hay nada que leer en pantalla ni forma de dejarlo prendido. |
 
 ---
@@ -1620,6 +1867,13 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
 
 **Sin decidir**
 
+> Las **8** y la **9** ya están resueltas y se quedan acá, tachadas y con su
+> número: se las cita por número desde el §11 y desde `CLAUDE.md`, y
+> renumerar la lista rompería esas referencias sin ganar nada. Que una
+> pregunta abierta se cierre es información, y las dos se cerraron de la
+> misma forma llamativa — descubriendo que la operación que había que
+> resolver no tenía que existir.
+
 2. **¿Cómo entra un sello nuevo?** Hoy la respuesta es "el operador crea la
    cuenta a mano" (§4.7). Con tres sellos alcanza; con quince deja de alcanzar.
 3. **Contraseña olvidada.** Sin servidor de correo, la única salida es que el
@@ -1661,21 +1915,324 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
    aunque no haya evento abierto — el agujero que la bitácora nunca pudo
    tapar, porque un `Movement` solo se escribe con un evento en curso.
 
-9. **Una talla vaciada en otro equipo no desaparece acá.** Lo dejó la
-   Fase 3b y es la contracara de que la fusión no borre nunca
-   (`js/catalogo-remoto.js`): el servidor borró esa variante, así que no
-   viene en la respuesta, y "no viene" es indistinguible de "nunca la
-   tuve". Vuelve a aparecer con su stock y hay que vaciarla de nuevo.
-   - **Por qué se aceptó igual:** la alternativa es borrar lo local que
-     el servidor no tiene, y ahí un equipo que todavía no subió su
-     historial perdería su catálogo entero. Perder stock en silencio es
-     lo único que esta app no puede hacer; una talla de más se ve y se
-     arregla en un click.
-   - **Y es angosto:** archivar un producto o una banda **sí** se
-     propaga, porque `active` es un campo y no una ausencia — y archivar
-     es la forma normal de sacar algo del catálogo desde que no se borra
-     nada.
-   - **Cómo se cerraría:** una lápida del lado del servidor (una fila que
-     dice "esta variante se borró y cuándo"), que es trabajo de la Fase
-     4, cuando dos cajas comparten un evento y la diferencia empieza a
-     costar plata.
+9. ~~**Una talla vaciada en otro equipo no desaparece acá.**~~ **Resuelta
+   en el §11, y sin construir la lápida que esta pregunta daba por
+   inevitable.** El problema lo dejó la Fase 3b y era la contracara de
+   que la fusión no borre nunca (`js/catalogo-remoto.js`): el servidor
+   borraba esa variante, así que no venía en la respuesta, y "no viene"
+   es indistinguible de "nunca la tuve". Volvía a aparecer con su stock y
+   había que vaciarla de nuevo.
+
+   La salida escrita acá era una **lápida** del lado del servidor —una
+   fila diciendo "esta variante se borró y cuándo"— para una fase futura
+   (la que entonces era la 4, hoy la 5). No hace falta: **el borrado, sencillamente, deja de existir**
+   (§11.3.c). La fila de una talla vaciada sobrevive con `stock: 0`, así
+   que vaciarla es un delta como cualquier otro y los dos equipos
+   convergen sin que nadie tenga que registrar una ausencia. Una lápida
+   es la forma de contar que algo ya no está; con la fila viva no hay
+   nada que contar.
+
+   Es la misma vuelta que dio la pregunta 8: se pedía maquinaria para
+   aplicar bien una operación, y la respuesta fue que esa operación no
+   tenía que existir.
+
+   - **Se cierra hacia adelante, no hacia atrás, y conviene saberlo.**
+     Las tallas que ya se borraron antes de este cambio siguen borradas
+     del servidor, así que la próxima bajada las va a resucitar con el
+     stock que tenían — **una última vez**. Se vacían de nuevo y no
+     vuelve a pasar. Sin esto anotado, el día que ocurra va a parecer que
+     el arreglo no funcionó.
+   - **Lo que ya era cierto y sigue siéndolo:** archivar un producto o
+     una banda **sí** se propaga, porque `active` es un campo y no una
+     ausencia — y archivar es la forma normal de sacar algo del catálogo
+     desde que no se borra nada que tenga historia (§11.3.b).
+
+---
+
+## 11. El giro a la cuenta
+
+> Acordado en conversación, después de terminar y probar la Fase 3 y
+> **antes** de publicarla. No invalida nada de lo construido: cambia
+> quién manda, no cómo viajan los datos.
+
+### 11.1 El reencuadre, en las palabras que lo dijeron
+
+> «La idea general de esta nueva versión de la aplicación es que ahora
+> funcione como **una app conectada a internet que tiene cierta
+> resiliencia a funcionar desconectada**. Es decir, que puedo atender un
+> evento offline con un solo dispositivo y estos se cargan
+> asincrónicamente cuando tenga internet.
+>
+> Mi mayor interés está en la sincronización. Hay que asumir que **lo que
+> se hace desde una caja se hace con responsabilidad y debe afectar a
+> todo**.
+>
+> Mi idea es hacer una **transición absoluta de lo local a lo online**.
+> Poder cargar los eventos a la cuenta es una función que quiero aplicar
+> ahora para no perder info importante de los eventos que se hicieron de
+> forma offline, pero en un futuro me gustaría que mi cuenta tuviera
+> todos mis eventos y no correrme la paja con los almacenamientos
+> locales.»
+
+Lo importante de la cita es el orden de las palabras: **conectada
+primero, resiliente después.** Hasta acá el proyecto era al revés —
+offline primero, sincronización encima — y esa inversión es la que hay
+que propagar.
+
+**Y la última frase no pide lo que parece pedir.** Leída rápido, *«no
+correrme la paja con los almacenamientos locales»* suena a que el
+almacenamiento local va a desaparecer, y no es eso: la réplica se queda
+entera y para siempre (11.3.a). Lo que pide son dos cosas, y las dos son
+de construcción, no de producto:
+
+1. **Que el servidor comande por sobre el almacenamiento, y no al
+   revés.** Cuando difieren, gana el servidor.
+2. **Que todo lo que toque el almacenamiento local sea simple.** Nada de
+   maquinaria de reconciliación del lado de la caja: las reglas viven en
+   el servidor, que es uno solo y se actualiza de una vez.
+
+Dicho de otra manera: lo que sobra no es el almacenamiento local, es
+**tener que pensar en él**.
+
+### 11.2 Qué queda al revés
+
+Cinco decisiones escritas más arriba pasan a estar invertidas. Se dejan
+en su lugar para que se entienda por qué el código actual es como es,
+pero **manda esto**:
+
+1. **§4.24 — «el servidor es donde los equipos se ponen de acuerdo, no
+   donde están los datos».** Se invierte. La cuenta es la dueña; el
+   equipo guarda una réplica.
+2. **`historial.js` deja de ser una función y pasa a ser una
+   TRANSICIÓN.** Existe para rescatar lo que se hizo offline antes de
+   que hubiera cuenta. Cuando ya no queden equipos con historial sin
+   subir, sobra.
+3. **La bajada del catálogo deja de ser «un botón y nada automático».**
+   Con la cuenta como dueña, sincronizar al entrar es lo esperable (ver
+   11.4, que matiza *cuándo*).
+4. **La pregunta 9 del §10 se cierra sin lápidas.** No hacen falta:
+   si la fila de una talla nunca se borra, «se vació» deja de ser
+   indistinguible de «nunca la tuve» y los dos equipos convergen a cero
+   como con cualquier otro delta (ver 11.3.c).
+5. **§4.21 — «sube todo», «una sola vez por equipo».** La carga del
+   historial pasa a ser **por evento** y repetible (11.3.e). El resto de
+   ese acuerdo queda intacto, y el servidor no se entera: `importacion`
+   ya acumula.
+
+Lo que **no** cambia, y sigue siendo el cimiento: la bandeja de salida
+escribe en la misma transacción que el dato, el stock viaja en deltas y
+lo demás en absolutos, y una venta no se pierde nunca.
+
+**Y hay un límite que este §11 no toca, aunque suene a que sí.** Lo que se
+invierte es **quién es dueño del dato**, no **si la app funciona sin
+señal**. La condición del §1 —nada en el camino de cobrar puede necesitar
+señal— sigue mandando por encima de todo lo que hay acá abajo, y no por
+inercia: una tocata en un sótano es un miércoles cualquiera, y la app se
+mide por lo que hace la peor noche, no la mejor.
+
+Dicho al revés, para que quede sin lugar a dudas: que la cuenta sea la
+dueña **no autoriza** a poner una llamada al servidor en el camino de
+cobrar, de cerrar o de imprimir. Autoriza a que el servidor gane cuando
+los datos difieren, y obliga a que la app diga cuándo un evento todavía
+no llegó allá.
+
+### 11.3 Las decisiones tomadas
+
+**a. El equipo guarda una réplica completa, y la réplica OBEDECE.**
+Catálogo, eventos viejos, ventas: todo sigue en IndexedDB y el equipo
+funciona solo por tiempo indefinido. **El cambio es de semántica, no de
+datos** — lo que hay guardado hoy es exactamente lo que va a haber
+guardado mañana. Lo que cambia es que cuando difieren, **gana el
+servidor**, y el equipo no discute.
+
+- **Y de ahí sale una regla de construcción, que es la mitad práctica de
+  esta decisión: todo lo que toque el almacenamiento local tiene que ser
+  simple.** Cuando una regla puede vivir en el cliente o en el servidor,
+  va al servidor. No es una preferencia de estilo: una regla que vive en
+  el cliente vive en *N* equipos con *N* versiones distintas —que se
+  actualizan a mano, cuando alguien aprieta el botón— y el que decide
+  tiene que ser uno solo. Es la misma jurisprudencia que ya ganó dos
+  veces en este documento: el aislamiento por sello es del servidor y no
+  de la pantalla (§4.11), y quién se queda con el catálogo en la
+  importación lo decide el endpoint y no el cliente (Fase 1e).
+- **Lo que el equipo sí decide, y no se le saca:** qué se vendió, qué se
+  cobró y qué se contó. Eso ocurre acá, sin señal, y sube. Obedecer es
+  sobre el **estado** —cómo quedó el catálogo, qué stock hay—, no sobre
+  los **hechos**, que no son de nadie más.
+- **Pero un hecho es soberano MIENTRAS VA EN CAMINO, no para siempre.**
+  Un cambio hecho offline tiene dos finales posibles: **sube**, o **se
+  descarta bajo la autoridad del servidor**. Lo que no puede es quedarse
+  pendiente indefinidamente, porque eso es exactamente una verdad
+  paralela viviendo en un notebook — el modelo viejo, con otro nombre.
+  - **Y el equipo nunca descarta por su cuenta.** Bajo esta decisión,
+    tirar algo también es del servidor: la caja no tiene autoridad para
+    decidir que una venta suya no cuenta. Eso mantiene intacta la promesa
+    que sostiene la app entera —una venta no se pierde nunca, y ninguna
+    se descarta en silencio (Fase 1d)— y a la vez cierra la puerta a que
+    «pendiente» sea un lugar donde las cosas se quedan a vivir.
+  - **Hay tres casos donde esto pasa de verdad**, y hoy ninguno está
+    resuelto: una operación que el servidor rechaza con un 400 y traba la
+    cola *indefinidamente*; un equipo revocado, cuyas operaciones no van
+    a subir nunca; y un equipo que cambia de cuenta con la bandeja sin
+    vaciar, cuyas operaciones son de la cuenta anterior y **no pueden**
+    subir a la nueva. Los tres terminan hoy en el mismo lugar: una cola
+    que no avanza y nadie mira.
+  - **De ahí que la etiqueta LOCAL no sea decorativa.** Es la forma en
+    que esa deuda se ve mientras existe. Un pendiente que no se muestra
+    es un pendiente que se vuelve permanente sin que nadie lo decida.
+- **La (b) es lo que hace segura a esta decisión, y vale verlo junto.**
+  Obedecer al servidor solo es inofensivo porque el servidor no borra
+  nada: lo peor que puede pasar es que llegue un archivado o un stock
+  distinto. Si obedecer pudiera significar perder un producto, haría
+  falta exactamente la maquinaria defensiva que hoy tiene
+  `js/catalogo-remoto.js` —funde y nunca reemplaza, por si este equipo
+  todavía no subió lo suyo—, que es la que sobra cuando nada se borra.
+  Las dos decisiones se sostienen entre sí.
+
+**b. Nada que tenga historia se borra. Nunca. En ningún lado.** Bandas,
+productos, eventos y ventas: la cuenta **no** puede ordenarle a un equipo
+que borre ninguno. Sacar algo de circulación es siempre **archivarlo**, y
+eso ya se propaga hoy porque `active` es un campo y no una ausencia.
+- **La regla es sobre lo que tiene identidad**, y conviene decir por qué
+  el corte cae ahí. Un producto es una cosa que se compara consigo misma
+  entre dos eventos —esa es toda la razón de que archivar exista (ver
+  `CLAUDE.md`)—, y una venta es un hecho que ocurrió. Una **talla**, en
+  cambio, es un casillero de un producto: no se compara con nada ni
+  cuenta ninguna historia propia. Por eso queda fuera, y la trata (c).
+- Esto **elimina** la necesidad de lápidas (`eliminada_en`) que el §10
+  daba por trabajo de una fase futura. No hay SQL nuevo por este lado.
+- Y confirma la regla que `js/catalogo-remoto.js` ya cumple: la fusión
+  suma y actualiza, jamás borra. Deja de ser un compromiso técnico y
+  pasa a ser regla del producto.
+
+**c. Una talla en CERO está fuera de juego, y eso es todo lo que hay que
+saber.** No hay dos estados que distinguir: la casilla vacía y el `0` son
+lo mismo, en la pantalla y en la cabeza de quien la mira. Una talla nace
+cuando alguien escribe un número mayor a cero, y se saca de juego
+vaciándola.
+- **Debajo, la fila sobrevive con `stock: 0`, y eso es plomería.** Hoy
+  `variantes.sincronizarTallas` la borra —y manda `bajas` para que el
+  servidor la borre también—, que es lo que causa el problema 9 del §10:
+  el otro equipo no puede distinguir «se vació» de «nunca la tuve», y la
+  resucita con su stock. Con la fila viva, vaciar es un delta como
+  cualquier otro y los dos equipos convergen a cero. **Nadie que use la
+  app tiene por qué enterarse de esta distinción.**
+- **Y una talla en cero no se lleva al evento.** No entra al
+  `openingStock` y no aparece en el conteo del cierre — igual que un
+  producto que se quedó en la casa. Sin esta parte, la fila que sobrevive
+  se convertiría en un renglón muerto pidiendo que alguien lo cuente,
+  cada noche, en cada producto que alguna vez tuvo esa talla.
+  - La que **sí** se llevó y se agotó vendiendo se queda en el conteo.
+    Confirmar ese cero es exactamente para lo que se cuenta.
+- De paso tapa un agujero que ya existía: hoy cambiar el tipo de un
+  producto a uno sin tallas puede borrar variantes **con unidades
+  adentro**, y por eso `productos.tipoConTallas` tiene la regla de «no se
+  colapsa nunca sobre tallas cargadas». Sin borrado, esa regla puede
+  aflojarse.
+- La contra, dicha entera: **una talla creada por error no se saca más**.
+  Queda en cero para siempre. Se acepta porque en cero no se ve en ningún
+  lado que importe — ni en la caja, ni en el evento, ni en el informe.
+
+**d. Reversibilidad: se REGISTRA, no se deshace.** Casi todo ya tiene su
+reverso en el dominio —una venta se anula, un evento se reabre, un
+producto archivado se recupera—. Lo que no lo tiene es editar **stock,
+precio o nombre**, que pisan el valor anterior.
+- La decisión es que la **bitácora se escriba SIEMPRE**, también editando
+  el catálogo entre eventos, con el antes y el después.
+- **No** se construye un botón de «Restaurar». Deshacer se hace a mano
+  volviendo a tipear el valor: el registro resuelve el problema real, que
+  es *no poder saber qué pasó*.
+- **Esto obliga a soltar un supuesto viejo:** hoy un `Movement` sólo
+  existe con un evento abierto (`conRegistro`), porque cuelga de un
+  `shiftId`. Para registrar siempre, la bitácora tiene que poder existir
+  **sin evento** — o sea, `shiftId` opcional. Es el agujero que el §10
+  pregunta 8 ya había dejado anotado.
+
+**e. La pantalla principal es la de la cuenta, con lo local etiquetado.**
+La decisión más grande, y la que hay que construir primero:
+
+> «Cuando uno carga una cuenta aparecen **todos los eventos de la
+> cuenta**, y los cargados en el equipo aparecen con una etiqueta de
+> **LOCAL** con la opción de cargarlos. Una vez cargados pertenecen
+> única y exclusivamente a esa cuenta.»
+
+Tres consecuencias que se dan por acordadas:
+- **La lista se arma mezclando dos fuentes**: los eventos del servidor y
+  los del equipo. Un evento que está en las dos se muestra una vez, sin
+  etiqueta.
+- **La carga es por evento, uno por uno.** El botón «subir todo el
+  historial» de `historial.js` se parte en una acción por fila.
+- **«Exclusivamente» tiene dientes.** Al subirse, el evento queda
+  estampado con su sello. Si ese equipo después inicia sesión en **otra**
+  cuenta, esos eventos no se pueden volver a subir allá.
+
+### 11.4 Cuándo baja el catálogo
+
+Queda pendiente de decidir con precisión, pero con una restricción dura
+ya identificada: **durante un evento abierto no puede bajar solo.** El
+stock que muestra la caja tiene que ser estable — una fusión a mitad de
+venta cambia unidades bajo el dedo de quien está cobrando. Fuera de un
+evento, bajar al entrar es lo correcto.
+
+### 11.5 Dónde vive el trabajo
+
+**En el §6, como Fase 4.** Acá no, y a propósito: el §6 se presenta como
+*el orden en que se construye*, así que una segunda lista de tareas en el
+§11 sería un roadmap paralelo — y el que un lector nuevo encuentra
+primero es siempre el otro.
+
+Lo que hay que saber para leer aquello:
+
+- **Los números son el orden en que conviene hacerlo.** Por eso la fase
+  nueva es la **4** y «dos cajas en el mismo evento» pasó a ser la **5**.
+  Va antes no por tamaño sino por dependencia: mientras la pantalla
+  principal muestre lo que hay en este notebook, un evento que no subió
+  no se ve en ningún lado, y ésa es la deuda que el §1 nombra como el
+  problema central. Dos cajas cobrando encima de eso es el piso de arriba
+  sin el de abajo.
+- **4a tiene una ventana que se cierra**, y es la única. El fin del
+  borrado de tallas tiene que viajar en la misma publicación que la Fase
+  3: cuando se corra `sql/07`, la cola entera de producción se drena de
+  una sentada, y con el aplicador viejo eso ejecuta todos los borrados
+  que están esperando.
+- **4e no depende de nada** y puede adelantarse si conviene.
+
+### 11.6 Lo que sigue pendiente y no cambió
+
+- **Publicar la Fase 3.** Sigue sin publicarse 3a, 3b y 3c, y faltan
+  `sql/05` a `sql/08` en producción (la tabla del encabezado lleva la
+  cuenta). Es la condición para empezar la Fase 4, y `4a` va adentro de
+  esa publicación.
+- **Dos cajas en el mismo evento** —hoy la Fase 5— sigue en pie tal como
+  está descrita, incluido el **cierre restringido**, que es el único
+  hueco medido de la Fase 3: después de que un equipo cierra, el otro
+  sigue con el evento abierto localmente y puede vender adentro, dejando
+  el arqueo del servidor desactualizado.
+
+### 11.7 Lo que este §11 dejó sin decidir
+
+Tres cosas, para que no se confundan con acuerdos:
+
+1. **Cuánto se simplifica `js/catalogo-remoto.js`.** Quién gana ya está
+   decidido —el servidor (11.3.a)—, pero ese archivo todavía tiene las
+   reglas defensivas del modelo viejo, escritas para un equipo que podía
+   tener razón contra el servidor. Con nada que se borre, varias sobran.
+   Cuáles exactamente es trabajo de 4a, con una excepción que se queda
+   igual: el choque de slug, que no es un desacuerdo de modelo sino un
+   índice único de IndexedDB.
+2. **Qué pasa al cambiar de cuenta**, que son dos preguntas y el 11.3.e
+   contesta una. La que contesta: los eventos ya subidos quedan
+   estampados y no se pueden volver a subir a otro sello. Las que no:
+   - **El catálogo y el stock.** Un equipo con la réplica de un sello que
+     inicia sesión en otro fundiría los dos sin borrar nada.
+   - **La bandeja sin vaciar.** Son operaciones de la cuenta anterior, y
+     no pueden subir a la nueva sin regalarle ventas ajenas. Es uno de
+     los tres casos del 11.3.a donde un pendiente no tiene forma de
+     terminar bien, y el único que se puede provocar sin que nada falle.
+
+   Las dos son trabajo de 4b.
+3. **Cuándo baja el catálogo**, con la precisión que el 11.4 todavía no
+   tiene. Y ahí hay una segunda restricción además de la del evento
+   abierto: no se puede bajar con la bandeja sin vaciar (Fase 3b), así
+   que «bajar al entrar» tiene que saber quedarse quieto cuando el equipo
+   viene de una noche sin señal.

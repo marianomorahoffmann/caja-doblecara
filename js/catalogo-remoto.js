@@ -32,7 +32,10 @@
    tuve". Vuelve a aparecer con su stock y hay que vaciarla de nuevo.
    Archivar un producto sí se propaga —'active' es un campo, no una
    ausencia— y archivar es la forma normal de sacar algo del catálogo,
-   así que el agujero es angosto. Se cierra de verdad en la Fase 4.
+   así que el agujero es angosto. Se cierra en la Fase 4a, y no con una
+   lápida del lado del servidor como se pensaba: vaciar una talla deja de
+   borrarla (§11.3.c), así que la fila sobrevive en cero y los dos equipos
+   convergen con un delta como con cualquier otro stock.
 
    ------------------------------------------------------------
    2. No se baja con la bandeja sin vaciar

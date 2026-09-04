@@ -20,7 +20,7 @@
    'creada_en' es el reloj del dispositivo que la generó, y dos relojes
    de dos notebooks no coinciden nunca. El orden oficial lo decide quien
    recibe (§5.1). Por eso la consulta ordena por 'seq' y no por otra
-   cosa: es lo único que en la Fase 4, con dos cajas mandando a la vez,
+   cosa: es lo único que en la Fase 5, con dos cajas mandando a la vez,
    va a seguir significando algo.
 
    ------------------------------------------------------------

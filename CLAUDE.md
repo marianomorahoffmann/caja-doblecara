@@ -2,6 +2,32 @@
 
 Punto de venta (POS) offline para vender merch en eventos del Colectivo Doblecara.
 
+> # ⚠️ EL MODELO CAMBIÓ — LEER `SINCRONIZACION.md` §11 PRIMERO
+>
+> La app deja de ser **offline-first con sincronización encima** y pasa a
+> ser **una app conectada con resiliencia offline**. La cuenta es dueña
+> de los datos; el equipo guarda una réplica.
+>
+> **Lo que eso NO autoriza**, porque es lo primero que se malinterpreta:
+> nada en el camino de cobrar, cerrar o imprimir puede necesitar señal.
+> Esa condición no se tocó y sigue arriba de todo (§1). Lo que cambió es
+> el objetivo: **que todos los eventos terminen en la cuenta**. Un evento
+> que terminó y no subió dejó de ser un final feliz y pasó a ser una
+> deuda que la app tiene que mostrar.
+>
+> Nada de lo construido se tira, y **la Fase 3 está terminada y probada**
+> (151/151). Las decisiones —réplica completa; no se borra nada que tenga
+> historia (bandas, productos, eventos, ventas); una talla en cero está
+> fuera de juego; la bitácora registra pero no deshace; y la pantalla
+> principal lista los eventos de la CUENTA con lo local etiquetado
+> «LOCAL»— están en el **§11 de `SINCRONIZACION.md`**.
+>
+> **El trabajo que sale de ahí es la Fase 4 del §6**, y va antes que «dos
+> cajas en el mismo evento», que pasó a ser la 5. **Antes de empezarla
+> hay que publicar la Fase 3** (faltan `sql/05` a `sql/08` en producción),
+> y la tarea `4a` —que vaciar una talla deje de borrarla— tiene que viajar
+> **en** esa publicación, no después.
+
 > **Se está construyendo la sincronización multidispositivo: ver
 > `SINCRONIZACION.md`.** Es el acuerdo de qué se va a construir y por qué (25
 > decisiones, con lo descartado y lo que falta decidir). Ya cambió una cosa de
@@ -20,8 +46,10 @@ Punto de venta (POS) offline para vender merch en eventos del Colectivo Doblecar
 Es una **PWA de archivos estáticos**: HTML, CSS y JavaScript sin build step,
 sin framework y sin dependencias de red en tiempo de ejecución.
 
-- **En el evento**: instalada como PWA en el notebook de la caja. Funciona
-  100% offline. No requiere Node, Python ni ningún runtime instalado.
+- **En el evento**: instalada como PWA en el notebook de la caja. Cobra,
+  cierra e imprime **sin señal** —esa es la condición dura (§1 de
+  `SINCRONIZACION.md`)— y lo que se hizo sube cuando la señal vuelve. No
+  requiere Node, Python ni ningún runtime instalado.
 - **En desarrollo**: hay que servirla por HTTP, porque los service workers
   y varias APIs del navegador están bloqueados en `file://`.
 
