@@ -44,6 +44,9 @@
 import * as db from './db.js';
 import * as turnos from './turnos.js';
 import * as operaciones from './operaciones.js';
+// Solo por el orden canónico de las tallas, para leer una bitácora (ver
+// masNuevoPrimero). No se le pide nada más.
+import * as variantes from './variantes.js';
 
 const STORE = db.STORES.MOVIMIENTOS;
 
@@ -229,7 +232,39 @@ export async function registrarEdicion({ shiftId, antes, despues, bandName, moti
    Lectura
    ------------------------------------------------------------ */
 
-const masNuevoPrimero = (lista) => lista.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+/* Cómo se lee una bitácora: lo último que se tocó, primero.
+
+   Con el desempate escrito, y no es de más. Las líneas de UN acto del
+   usuario comparten el createdAt —son un solo "Guardar"— así que ordenar
+   solo por fecha las deja empatadas, y ahí manda el orden en que las
+   devuelve IndexedDB, que es por id: un UUID al azar. Un alta salía con
+   su encabezado en el medio y sus tallas barajadas, y no era un detalle
+   de esta pantalla — pasaba desde siempre en la bitácora del evento,
+   donde se veía menos porque las líneas de un acto quedaban repartidas
+   entre las de los otros.
+
+   Empatados, manda el TIPO: primero lo que encabeza el acto (el alta o
+   la baja del producto), después lo que cambió de él, y al final el
+   detalle talla por talla — que a su vez va en el orden de siempre
+   (Única, XS→XXL) y no alfabético, donde la L cae antes que la S. */
+const PESO_TIPO = { ALTA: 0, BAJA: 0, NOMBRE: 1, PRECIO: 2, STOCK: 3 };
+const peso = (m) => PESO_TIPO[m.tipo] ?? 9;
+
+/* Las etiquetas en orden, sacadas de la misma lista que dibuja la grilla.
+   La bitácora guarda el snapshot de la ETIQUETA ("M", "Única") y no el
+   valor, así que no puede reusar el orden de listarVariantesDeProducto,
+   que ordena por 'size'. Es el mismo orden y sale del mismo lugar. */
+const ORDEN_TALLA = variantes.TALLAS.map(
+  (t) => variantes.etiquetaTalla(t.valor === '' ? null : t.valor));
+const puesto = (talla) => {
+  const i = ORDEN_TALLA.indexOf(talla);
+  return i === -1 ? 99 : i;   // una talla que ya no está en la lista, al final
+};
+
+const masNuevoPrimero = (lista) => lista.sort((a, b) =>
+  b.createdAt.localeCompare(a.createdAt)
+  || peso(a) - peso(b)
+  || puesto(a.talla) - puesto(b.talla));
 
 // Movimientos de un evento, del más reciente al más viejo: lo último
 // que se tocó es lo que uno viene a mirar.

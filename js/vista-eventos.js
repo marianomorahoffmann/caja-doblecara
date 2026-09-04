@@ -113,12 +113,42 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
 
   /* El motor de envío avisa cada vez que hace una pasada, o sea cada
      quince segundos. Repintar en cada una sería tirar abajo la pantalla
-     mientras alguien la lee. Solo interesa cuando CAMBIA lo que esta
-     pantalla muestra de él: si la cola está trabada y por qué. */
+     mientras alguien la lee. Solo interesan dos cosas de él, y las dos
+     cambian pocas veces. */
   envio.alCambiar(() => {
-    const antes = JSON.stringify(sinc.bloqueo ?? null);
+    const antes = sinc;
     sinc = envio.verEstado();
-    if (JSON.stringify(sinc.bloqueo ?? null) !== antes) pintar();
+
+    /* ACABA DE SUBIR ALGO. Es el momento exacto en que el servidor pasó
+       a saber más que la última vez que se le preguntó, y de esa
+       respuesta salen las etiquetas LOCAL de esta lista.
+
+       Sin esto pasa de verdad, y es el caso más común de todos: un
+       equipo que vendió sin señal arranca al día siguiente con
+       internet, /api/cuenta contesta ANTES de que la cola termine de
+       subir —son dos cosas en paralelo— y el evento de anoche aparece
+       con su LOCAL. Dos segundos después ya subió, y la etiqueta se
+       queda ahí hasta que alguien salga de la pantalla y vuelva. Una
+       etiqueta LOCAL que miente le saca el significado a las que no
+       mienten, que es todo lo que esta etiqueta tiene (§11.3.e).
+
+       Se mira 'ultimaSubida' y no el contador de pendientes, aunque lo
+       natural sea "pasó de faltar a no faltar". Ese contador arranca en
+       CERO: esta pantalla se monta antes de que el motor haga su primera
+       pasada (ver app.js), así que la transición nunca se ve desde acá y
+       la guarda no disparaba nunca. La fecha de la última subida no
+       tiene ese problema — arranca en null y cambia exactamente cuando
+       algo llegó al otro lado.
+
+       Cuesta una consulta por drenaje y no una cada quince segundos: las
+       pasadas que no suben nada no la mueven. */
+    if (sinc.ultimaSubida !== antes.ultimaSubida) {
+      preguntarPorLaCuenta();
+      return;
+    }
+
+    // Y si la cola está trabada, o dejó de estarlo (ver bloqueDeCola).
+    if (JSON.stringify(sinc.bloqueo ?? null) !== JSON.stringify(antes.bloqueo ?? null)) pintar();
   });
 
   async function refrescar() {
