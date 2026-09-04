@@ -15,20 +15,32 @@
 | §4.19 · La comisión al abrir | **hecho** — era útil por sí solo |
 | Fase 0 · Que exista un servidor | **hecha**, publicada |
 | Fase 1 · La cuenta existe y los datos suben | **hecha** (1a a 1g), publicada y en uso |
-| Fase 2 · El panel del operador | **hecha** (2a, 2b, 2c) y publicada, pero **falta correr `sql/05` y `sql/06` en producción**: hasta que estén, `/panel/` se sirve y no puede autenticar a nadie |
-| Fase 3a · El servidor aplica el log | **hecha**, sin publicar |
-| Fase 3b · El catálogo **sube** | **hecha**, sin publicar |
-| Fase 3b · El catálogo **baja** | **hecha**, sin publicar |
-| Fase 3c · Los eventos **bajan** | **hecha**, sin publicar |
-| Fase 4a · Nada se borra | **hecha**, sin publicar — viaja **en** la publicación de arriba, no después |
-| **Fase 4 · La cuenta es la dueña** (4b a 4f) | sin empezar — es el §11, y va **después** de publicar lo de arriba |
+| Fase 2 · El panel del operador | **hecha** (2a, 2b, 2c) y publicada, con `sql/05` y `sql/06` corridos |
+| Fase 3 · El catálogo y los eventos bajan | **hecha** (3a, 3b, 3c) y **publicada**, con `sql/07` y `sql/08` corridos |
+| Fase 4a · Nada se borra | **hecha**, SIN PUBLICAR — llegó un día tarde, ver abajo |
+| §10 pregunta 10 · El conteo del cierre sube | **hecha**, SIN PUBLICAR — apareció auditando el código contra este documento |
+| **Fase 4 · La cuenta es la dueña** (4b a 4f) | sin empezar — es el §11 |
 | Fase 5 en adelante | sin empezar |
 
-> **Lo que falta correr en producción, en orden:** `sql/05`, `sql/06`
-> (Fase 2), `sql/07` (3a) y `sql/08` (3c). Los archivos van **antes** que
-> el código que los necesita: sin `sql/07` el servidor acepta las
-> operaciones y no las aplica, y sin `sql/08` unirse a un evento trae el
-> catálogo entero, con lo que se dejó en casa adentro.
+> **El SQL está todo corrido.** `sql/01` a `sql/08` en producción, y no
+> hay ninguno esperando. Lo que sí quedó sin publicar es **código**: la
+> Fase 4a y el ajuste del conteo del cierre.
+
+> ### ⚠️ La 4a llegó un día tarde, y conviene saber qué pasó
+>
+> Estaba escrito que el fin del borrado de tallas tenía que viajar **en**
+> la publicación de la Fase 3, porque el día que se corriera `sql/07` la
+> cola entera de producción se iba a drenar de una sentada. Se publicó la
+> Fase 3 sin la 4a y se corrió `sql/07`, así que ese drenaje **ejecutó
+> todos los borrados de tallas que estaban esperando**.
+>
+> **No es grave y no hay nada que migrar**, pero deja una consecuencia
+> concreta: las tallas que se vaciaron antes de todo esto ya no están en
+> el servidor. La próxima bajada del catálogo va a resucitarlas con el
+> stock que tenían, **una vez** — se vacían de nuevo (ahora sí quedan en
+> cero) y no vuelve a pasar. Es exactamente el coletazo que el §10,
+> pregunta 9, dejó anotado; lo que cambió es que pasó de hipotético a
+> seguro.
 
 > ## ⚠️ LEER EL §11 ANTES QUE NADA
 >
@@ -356,7 +368,8 @@ internet, la caja no arranca. No hay código que lo salve — lo que lo salva es
 no publicar esa versión cerca de un evento.
 
 Y hay algo que ya juega a favor: **`sw.js` no llama a `skipWaiting()`**
-(línea 94, omisión deliberada). Una versión nueva se queda esperando hasta que
+al activarse — la omisión es deliberada y está comentada ahí (el único
+`skipWaiting` del archivo es el del botón "Actualizar"). Una versión nueva se queda esperando hasta que
 alguien apriete "Actualizar", así que la app **nunca se actualiza sola a mitad
 de un evento**. El riesgo no es una actualización sorpresa: es que alguien
 apriete el botón en mal momento.
@@ -514,7 +527,9 @@ no como un protagonista.
 **El bloqueo es absoluto, y deja un caso sin salida dentro de la app.** Si el
 equipo que cobró se queda sin batería y el cliente vuelve a devolver, esa venta
 no se puede anular: ni ahí ni después, porque anular tampoco existe en un
-evento cerrado (`piezas-evento.js:98`). La plata se devuelve a mano y el
+evento cerrado — el detalle de un evento pasado monta
+`piezas-evento.crearListaVentas` **sin** `alAnular`, y eso la deja en solo
+lectura (`js/vista-eventos.js`). La plata se devuelve a mano y el
 informe sigue mostrando la venta como vigente.
 
 Se acepta a sabiendas. Pero tiene una consecuencia que conviene anotar donde se
@@ -640,9 +655,9 @@ hechos son ciertos, y son compatibles.
 > campo. Tres párrafos que se volvieron una frase.
 
 Lo que sí se conserva es la red de abajo: la venta sobrevive sola gracias a los
-snapshots, y el código tolera que la variante no esté (`ventas.js:265`: si no
-existe, "no hay dónde devolver, y la anulación igual procede"). Eso cubre los
-datos viejos, de cuando el borrado existía.
+snapshots, y el código tolera que la variante no esté (`ventas.anularVenta`:
+si no existe, "no hay dónde devolver", y la anulación igual procede). Eso
+cubre los datos viejos, de cuando el borrado existía.
 
 #### 4.21 El estreno sube todo el historial
 
@@ -809,14 +824,21 @@ La pieza central es una sola tabla:
 ```
 operacion
   id          uuid        -- el que generó el cliente
-  cuenta_id   uuid
+  sello_id    uuid
   evento_id   uuid null   -- shiftId
   device_id   uuid
-  tipo        text        -- VENTA | ANULACION | STOCK_DELTA | PRECIO | ...
+  tipo        text        -- VENTA | ANULACION | VARIANTES | EVENTO_ABIERTO | ...
   payload     jsonb
   creada_en   timestamptz -- reloj del dispositivo
   seq         bigserial   -- orden del SERVIDOR
+  aplicada_en timestamptz -- null = todavía no se materializó (sql/07)
 ```
+
+> La lista de tipos no se repite acá: vive en `js/tipos-de-operacion.js`,
+> que cargan el navegador y el endpoint. Una lista copiada en un
+> comentario es una que algún día va a mentir — y este boceto ya lo hizo
+> dos veces, con un `cuenta_id` que en el esquema se llama `sello_id` y
+> con tipos (`STOCK_DELTA`, `PRECIO`) que se pensaron y no existieron.
 
 Dos propiedades hacen que todo lo demás sea fácil:
 
@@ -1584,15 +1606,16 @@ ningún lado, y esa es la deuda que el §1 ahora nombra como el problema
 central. Dos cajas cobrando a la vez sobre esa base sería construir el
 piso de arriba sin el de abajo.
 
-> **Antes de seguir, publicar la Fase 3.** Están sin publicar 3a, 3b y
-> 3c, y faltan `sql/05` a `sql/08` en producción (ver la tabla del
-> encabezado). Nada de lo que sigue debería construirse encima: alarga la
-> distancia entre lo que anda acá y lo que anda allá, que ya es de cuatro
-> archivos de SQL.
+> **La Fase 3 ya está publicada**, con `sql/01` a `sql/08` corridos. Lo
+> que quedó del otro lado del muro es la **4a**, que se hizo después de
+> esa publicación en vez de adentro (ver el encabezado): era la única
+> tarea de esta fase con una ventana que se cierra, y se cerró. La
+> consecuencia está medida y anotada — no bloquea nada de lo que sigue.
 >
-> **4a ya está hecha** y viaja EN esa publicación, no después. Era la
-> única tarea de esta fase con una ventana que se cierra, y por eso se
-> adelantó al resto.
+> Lo que sí conviene es **publicarla antes de seguir**, junto con el
+> ajuste del conteo del cierre (§10, pregunta 10). Las dos tocan el
+> stock, y cada día que la caja escribe contra un servidor que no las
+> tiene es un día más de deriva.
 
 **4a · Nada se borra. HECHA, sin publicar.** La decisión 11.3.c, que
 hasta acá no se cumplía: vaciar una talla la borraba acá **y** en el
@@ -1628,18 +1651,26 @@ servidor. Ya no se borra ninguna.
   contrario, y al lado hay una nueva: una `bajas` de una caja vieja se
   ignora y **no** traba la cola.
 
-**Por qué tenía que ir con la publicación de la Fase 3, y no un día
-después.** `sql/07` todavía no está corrido, así que en producción están
-**todas** las operaciones sin aplicar. El día que se corra, se drenan de
-una sentada. Como el aplicador ya ignora `bajas`, todos los borrados que
-están esperando en esa cola se van a drenar sin borrar nada: la
-transición sale gratis y no hay que migrar nada. En el orden inverso, ese
-mismo drenaje ejecutaría los borrados viejos de golpe.
+**Tenía que ir con la publicación de la Fase 3, y fue un día después.**
+El razonamiento era éste: hasta que `sql/07` no se corriera, en
+producción estaban **todas** las operaciones sin aplicar, y el día que se
+corriera se iban a drenar de una sentada. Con el aplicador nuevo, ese
+drenaje se llevaba puestos los borrados sin borrar nada y la transición
+salía gratis. En el orden inverso, ejecutaba los borrados viejos de
+golpe.
 
-**Lo que se arrastra, por única vez.** Las tallas que ya se borraron del
-servidor antes de esto no vuelven solas: la próxima bajada del catálogo
-las va a resucitar con el stock que tenían (§10, pregunta 9). Se vacían
-de nuevo y no vuelve a pasar.
+Pasó lo segundo. **Lo que costó, medido:** las tallas que se vaciaron
+antes de esto ya no están en el servidor, así que la próxima bajada del
+catálogo las va a resucitar con el stock que tenían (§10, pregunta 9).
+Se vacían de nuevo —ahora sí quedan en cero— y no vuelve a pasar. No hay
+nada que migrar y no queda ninguna operación trabada: los borrados se
+aplicaron y la cola siguió.
+
+**Lo que se aprende, para la próxima.** Una tarea con ventana no se
+anota en el roadmap: se hace antes de tocar el botón de publicar. La
+ventana de la 4a estuvo escrita en tres lugares de este documento y aun
+así se cerró — porque publicar y construir son dos gestos distintos, y
+el que se acuerda del documento es el segundo.
 
 **4b · El evento sabe de quién es.** El estampado de sello del §11.3.e,
 que es lo que le da dientes a «una vez cargados pertenecen única y
@@ -1893,12 +1924,15 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
 
 **Sin decidir**
 
-> Las **8** y la **9** ya están resueltas y se quedan acá, tachadas y con su
-> número: se las cita por número desde el §11 y desde `CLAUDE.md`, y
-> renumerar la lista rompería esas referencias sin ganar nada. Que una
-> pregunta abierta se cierre es información, y las dos se cerraron de la
-> misma forma llamativa — descubriendo que la operación que había que
-> resolver no tenía que existir.
+> Las **8**, la **9** y la **10** ya están resueltas y se quedan acá,
+> tachadas y con su número: se las cita por número desde el §11 y desde
+> `CLAUDE.md`, y renumerar la lista rompería esas referencias sin ganar
+> nada. Que una pregunta abierta se cierre es información.
+>
+> Las dos primeras se cerraron de la misma forma llamativa —descubriendo
+> que la operación que había que resolver no tenía que existir—; la
+> tercera al revés, descubriendo que faltaba una operación que nadie
+> había notado que faltara.
 
 2. **¿Cómo entra un sello nuevo?** Hoy la respuesta es "el operador crea la
    cuenta a mano" (§4.7). Con tres sellos alcanza; con quince deja de alcanzar.
@@ -1962,12 +1996,75 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
    aplicar bien una operación, y la respuesta fue que esa operación no
    tenía que existir.
 
+10. ~~**El conteo del cierre no le llega al stock del servidor.**~~
+    **Resuelta y construida, sin publicar.** Apareció revisando el
+    código contra este documento, y era el desacuerdo más grande que
+    quedaba entre los dos lados.
+
+    Al cerrar, `turnos.cerrarTurno` hace dos cosas: guarda el conteo y
+    **deja el stock de cada variante en lo CONTADO**, que es el punto de
+    partida real del próximo evento. Lo primero sube —`EVENTO_CERRADO`
+    lleva el `closingStock` entero y el servidor lo guarda en
+    `evento.stock_cierre`—; lo segundo **no sube por ningún camino**. Es
+    la única escritura de la app que no deja su operación en la bandeja,
+    y por eso se pasó por alto: no rompe el §4.5 a la vista, porque el
+    evento sí emite la suya.
+
+    El resultado es que la tabla `variante` del servidor se queda en lo
+    **esperado**, o sea en la suma de los deltas que le llegaron, y
+    difiere del equipo exactamente en la diferencia de cada talla. No se
+    corrige nunca, y cada evento la acumula.
+
+    **Hoy casi no se nota, y ahí está la trampa.** Con una sola caja que
+    nunca baja el catálogo, ese número no lo lee nadie más que el panel.
+    Muerde en los dos lugares hacia donde va el proyecto:
+
+    - **Cuando el catálogo baje al entrar** (§11.4), la fusión pisaría el
+      stock contado con el del servidor. Bajo la 11.3.a gana el servidor,
+      así que el conteo de anoche se descartaría en silencio — y contar
+      es lo único que la app le pide a una persona.
+    - **Con dos cajas** (Fase 5), la segunda arranca el evento siguiente
+      con un stock que nunca se cuadró.
+
+    **Se eligió la (a), y es lo que hay:** `cerrarTurno` emite un
+    `VARIANTES` con los deltas `contado − esperado` de las tallas que no
+    cuadraron, en la misma transacción que el cierre (§4.5). Una
+    operación por producto, que es la forma que esa operación ya tenía.
+    Las tallas que cuadran no mandan nada — un delta de cero no cuenta
+    ningún hecho, la misma regla que la 4a.
+
+    Es la maquinaria que ya existía: un delta y no un absoluto (§4.2), e
+    idempotente porque el aplicador marca `aplicada_en` en la misma
+    transacción. **No hizo falta ningún tipo nuevo ni ningún SQL.**
+
+    La (b) —que el servidor aplicara el `closingStock` como valores
+    absolutos— era la que había que no elegir: los absolutos se pisan
+    entre dos cajas. Sería el §4.2 al revés.
+
+    **Lo que se descartó y por qué:** un tipo propio (`CONTEO`) para que
+    el servidor pudiera distinguir un ajuste de conteo de un cambio de
+    stock cualquiera. Cuesta un tipo, una rama del aplicador y una
+    columna, y contesta una pregunta que todavía nadie hizo. El *por qué*
+    del ajuste ya está guardado igual, y con más detalle: el acta entera
+    del conteo viaja en `evento.stock_cierre`, talla por talla, con lo
+    esperado y lo contado al lado.
+
+    **Reabrir no lo deshace, y está bien así.** Reabrir descarta el
+    conteo (`closingStock` a null) pero **no** devuelve el stock a lo
+    esperado, ni acá ni allá: lo contado es lo que hay en la caja. Los
+    dos lados quedan diciendo lo mismo, que es todo lo que esta pregunta
+    pedía.
+
    - **Se cierra hacia adelante, no hacia atrás, y conviene saberlo.**
      Las tallas que ya se borraron antes de este cambio siguen borradas
      del servidor, así que la próxima bajada las va a resucitar con el
      stock que tenían — **una última vez**. Se vacían de nuevo y no
      vuelve a pasar. Sin esto anotado, el día que ocurra va a parecer que
      el arreglo no funcionó.
+     - Y son **más de las que iban a ser**: la 4a llegó un día tarde a
+       la publicación de la Fase 3, así que el drenaje de `sql/07`
+       ejecutó además todos los borrados que estaban esperando en la
+       cola. Está contado en el encabezado.
    - **Lo que ya era cierto y sigue siéndolo:** archivar un producto o
      una banda **sí** se propaga, porque `active` es un campo y no una
      ausencia — y archivar es la forma normal de sacar algo del catálogo
@@ -2200,6 +2297,15 @@ stock que muestra la caja tiene que ser estable — una fusión a mitad de
 venta cambia unidades bajo el dedo de quien está cobrando. Fuera de un
 evento, bajar al entrar es lo correcto.
 
+**Y eso ya vale para el botón de hoy, que no tiene ninguna guarda.**
+*Traer el catálogo del sello* se puede apretar con un evento abierto, y
+ahí pisa el stock contra el que se va a comparar el conteo del cierre:
+la diferencia que aparecería no sería un faltante sino un invento. La
+restricción de arriba está escrita para la bajada automática, pero el
+peligro no viene de que sea automática — viene de que sea a mitad de
+evento. Cuando se decida el *cuándo*, la guarda es la misma para los dos
+casos.
+
 ### 11.5 Dónde vive el trabajo
 
 **En el §6, como Fase 4.** Acá no, y a propósito: el §6 se presenta como
@@ -2216,19 +2322,19 @@ Lo que hay que saber para leer aquello:
   no se ve en ningún lado, y ésa es la deuda que el §1 nombra como el
   problema central. Dos cajas cobrando encima de eso es el piso de arriba
   sin el de abajo.
-- **4a tenía una ventana que se cierra**, y era la única: por eso se
-  hizo primero y ya está. El fin del borrado de tallas tiene que viajar
-  en la misma publicación que la Fase 3, porque cuando se corra `sql/07`
-  la cola entera de producción se drena de una sentada, y con el
-  aplicador viejo eso ejecutaría todos los borrados que están esperando.
+- **4a tenía una ventana que se cierra**, y era la única. Ya está
+  hecha, pero llegó un día tarde: la Fase 3 se publicó y `sql/07` se
+  corrió antes, así que ese drenaje ejecutó los borrados que estaban
+  esperando. El costo está medido en el §6 y en el encabezado; no
+  bloquea nada.
 - **4e no depende de nada** y puede adelantarse si conviene.
 
 ### 11.6 Lo que sigue pendiente y no cambió
 
-- **Publicar la Fase 3.** Sigue sin publicarse 3a, 3b y 3c, y faltan
-  `sql/05` a `sql/08` en producción (la tabla del encabezado lleva la
-  cuenta). Es la condición para seguir con la Fase 4, y `4a` —ya hecha—
-  va adentro de esa publicación.
+- ~~**Publicar la Fase 3.**~~ **Hecho**, con `sql/01` a `sql/08`
+  corridos. Lo que quedó sin publicar es la `4a` y el ajuste del conteo
+  del cierre (§10, pregunta 10), y conviene que salgan juntos antes de
+  seguir: las dos tocan el stock.
 - **Dos cajas en el mismo evento** —hoy la Fase 5— sigue en pie tal como
   está descrita, incluido el **cierre restringido**, que es el único
   hueco medido de la Fase 3: después de que un equipo cierra, el otro

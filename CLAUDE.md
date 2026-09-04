@@ -23,13 +23,14 @@ Punto de venta (POS) offline para vender merch en eventos del Colectivo Doblecar
 > «LOCAL»— están en el **§11 de `SINCRONIZACION.md`**.
 >
 > **El trabajo que sale de ahí es la Fase 4 del §6**, y va antes que «dos
-> cajas en el mismo evento», que pasó a ser la 5. **Antes de seguirla hay
-> que publicar la Fase 3** (faltan `sql/05` a `sql/08` en producción).
+> cajas en el mismo evento», que pasó a ser la 5. La Fase 3 **ya está
+> publicada**, con `sql/01` a `sql/08` corridos.
 >
-> La **`4a` ya está hecha** —vaciar una talla dejó de borrarla— y viaja
-> **en** esa misma publicación, no después: el día que se corra `sql/07`
-> la cola de producción se drena de una sentada, y con el aplicador viejo
-> eso ejecutaría todos los borrados que están esperando. De `4b` a `4f`
+> **Hay dos cosas hechas y SIN PUBLICAR, y las dos tocan el stock:** la
+> `4a` —vaciar una talla dejó de borrarla— y el ajuste del conteo del
+> cierre (§10, pregunta 10), que hasta ahora se quedaba en el equipo. La
+> `4a` tenía que viajar en la publicación de la Fase 3 y llegó un día
+> tarde; lo que costó está medido en el encabezado del §6. De `4b` a `4f`
 > siguen sin empezar.
 
 > **Se está construyendo la sincronización multidispositivo: ver
@@ -162,6 +163,16 @@ el servidor, y desde la Fase 3a el servidor la aplica.
   ese id no apuntaba a nada—, así que con el notebook muerto se podía
   reconstruir qué se vendió pero **no el arqueo**: faltaban el efectivo
   inicial, la comisión, el conteo y la diferencia.
+- **Y sube el AJUSTE DEL CONTEO**, que durante mucho tiempo no lo hizo.
+  Al cerrar, el stock de cada variante queda en lo **contado**; eso es
+  una escritura como cualquier otra y ahora deja su `VARIANTES` con los
+  deltas `contado − esperado` en la misma transacción. Antes solo subía
+  el *acta* del conteo (dentro de `EVENTO_CERRADO`), así que la tabla
+  `variante` del servidor se quedaba en lo **esperado** y la diferencia
+  de cada talla no se corregía nunca. Con una sola caja no se notaba;
+  el día que el catálogo baje al entrar, la fusión habría pisado el
+  conteo de anoche con el número viejo — y contar es lo único que la
+  app le pide a una persona. Es la pregunta 10 del §10.
 - **Y sube el CATÁLOGO** (`BANDA`, `PRODUCTO`, `VARIANTES`, Fase 3b).
   Van **sin `shiftId`**, porque el catálogo es del sello y no de una
   tocata: colgar una banda cargada un martes cualquiera del último
@@ -1187,7 +1198,7 @@ js/informe.js           informe del evento en PDF (window.print), por destinatar
 js/respaldo-auto.js     copia automática a una carpeta real, cada 15 minutos
 js/piezas-evento.js     la pantalla de un evento: sus bloques y cómo se arma
                         (la comparten la fase de venta y el detalle de uno pasado)
-js/diagnostico.js       los seis chequeos de "¿funciona sin internet?"
+js/diagnostico.js       los siete chequeos de "¿funciona sin internet?"
 js/vista-login.js       LA PUERTA — sin cuenta no se entra (§4.9)
 js/vista-eventos.js     FASE 1 — lista de eventos y detalle de uno pasado
 js/vista-apertura.js    FASE 1b — efectivo inicial y revisión del stock

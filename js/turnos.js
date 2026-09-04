@@ -242,7 +242,9 @@ export async function turnoAbierto() {
 
    Después de cerrar, el stock de cada variante queda en lo CONTADO, no en
    lo esperado: lo que hay en la caja es lo que hay, y ese es el punto de
-   partida real del próximo evento.
+   partida real del próximo evento. Y ese ajuste SUBE, como delta (ver
+   abajo): si se quedara acá, el servidor seguiría creyendo en lo
+   esperado para siempre.
 
    conteoFinal: [{ variantId, contado }]. */
 export async function cerrarTurno(id, { countedCash, conteoFinal = [] }) {
@@ -308,12 +310,52 @@ export async function cerrarTurno(id, { countedCash, conteoFinal = [] }) {
     cardFeePct: turno.cardFeePct ?? comisionTarjeta,
   };
 
-  // El evento cerrado, el stock ajustado y la operación entran juntos o
-  // no entran.
+  /* El evento cerrado, el stock ajustado y las operaciones entran juntos
+     o no entran.
+
+     LOS AJUSTES DEL CONTEO TAMBIÉN SUBEN, y durante mucho tiempo no lo
+     hicieron: era la única escritura de la app que no dejaba su
+     operación en la bandeja (§4.5). Costaba caro y en silencio. El
+     servidor guardaba el closingStock —el acta del conteo, en
+     'evento.stock_cierre'— pero su tabla 'variante' se quedaba en lo
+     ESPERADO, o sea en la suma de los deltas que le habían llegado. La
+     diferencia de cada talla no se corregía nunca y cada evento la
+     acumulaba.
+
+     Con una sola caja que nunca baja el catálogo eso no se nota, y ahí
+     estaba la trampa: el día que el catálogo baje al entrar (§11.4), la
+     fusión pisaría el stock contado con el del servidor —gana el
+     servidor, §11.3.a— y el conteo de anoche se descartaría en silencio.
+     Contar es lo único que esta app le pide a una persona.
+
+     Va como DELTA y no como el número contado, por el §4.2: un absoluto
+     se pisa entre dos cajas y un delta se suma. Y va agrupado por
+     producto porque así es la operación VARIANTES que ya existe; no hizo
+     falta un tipo nuevo.
+
+     Y se llama 'ajustesDeConteo' y no 'ajustes' porque este archivo ya
+     importa el módulo ajustes.js, que esta misma función usa unas líneas
+     más arriba para la comisión. Un const con ese nombre lo tapa en TODA
+     la función —la zona muerta del let/const empieza al principio del
+     bloque, no en la línea donde se declara—, así que cerrar un evento
+     tiraba "Cannot access 'ajustes' before initialization". */
+  const ajustesDeConteo = new Map();
+  for (const linea of closingStock) {
+    if (linea.diferencia === 0) continue;
+    const info = porId.get(linea.variantId);
+    const lista = ajustesDeConteo.get(info.productId) ?? [];
+    lista.push({ id: linea.variantId, delta: linea.diferencia });
+    ajustesDeConteo.set(info.productId, lista);
+  }
+
   await db.escribirLote([
     { store: STORE, guardar: [cerrado] },
     { store: db.STORES.VARIANTES, guardar: variantesActualizadas },
-    operaciones.paraLote([operaciones.deCierreDeEvento(cerrado)]),
+    operaciones.paraLote([
+      operaciones.deCierreDeEvento(cerrado),
+      ...[...ajustesDeConteo].map(([productId, deltas]) =>
+        operaciones.deVariantes({ productId, altas: [], deltas })),
+    ]),
   ]);
   return { turno: cerrado, resumen };
 }

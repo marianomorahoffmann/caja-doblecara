@@ -933,6 +933,19 @@ try {
     && cerrado?.diferencia === 0,
     JSON.stringify(cerrado));
 
+  /* Y lo que el cierre manda ADEMÁS del acta: el ajuste del conteo, como
+     delta. Durante mucho tiempo no viajaba, y la tabla 'variante' del
+     servidor se quedaba en lo esperado para siempre — la diferencia de
+     cada talla no se corregía nunca y cada evento la acumulaba (§10,
+     pregunta 10). El cliente lo arma en turnos.cerrarTurno: una
+     operación VARIANTES por producto, con 'contado − esperado' de las
+     tallas que no cuadraron. Las que cuadran no mandan nada. */
+  await mandar('VARIANTES', {
+    productId: productoId, altas: [], deltas: [{ id: varianteId, delta: -1 }],
+  });
+  comprobar('el ajuste del conteo mueve el stock del servidor',
+    (await stockDe(varianteId)) === 4, `hay ${await stockDe(varianteId)}`);
+
   await mandar('EVENTO_REABIERTO', { reabiertoEn: new Date().toISOString() });
 
   const [reabierto] = await sql`
