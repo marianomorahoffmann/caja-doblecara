@@ -73,10 +73,16 @@ export async function listarVariantesDeProducto(productId) {
    traducen esa grilla al almacén.
 
    El "mapa" que reciben es { valorTalla: cantidadEnTexto }, donde el
-   valorTalla '' es Única. Una casilla vacía significa "esta talla no
-   existe en el producto"; con un número (incluido 0) significa "existe
-   con ese stock". Así la misma grilla sirve para agregar una talla,
-   cambiarle el stock, o quitarla (dejándola en blanco).
+   valorTalla '' es Única. Una casilla vacía significa "esta talla está
+   fuera de juego"; con un número significa "existe con ese stock". Así
+   la misma grilla sirve para agregar una talla, cambiarle el stock, o
+   sacarla de juego (dejándola en blanco).
+
+   Vacía y 0 son LO MISMO, y nadie que use la app tiene por qué
+   distinguirlos (§11.3.c): una talla nace cuando alguien escribe un
+   número mayor a cero, y se saca de juego vaciándola. Que abajo la fila
+   sobreviva con stock 0 en vez de borrarse es plomería de la
+   sincronización, y está explicada en sincronizarTallas.
    ------------------------------------------------------------ */
 
 // Convierte el mapa de la grilla en un Map(size -> stock) solo con las
@@ -104,8 +110,8 @@ export function validarCantidades(mapa) {
 
 /* Deja las variantes del producto EXACTAMENTE como dice el mapa:
    crea las tallas nuevas, actualiza el stock de las que cambiaron, y
-   borra las que quedaron en blanco. Es idempotente: llamarla dos veces
-   con el mismo mapa deja el mismo resultado.
+   deja en CERO las que quedaron en blanco. Es idempotente: llamarla dos
+   veces con el mismo mapa deja el mismo resultado.
 
    Los cambios se JUNTAN primero y se escriben todos al final, en una sola
    transacción. Antes se escribían de a uno dentro del bucle, y cada uno
@@ -117,10 +123,10 @@ export function validarCantidades(mapa) {
 
    Y de acá sale también la operación que sube (Fase 3b), en esa misma
    transacción (§4.5). Se arma con lo que este cálculo YA sabe —qué
-   talla es nueva, cuál cambió y por cuánto, cuál se fue— porque
-   recalcularlo del otro lado obligaría al servidor a mirar el stock
-   anterior, que es justo lo que no puede hacer: entre que este equipo
-   leyó y el servidor aplica, otra caja pudo haber vendido. */
+   talla es nueva, y cuál cambió y por cuánto— porque recalcularlo del
+   otro lado obligaría al servidor a mirar el stock anterior, que es
+   justo lo que no puede hacer: entre que este equipo leyó y el servidor
+   aplica, otra caja pudo haber vendido. */
 export async function sincronizarTallas(productId, mapa) {
   const objetivo = parsearCantidades(mapa);
 
@@ -128,7 +134,6 @@ export async function sincronizarTallas(productId, mapa) {
   const porTalla = new Map(existentes.map((v) => [v.size ?? null, v]));
 
   const guardar = [];
-  const eliminar = [];
   const altas = [];
   const deltas = [];
 
@@ -151,19 +156,37 @@ export async function sincronizarTallas(productId, mapa) {
     }
   }
 
-  // Borrar las que existían pero ya no están en el objetivo.
+  /* Las que existían y ya no están en el objetivo: se VACÍAN, no se
+     borran (§11.3.c, Fase 4a).
+     ------------------------------------------------------------
+     Borrarlas dejaba un agujero que del otro lado no había forma de
+     tapar: el servidor borraba la fila, así que la variante no venía en
+     la bajada del catálogo, y "no viene" es indistinguible de "nunca la
+     tuve" — el otro equipo la resucitaba con su stock (§10, pregunta
+     9). Con la fila viva, vaciar una talla es un delta hacia cero como
+     cualquier otro y los dos equipos convergen solos, sin que nadie
+     tenga que registrar una ausencia.
+
+     Lo que se paga a cambio: una talla creada por error queda en cero
+     para siempre. Se acepta porque en cero no se ve en ningún lado que
+     importe — no entra al openingStock ni al conteo del cierre (ver
+     turnos.abrirTurno y vista-cierre.js). */
   for (const [size, variante] of porTalla) {
-    if (!objetivo.has(size)) eliminar.push(variante.id);
+    if (objetivo.has(size)) continue;
+    // Ya estaba fuera de juego: un delta de cero no cuenta ningún hecho.
+    if (variante.stock === 0) continue;
+    guardar.push({ ...variante, stock: 0 });
+    deltas.push({ id: variante.id, delta: -variante.stock });
   }
 
-  const lote = [{ store: STORE, guardar, eliminar }];
+  const lote = [{ store: STORE, guardar }];
 
   /* Sin cambios no hay operación. Esto se llama en cada "Guardar",
      también cuando solo se corrigió el precio, y una operación que no
      cuenta ningún hecho es una fila de más en las dos puntas. */
-  if (guardar.length > 0 || eliminar.length > 0) {
+  if (guardar.length > 0) {
     lote.push(operaciones.paraLote([
-      operaciones.deVariantes({ productId, altas, deltas, bajas: eliminar }),
+      operaciones.deVariantes({ productId, altas, deltas }),
     ]));
   }
 

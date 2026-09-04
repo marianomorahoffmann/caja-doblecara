@@ -20,7 +20,8 @@
 | Fase 3b · El catálogo **sube** | **hecha**, sin publicar |
 | Fase 3b · El catálogo **baja** | **hecha**, sin publicar |
 | Fase 3c · Los eventos **bajan** | **hecha**, sin publicar |
-| **Fase 4 · La cuenta es la dueña** | sin empezar — es el §11, y va **después** de publicar lo de arriba |
+| Fase 4a · Nada se borra | **hecha**, sin publicar — viaja **en** la publicación de arriba, no después |
+| **Fase 4 · La cuenta es la dueña** (4b a 4f) | sin empezar — es el §11, y va **después** de publicar lo de arriba |
 | Fase 5 en adelante | sin empezar |
 
 > **Lo que falta correr en producción, en orden:** `sql/05`, `sql/06`
@@ -1583,37 +1584,62 @@ ningún lado, y esa es la deuda que el §1 ahora nombra como el problema
 central. Dos cajas cobrando a la vez sobre esa base sería construir el
 piso de arriba sin el de abajo.
 
-> **Antes de empezar, publicar la Fase 3.** Están sin publicar 3a, 3b y
+> **Antes de seguir, publicar la Fase 3.** Están sin publicar 3a, 3b y
 > 3c, y faltan `sql/05` a `sql/08` en producción (ver la tabla del
 > encabezado). Nada de lo que sigue debería construirse encima: alarga la
 > distancia entre lo que anda acá y lo que anda allá, que ya es de cuatro
 > archivos de SQL.
 >
-> Y **4a viaja EN esa publicación**, no después. Es la única tarea de esta
-> fase con una ventana que se cierra.
+> **4a ya está hecha** y viaja EN esa publicación, no después. Era la
+> única tarea de esta fase con una ventana que se cierra, y por eso se
+> adelantó al resto.
 
-**4a · Nada se borra.** La decisión 11.3.c, que hoy no se cumple: vaciar
-una talla la borra acá **y** en el servidor.
+**4a · Nada se borra. HECHA, sin publicar.** La decisión 11.3.c, que
+hasta acá no se cumplía: vaciar una talla la borraba acá **y** en el
+servidor. Ya no se borra ninguna.
 
-- `js/variantes.js` deja de calcular `eliminar`; una casilla que se vacía
-  sobre una talla existente pasa a ser un delta hacia cero.
-- `js/operaciones.js`: `bajas` sale del payload de `VARIANTES`.
-- `servidor/aplicar.mjs` pierde su `delete from variante`, y **las
+- `js/variantes.js` dejó de calcular `eliminar`. Una casilla que se
+  vacía sobre una talla existente es un delta hacia cero, y la fila
+  sobrevive con `stock: 0`. Una talla que ya estaba en cero no genera
+  nada: un delta de cero no cuenta ningún hecho.
+- `js/operaciones.js`: `bajas` salió del payload de `VARIANTES`.
+- `servidor/aplicar.mjs` perdió su `delete from variante`, y **las
   `bajas` que lleguen se ignoran en vez de rechazarse**: los notebooks se
   actualizan a mano (`sw.js` no llama a `skipWaiting`), así que va a
   seguir recibiéndolas de cajas viejas por semanas, y un rechazo trabaría
   la cola de esos equipos (§5.1).
 - El `openingStock` y el conteo del cierre dejan afuera las tallas en
   cero (`js/turnos.js`, `js/vista-cierre.js`) — la mitad de la decisión
-  que se ve en pantalla.
+  que se ve en pantalla. Sin eso, cada producto arrastraría a cada noche
+  un renglón muerto por cada talla que alguna vez tuvo.
+  - **Y el conteo mira tres cosas, no una**, en `vista-cierre.soloEnJuego`:
+    tiene unidades ahora, o se trajo (está en el `openingStock`), o se
+    vendió esta noche. La tercera es la que salva lo que se creó o se
+    sumó con el evento ya abierto y se vendió entero: no está en la foto
+    de la apertura y quedó en cero, y aun así estuvo en la mesa. Sin
+    ella, un faltante suyo sería invisible.
+- `js/vista-productos.js` conserva la regla de «no se colapsa nunca
+  sobre tallas cargadas». La decisión 11.3.c decía que sin borrado podía
+  aflojarse, y no: lo que estaba en juego no era la fila sino el stock.
+  Colapsar la grilla sobre unas tallas con unidades adentro las vaciaría
+  igual, y las unidades se irían a cero por haber tocado un icono.
+- 152 comprobaciones en `probar-api.mjs`, 0 mal contra dev. La que
+  afirmaba que una talla vaciada dejaba de existir ahora afirma lo
+  contrario, y al lado hay una nueva: una `bajas` de una caja vieja se
+  ignora y **no** traba la cola.
 
-**Por qué tiene que ir con la publicación de la Fase 3, y no un día
+**Por qué tenía que ir con la publicación de la Fase 3, y no un día
 después.** `sql/07` todavía no está corrido, así que en producción están
 **todas** las operaciones sin aplicar. El día que se corra, se drenan de
-una sentada. Si para entonces el aplicador ya ignora `bajas`, todos los
-borrados que están esperando en esa cola se drenan sin borrar nada: la
+una sentada. Como el aplicador ya ignora `bajas`, todos los borrados que
+están esperando en esa cola se van a drenar sin borrar nada: la
 transición sale gratis y no hay que migrar nada. En el orden inverso, ese
-mismo drenaje ejecuta los borrados viejos de golpe.
+mismo drenaje ejecutaría los borrados viejos de golpe.
+
+**Lo que se arrastra, por única vez.** Las tallas que ya se borraron del
+servidor antes de esto no vuelven solas: la próxima bajada del catálogo
+las va a resucitar con el stock que tenían (§10, pregunta 9). Se vacían
+de nuevo y no vuelve a pasar.
 
 **4b · El evento sabe de quién es.** El estampado de sello del §11.3.e,
 que es lo que le da dientes a «una vez cargados pertenecen única y
@@ -1916,8 +1942,8 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
    tapar, porque un `Movement` solo se escribe con un evento en curso.
 
 9. ~~**Una talla vaciada en otro equipo no desaparece acá.**~~ **Resuelta
-   en el §11, y sin construir la lápida que esta pregunta daba por
-   inevitable.** El problema lo dejó la Fase 3b y era la contracara de
+   en el §11 y CONSTRUIDA en la Fase 4a, sin la lápida que esta pregunta
+   daba por inevitable.** El problema lo dejó la Fase 3b y era la contracara de
    que la fusión no borre nunca (`js/catalogo-remoto.js`): el servidor
    borraba esa variante, así que no venía en la respuesta, y "no viene"
    es indistinguible de "nunca la tuve". Volvía a aparecer con su stock y
@@ -2190,19 +2216,19 @@ Lo que hay que saber para leer aquello:
   no se ve en ningún lado, y ésa es la deuda que el §1 nombra como el
   problema central. Dos cajas cobrando encima de eso es el piso de arriba
   sin el de abajo.
-- **4a tiene una ventana que se cierra**, y es la única. El fin del
-  borrado de tallas tiene que viajar en la misma publicación que la Fase
-  3: cuando se corra `sql/07`, la cola entera de producción se drena de
-  una sentada, y con el aplicador viejo eso ejecuta todos los borrados
-  que están esperando.
+- **4a tenía una ventana que se cierra**, y era la única: por eso se
+  hizo primero y ya está. El fin del borrado de tallas tiene que viajar
+  en la misma publicación que la Fase 3, porque cuando se corra `sql/07`
+  la cola entera de producción se drena de una sentada, y con el
+  aplicador viejo eso ejecutaría todos los borrados que están esperando.
 - **4e no depende de nada** y puede adelantarse si conviene.
 
 ### 11.6 Lo que sigue pendiente y no cambió
 
 - **Publicar la Fase 3.** Sigue sin publicarse 3a, 3b y 3c, y faltan
   `sql/05` a `sql/08` en producción (la tabla del encabezado lleva la
-  cuenta). Es la condición para empezar la Fase 4, y `4a` va adentro de
-  esa publicación.
+  cuenta). Es la condición para seguir con la Fase 4, y `4a` —ya hecha—
+  va adentro de esa publicación.
 - **Dos cajas en el mismo evento** —hoy la Fase 5— sigue en pie tal como
   está descrita, incluido el **cierre restringido**, que es el único
   hueco medido de la Fase 3: después de que un equipo cierra, el otro
@@ -2213,13 +2239,25 @@ Lo que hay que saber para leer aquello:
 
 Tres cosas, para que no se confundan con acuerdos:
 
-1. **Cuánto se simplifica `js/catalogo-remoto.js`.** Quién gana ya está
-   decidido —el servidor (11.3.a)—, pero ese archivo todavía tiene las
-   reglas defensivas del modelo viejo, escritas para un equipo que podía
-   tener razón contra el servidor. Con nada que se borre, varias sobran.
-   Cuáles exactamente es trabajo de 4a, con una excepción que se queda
-   igual: el choque de slug, que no es un desacuerdo de modelo sino un
-   índice único de IndexedDB.
+1. ~~**Cuánto se simplifica `js/catalogo-remoto.js`.**~~ **Contestada al
+   hacer 4a, y la respuesta fue: nada.** La pregunta suponía que ese
+   archivo tenía reglas defensivas de más, escritas para un equipo que
+   podía tener razón contra el servidor. Miradas de a una, las cuatro se
+   quedan y ninguna por inercia:
+   - **Fundir y no reemplazar** dejó de ser un compromiso técnico y pasó
+     a ser regla del producto (11.3.b). Es, además, lo que hace segura a
+     la 11.3.a: obedecer al servidor solo es inofensivo porque el
+     servidor no borra nada.
+   - **No bajar con la bandeja sin vaciar** no es desconfianza: el stock
+     del servidor es la suma de los deltas que le llegaron, y los que no
+     subieron todavía no están en esa suma.
+   - **No pisar `createdAt`** es el ancla del tono de cada banda.
+   - **El choque de slug** ya estaba exceptuado acá: no es un desacuerdo
+     de modelo sino un índice único de IndexedDB.
+
+   Lo único que cambió es la prosa: la *contrapartida* que ese archivo
+   declaraba —una talla vaciada en otro equipo volvía a aparecer— dejó de
+   existir, porque ahora la fila viene en cero.
 2. **Qué pasa al cambiar de cuenta**, que son dos preguntas y el 11.3.e
    contesta una. La que contesta: los eventos ya subidos quedan
    estampados y no se pueden volver a subir a otro sello. Las que no:

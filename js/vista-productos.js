@@ -462,11 +462,15 @@ export function montarVistaProductos(contenedor, {
      tote— y sale más barato un enlace que un tipo nuevo por prenda.
 
      Y NO se colapsa sobre tallas cargadas. Una casilla vacía significa
-     "esta talla no existe" (variantes.sincronizarTallas la borra), así
-     que esconder unas tallas con unidades adentro las borraría al
-     guardar: el stock de un producto desaparecería por haber tocado el
-     icono equivocado, sin que nadie lo pidiera ni lo viera. Si las hay,
-     la grilla se queda abierta y el aviso dice qué hacer.
+     "esta talla está fuera de juego", y desde la Fase 4a eso ya no la
+     borra: la deja en cero (variantes.sincronizarTallas). La regla se
+     queda igual de dura, porque lo que estaba en juego no era la fila
+     sino el stock — esconder unas tallas con unidades adentro las
+     vaciaría al guardar, y las unidades de un producto se irían a cero
+     por haber tocado el icono equivocado, sin que nadie lo pidiera ni lo
+     viera. Se recuperan tecleando el número de nuevo, que es la forma en
+     que se deshace todo desde §11.3.d, pero primero hay que darse cuenta.
+     Si las hay, la grilla se queda abierta y el aviso dice qué hacer.
 
      Devuelve { nodo, leer, cambiarTipo }. leer() junta lo tipeado en un
      mapa { valorTalla: texto } con SOLO las casillas visibles, que es

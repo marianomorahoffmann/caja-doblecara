@@ -408,7 +408,7 @@ function sentenciasPara(sql, sello, fila) {
     }
 
     /* Las tallas, que son la única parte del catálogo que se mueve en
-       deltas. Las tres listas hacen tres cosas distintas y por eso viajan
+       deltas. Las dos listas hacen cosas distintas y por eso viajan
        separadas (ver operaciones.deVariantes). */
     case TIPOS.VARIANTES: {
       const producto = uuidONada(p.productId);
@@ -416,7 +416,6 @@ function sentenciasPara(sql, sello, fila) {
 
       const altas  = (Array.isArray(p.altas) ? p.altas : []).filter((v) => uuidONada(v?.id));
       const deltas = (Array.isArray(p.deltas) ? p.deltas : []).filter((v) => uuidONada(v?.id));
-      const bajas  = (Array.isArray(p.bajas) ? p.bajas : []).map(uuidONada).filter(Boolean);
 
       return [
         sql`
@@ -452,15 +451,20 @@ function sentenciasPara(sql, sello, fila) {
                    group by 1) d
            where v.id = d.id and v.sello_id = ${sello}`] : []),
 
-        /* Una talla que se vació en la grilla deja de existir, igual que
-           del lado del equipo. Las ventas que la mencionan no se
-           enteran: venta_item guarda el id sin foreign key y con sus
-           snapshots al lado, justamente para esto. */
-        ...(bajas.length ? [sql`
-          delete from variante
-           where sello_id = ${sello}
-             and id in (select x::uuid
-                          from jsonb_array_elements_text(${JSON.stringify(bajas)}::jsonb) as x)`] : []),
+        /* Y NO HAY BORRADO: esa ausencia es la Fase 4a. Una talla
+           que se vacía en la grilla llega como un delta hacia cero, no
+           como una baja: mientras la fila viva, "se vació" es
+           distinguible de "nunca la tuve" y los dos equipos convergen
+           (§11.3.c). Borrarla era lo que dejaba al otro equipo
+           resucitándola con su stock en cada bajada del catálogo.
+
+           Las 'bajas' que lleguen se IGNORAN, no se rechazan. Los
+           notebooks se actualizan a mano —sw.js no llama a skipWaiting—,
+           así que este servidor va a seguir recibiéndolas de cajas
+           viejas por semanas, y un rechazo trabaría la cola de esos
+           equipos para siempre (§5.1): se aplican en orden, y la que no
+           entra no deja pasar a las de atrás. Ignorarlas las deja
+           marcadas como aplicadas y la cola sigue. */
       ];
     }
 

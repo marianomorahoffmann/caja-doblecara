@@ -161,7 +161,7 @@ export const deProducto = (producto) => crear({
   payload: { producto },
 });
 
-/* Las tallas de un producto, partidas en las tres cosas distintas que
+/* Las tallas de un producto, partidas en las dos cosas distintas que
    pueden pasarle, porque el servidor las aplica distinto:
 
      altas  — variantes nuevas. Llevan su stock ENTERO, y eso está bien:
@@ -172,15 +172,22 @@ export const deProducto = (producto) => crear({
               suma da lo correcto sin importar el orden. Con el valor
               absoluto, la última en subir pisaría a la otra y se
               perdería media noche sin que nadie se entere.
-     bajas  — tallas que se vaciaron en la grilla. Una casilla en blanco
-              significa "esta talla no existe" (ver sincronizarTallas).
 
-   Los tres pueden venir vacíos; lo que no pasa es que la operación
+   Los dos pueden venir vacíos; lo que no pasa es que la operación
    exista sin ninguno, porque sincronizarTallas no la crea si no cambió
-   nada. */
-export const deVariantes = ({ productId, altas, deltas, bajas }) => crear({
+   nada.
+
+   HUBO UNA TERCERA, 'bajas', y su desaparición es la Fase 4a. Llevaba
+   las tallas que se habían vaciado en la grilla, para que el servidor
+   las borrara igual que el equipo. Ya no se borra ninguna: vaciar una
+   talla es un delta hacia cero (§11.3.c), que es lo que hace que dos
+   equipos converjan en vez de resucitársela uno al otro. El servidor
+   sigue aceptando el campo de las cajas que todavía no se actualizaron
+   —y lo ignora—, porque rechazarlo trabaría su cola (ver
+   servidor/aplicar.mjs). */
+export const deVariantes = ({ productId, altas, deltas }) => crear({
   tipo: TIPOS.VARIANTES,
-  payload: { productId, altas, deltas, bajas },
+  payload: { productId, altas, deltas },
 });
 
 /* ------------------------------------------------------------

@@ -26,16 +26,19 @@
    perder stock real por no haberlo subido todavía, y perder stock en
    silencio es la única cosa que esta app no puede hacer.
 
-   La contrapartida, dicha con todas las letras: una talla que se vació
-   en OTRO equipo no desaparece acá. El servidor la borró, así que no
-   viene en la respuesta, y "no viene" es indistinguible de "nunca la
-   tuve". Vuelve a aparecer con su stock y hay que vaciarla de nuevo.
-   Archivar un producto sí se propaga —'active' es un campo, no una
-   ausencia— y archivar es la forma normal de sacar algo del catálogo,
-   así que el agujero es angosto. Se cierra en la Fase 4a, y no con una
-   lápida del lado del servidor como se pensaba: vaciar una talla deja de
-   borrarla (§11.3.c), así que la fila sobrevive en cero y los dos equipos
-   convergen con un delta como con cualquier otro stock.
+   La contrapartida que esto tenía —una talla vaciada en OTRO equipo
+   volvía a aparecer acá con su stock, porque el servidor la borraba y
+   "no viene en la respuesta" es indistinguible de "nunca la tuve"— se
+   cerró en la Fase 4a, y no con una lápida del lado del servidor como se
+   pensaba: vaciar una talla dejó de borrarla (§11.3.c). La fila
+   sobrevive en cero, así que ahora SÍ viene, y los dos equipos convergen
+   con un delta como con cualquier otro stock. No hay ausencia que
+   registrar.
+
+   Queda un último coletazo, y conviene saberlo para no leerlo como una
+   falla: las tallas que se borraron ANTES de ese cambio no están en el
+   servidor, así que la próxima bajada las va a resucitar con el stock
+   que tenían — una vez. Se vacían de nuevo y no vuelve a pasar.
 
    ------------------------------------------------------------
    2. No se baja con la bandeja sin vaciar

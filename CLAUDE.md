@@ -23,10 +23,14 @@ Punto de venta (POS) offline para vender merch en eventos del Colectivo Doblecar
 > «LOCAL»— están en el **§11 de `SINCRONIZACION.md`**.
 >
 > **El trabajo que sale de ahí es la Fase 4 del §6**, y va antes que «dos
-> cajas en el mismo evento», que pasó a ser la 5. **Antes de empezarla
-> hay que publicar la Fase 3** (faltan `sql/05` a `sql/08` en producción),
-> y la tarea `4a` —que vaciar una talla deje de borrarla— tiene que viajar
-> **en** esa publicación, no después.
+> cajas en el mismo evento», que pasó a ser la 5. **Antes de seguirla hay
+> que publicar la Fase 3** (faltan `sql/05` a `sql/08` en producción).
+>
+> La **`4a` ya está hecha** —vaciar una talla dejó de borrarla— y viaja
+> **en** esa misma publicación, no después: el día que se corra `sql/07`
+> la cola de producción se drena de una sentada, y con el aplicador viejo
+> eso ejecutaría todos los borrados que están esperando. De `4b` a `4f`
+> siguen sin empezar.
 
 > **Se está construyendo la sincronización multidispositivo: ver
 > `SINCRONIZACION.md`.** Es el acuerdo de qué se va a construir y por qué (25
@@ -202,11 +206,13 @@ a tipear cuarenta poleras.
   subió —un equipo que todavía no importó su historial—, así que
   borrarla sería perder stock real en silencio, que es lo único que esta
   app no puede hacer.
-  - La contrapartida, dicha entera: una talla vaciada en **otro** equipo
-    vuelve a aparecer acá. El servidor la borró, y "no viene en la
-    respuesta" es indistinguible de "nunca la tuve". Archivar sí se
-    propaga —`active` es un campo, no una ausencia—, que es la forma
-    normal de sacar algo del catálogo. Queda anotado en §10.
+  - La contrapartida que tenía —una talla vaciada en **otro** equipo
+    volvía a aparecer acá, porque el servidor la borraba y "no viene en
+    la respuesta" es indistinguible de "nunca la tuve"— se cerró en la
+    Fase 4a: ya no se borra ninguna, así que la fila viene en cero y los
+    dos equipos convergen (ver más abajo). Archivar se propagaba desde
+    siempre —`active` es un campo, no una ausencia—, y sigue siendo la
+    forma normal de sacar algo del catálogo.
 - **No se baja con la bandeja sin vaciar, y es la condición dura.** El
   stock del servidor es la suma de los deltas que le llegaron; con
   operaciones sin subir esa suma no las incluye, y bajarla pisaría una
@@ -861,6 +867,41 @@ tallas y su stock— y **Recuperar** lo devuelve tal cual estaba.
   false). Para el servidor archivar no es un caso especial: es la misma
   fila con un campo distinto.
 
+**Una talla tampoco se borra: se vacía** (`SINCRONIZACION.md` §11.3.c,
+Fase 4a). Una casilla en blanco y un `0` son lo mismo, en la pantalla y
+en la cabeza de quien la mira: una talla nace cuando alguien escribe un
+número mayor a cero y se saca de juego vaciándola. Debajo, la fila
+sobrevive con `stock: 0`, y **nadie que use la app tiene por qué
+enterarse de esa distinción**.
+- **Es plomería de la sincronización, no una decisión de catálogo.**
+  Cuando `variantes.sincronizarTallas` la borraba, el servidor la
+  borraba también —y entonces no venía en la bajada del catálogo, que es
+  indistinguible de "nunca la tuve": el otro equipo la resucitaba con su
+  stock y había que vaciarla de nuevo. Con la fila viva, vaciar es un
+  delta hacia cero como cualquier otro y los dos equipos convergen
+  solos. Ahí murió la **lápida** que la pregunta 9 del §10 daba por
+  inevitable: no hay ninguna ausencia que registrar.
+- **Las `bajas` que sigan llegando se IGNORAN, no se rechazan.** Los
+  notebooks se actualizan a mano (`sw.js` no llama a `skipWaiting`), así
+  que el servidor va a seguir recibiéndolas de cajas viejas por semanas,
+  y un rechazo trabaría la cola de esos equipos para siempre — las
+  operaciones se aplican en orden.
+- **Una talla en cero no se lleva al evento.** No entra al
+  `openingStock` ni al conteo del cierre; sin eso, cada producto
+  arrastraría a cada noche un renglón muerto por cada talla que alguna
+  vez tuvo. La que **sí** se llevó y se agotó vendiendo se queda
+  —confirmar ese cero es exactamente para lo que se cuenta—, y también
+  lo que se creó o se sumó con el evento ya abierto y se vendió esa
+  misma noche (`vista-cierre.soloEnJuego`).
+- **Lo que se paga a cambio:** una talla creada por error queda en cero
+  para siempre. Se acepta porque en cero no se ve en ningún lado que
+  importe — ni en el evento, ni en el conteo, ni en el informe.
+- **Y hay un último coletazo, por única vez.** Las tallas borradas
+  *antes* de este cambio no están en el servidor, así que la próxima
+  bajada del catálogo las va a resucitar con el stock que tenían. Se
+  vacían de nuevo y no vuelve a pasar. Sin esto anotado, el día que
+  ocurra va a parecer que el arreglo no funcionó.
+
 **El tipo decide la forma del formulario (`productos.tipoConTallas`).**
 Cargar una polera y cargar un CD no son la misma operación: una tiene
 siete tallas y el otro tiene una cantidad. Hasta ahora los dos veían la
@@ -874,11 +915,13 @@ grilla entera.
   grilla igual: hay cosas con talla que no son poleras —un buzo, un
   tote— y sale más barato un enlace que inventar un tipo por prenda.
 - **No se colapsa nunca sobre tallas cargadas.** Una casilla vacía
-  significa "esta talla no existe" y `variantes.sincronizarTallas` la
-  borra, así que esconder unas tallas con unidades adentro las borraría
-  al guardar: el stock de una polera desaparecería por haberle tocado el
-  icono de CD, sin que nadie lo pidiera ni lo viera. Si las hay, la
-  grilla se queda abierta y el aviso dice qué hacer.
+  significa "esta talla está fuera de juego" y `variantes.sincronizarTallas`
+  la deja en cero (antes la borraba; ver la Fase 4a). La regla se queda
+  igual de dura porque lo que estaba en juego no era la fila sino el
+  stock: esconder unas tallas con unidades adentro las vaciaría al
+  guardar, y las unidades de una polera se irían a cero por haberle
+  tocado el icono de CD, sin que nadie lo pidiera ni lo viera. Si las
+  hay, la grilla se queda abierta y el aviso dice qué hacer.
 - **El selector avisa, no repinta.** Es la misma razón por la que el
   tipo no vive en el borrador: repintar la pantalla al elegir un icono
   perdería lo tecleado en el nombre y en las cantidades, que todavía no

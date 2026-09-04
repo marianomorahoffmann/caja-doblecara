@@ -120,7 +120,8 @@ export function tituloDe(turno) {
 
    Lo que queda fuera NO entra al openingStock: no se trajo, así que no
    hay nada que contar al cerrar. Esa es toda la razón por la que la
-   foto se saca DESPUÉS de podar el árbol y no antes. */
+   foto se saca DESPUÉS de podar el árbol y no antes. Con las tallas en
+   cero pasa lo mismo y por el mismo motivo (ver abajo). */
 export async function abrirTurno({
   openingFloat = 0, title = '', cardFeePct,
   hiddenBands = [], hiddenProducts = [],
@@ -138,8 +139,22 @@ export async function abrirTurno({
     ? await ajustes.leerUltimaComision()
     : ajustes.normalizarComision(cardFeePct);
 
+  /* La foto: el catálogo podado a lo que se lleva, y sin las tallas en
+     CERO. Una talla en cero está fuera de juego (§11.3.c) y no se lleva
+     a ningún lado, igual que un producto que se quedó en la casa: no
+     entra a la foto, así que no aparece en el conteo del cierre ni en la
+     hoja de inventario del informe.
+
+     Sin este filtro, desde la Fase 4a —donde vaciar una talla deja de
+     borrarla y la fila sobrevive en cero— cada producto arrastraría a
+     cada evento un renglón muerto por cada talla que alguna vez tuvo,
+     pidiendo que alguien lo cuente. La que sí se llevó y se agotó
+     vendiendo es otra cosa y se queda: confirmar ese cero es justamente
+     para lo que se cuenta. */
   const ocultos = { hiddenBands, hiddenProducts };
-  const inventario = catalogo.aplanar(catalogo.soloVisibles(await catalogo.arbol(), ocultos));
+  const inventario = catalogo
+    .aplanar(catalogo.soloVisibles(await catalogo.arbol(), ocultos))
+    .filter((v) => v.stock > 0);
   const bandOrder = await ordenHistoricoDeBandas();
   const openedAt = new Date();
 

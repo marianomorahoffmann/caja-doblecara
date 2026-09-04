@@ -1051,13 +1051,32 @@ try {
   comprobar('una venta y una edición de stock se componen sin pisarse',
     (await stockDe(varianteM)) === 13, `12 − 2 + 3 = 13, hay ${await stockDe(varianteM)}`);
 
-  await catalogar('VARIANTES', { productId: productoNuevo, altas: [], deltas: [], bajas: [varianteL] });
-  comprobar('una talla que se vació en la grilla deja de existir',
-    (await sql`select id from variante where id = ${varianteL}`).length === 0);
+  /* Vaciar una talla en la grilla ya no la borra de ningún lado: llega
+     como un delta hacia cero (Fase 4a, §11.3.c). Que la fila sobreviva
+     es lo que hace que el otro equipo pueda distinguir "se vació" de
+     "nunca la tuve" y no la resucite en la próxima bajada. */
+  await catalogar('VARIANTES', {
+    productId: productoNuevo, altas: [],
+    deltas: [{ id: varianteL, delta: -4 }],
+  });
+  comprobar('vaciar una talla la deja en CERO, no la borra',
+    (await stockDe(varianteL)) === 0,
+    `hay ${await stockDe(varianteL)}`);
 
-  comprobar('y las ventas que la mencionaban siguen enteras',
-    (await sql`select id from venta where id = ${ventaEntremedio}`).length === 1,
-    'venta_item guarda el id sin foreign key, con sus snapshots al lado');
+  /* Y una caja que todavía no se actualizó sigue mandando 'bajas'. Los
+     notebooks se actualizan a mano, así que van a llegar por semanas: se
+     ignoran, y sobre todo NO se rechazan. Un rechazo trabaría la cola de
+     ese equipo para siempre, porque las operaciones se aplican en orden
+     (§5.1). */
+  await catalogar('VARIANTES', {
+    productId: productoNuevo, altas: [], deltas: [], bajas: [varianteM],
+  });
+  comprobar('una baja de una caja vieja se ignora, no borra nada',
+    (await stockDe(varianteM)) === 13,
+    `hay ${await stockDe(varianteM)}`);
+
+  comprobar('y las ventas de esas tallas siguen enteras',
+    (await sql`select id from venta where id = ${ventaEntremedio}`).length === 1);
 
   const [{ pendientes3b }] = await sql`
     select count(*)::int as "pendientes3b" from operacion

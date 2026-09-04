@@ -19,6 +19,46 @@ import * as catalogo from './catalogo.js';
 import * as informe from './informe.js';
 import { filaStock } from './piezas-evento.js';
 
+/* El árbol del conteo: lo que se trajo, sin las tallas que están FUERA
+   DE JUEGO.
+   ------------------------------------------------------------
+   Desde la Fase 4a vaciar una talla ya no la borra: la fila sobrevive
+   con stock 0 para que los dos equipos converjan sin resucitarse la
+   talla el uno al otro (§11.3.c, ver variantes.sincronizarTallas). El
+   precio de eso, si nadie lo filtrara, sería una pantalla de cierre con
+   un renglón muerto por cada talla que cada producto tuvo alguna vez,
+   pidiendo que alguien las cuente todas las noches.
+
+   Una talla está en juego si pasa cualquiera de estas tres:
+
+     - tiene unidades ahora;
+     - se trajo a esta tocata (está en el openingStock), aunque se haya
+       agotado vendiendo — confirmar ese cero es justamente para lo que
+       se cuenta;
+     - se vendió esta noche, que es el caso de lo que se creó o se sumó
+       con el evento ya abierto: no está en la foto de la apertura y
+       puede haber quedado en cero, y aun así estuvo en la mesa.
+
+   Sin la tercera, un producto que llegó a mitad de evento y se vendió
+   entero no se contaría, y un faltante suyo sería invisible: el agujero
+   exacto que la bitácora existe para tapar (ver movimientos.js). */
+function soloEnJuego(arbolCatalogo, turno, resumen) {
+  const traidas = new Set((turno?.openingStock ?? []).map((s) => s.variantId));
+  const vendidas = new Set(
+    (resumen?.todas ?? []).flatMap((v) => (v.items ?? []).map((i) => i.variantId)),
+  );
+  const enJuego = (v) => v.stock > 0 || traidas.has(v.id) || vendidas.has(v.id);
+
+  return arbolCatalogo
+    .map((banda) => ({
+      ...banda,
+      productos: banda.productos
+        .map((producto) => ({ ...producto, variantes: producto.variantes.filter(enJuego) }))
+        .filter((producto) => producto.variantes.length > 0),
+    }))
+    .filter((banda) => banda.productos.length > 0);
+}
+
 export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
   const estado = {
     conteoMonto: '',
@@ -43,9 +83,9 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
     resumen = turno ? await turnos.resumenTurno(turno) : null;
     /* Se cuenta lo que se trajo, no el catálogo entero: pedir el conteo
        de unas poleras que quedaron en casa sería inventar un descuadre.
-       Es la contracara del openingStock, que se fotografía con el mismo
-       filtro (ver turnos.abrirTurno). */
-    arbol = catalogo.soloVisibles(await catalogo.arbol(), turno);
+       Es la contracara del openingStock, que se fotografía con los mismos
+       dos filtros (ver turnos.abrirTurno y soloEnJuego, acá arriba). */
+    arbol = soloEnJuego(catalogo.soloVisibles(await catalogo.arbol(), turno), turno, resumen);
     planas = catalogo.aplanar(arbol);
     pintar();
   }
