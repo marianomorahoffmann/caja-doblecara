@@ -26,6 +26,7 @@ import * as movimientos from './movimientos.js';
 import * as ajustes from './ajustes.js';
 import * as turnos from './turnos.js';
 import * as bandas from './bandas.js';
+import * as dispositivo from './dispositivo.js';
 
 /* Clase con el tono de una banda, para pintarla del mismo color que en
    la caja. Estos bloques trabajan sobre snapshots —una venta o un
@@ -376,6 +377,30 @@ export function bloqueEfectivo(turno, resumen) {
    lectura — que es como se ve un evento ya cerrado.
 
    'alCambiar' es el aviso a la pantalla de que hay que repintar.
+
+   ------------------------------------------------------------
+   TODOS VEN TODAS; ANULA EL EQUIPO QUE COBRÓ (§4.17)
+   ------------------------------------------------------------
+   Con dos cajas en el mismo evento, la lista muestra el historial
+   completo y cada línea lleva la marca de quién la registró. Las dos
+   cosas van juntas y ninguna sirve sola: ver todo es lo que hace que el
+   evento sea uno solo —cualquiera puede contestar "sí, eso se cobró a
+   las 23:40"—, y anular solo lo propio es lo que evita que alguien
+   devuelva plata de un cobro que no hizo, con un cajón que no está
+   mirando.
+
+   La marca va como TEXTO y nunca como color. En esta app una sola
+   familia recibe tono propio, las bandas; si los equipos también
+   tuvieran color, "color = banda" dejaría de significar algo.
+
+   Y solo aparece cuando hay más de un equipo en la lista. Con una caja
+   sola, repetir cuarenta veces el nombre del único notebook que hay es
+   ruido — la marca contesta una pregunta que nadie se está haciendo.
+
+   El bloqueo es absoluto y deja un caso sin salida: si el equipo que
+   cobró se quedó sin batería y el cliente vuelve a devolver, esa venta
+   no se puede anular desde acá. Se acepta a sabiendas; la plata se
+   devuelve a mano (§4.17).
    ------------------------------------------------------------ */
 export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
   const estado = {
@@ -392,7 +417,19 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
 
   const soloLectura = alAnular === null;
 
-  function nodo(resumen) {
+  /* Quién es este equipo, y si hace falta decirlo. Se guardan al pintar
+     porque fila() los mira una vez por venta y no tiene sentido
+     recalcular lo mismo cuarenta veces. */
+  let esteEquipo = null;
+  let variosEquipos = false;
+
+  function nodo(resumen, opciones = {}) {
+    esteEquipo = opciones.esteEquipo ?? null;
+    /* Un evento tiene más de un equipo si alguna venta vino marcada con
+       otro. Las ventas viejas no tienen marca —son de antes del §4.17—
+       y no cuentan como un equipo distinto: son de éste. */
+    variosEquipos = resumen.todas.some((v) => v.deviceId && v.deviceId !== esteEquipo);
+
     if (resumen.todas.length === 0) {
       return el('div', { class: 'tarjeta bloque' }, [
         el('h3', { class: 'form-titulo', text: 'Ventas' }),
@@ -425,6 +462,11 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
 
     const esError = ventas.esErrorDeRegistro(venta);
 
+    /* Una venta sin marca es de este equipo: son las anteriores al
+       §4.17 y las de un sello con una sola caja. Leerlas como ajenas
+       dejaría sin botón de anular a todo lo que se vendió hasta hoy. */
+    const propia = !venta.deviceId || venta.deviceId === esteEquipo;
+
     return el('li', { class: `venta-item${venta.voidedAt ? ' anulada' : ''}${anulando ? ' anulando' : ''}` }, [
       el('div', { class: 'venta-fila' }, [
         el('button', {
@@ -442,6 +484,12 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
               el('span', { class: 'precio venta-monto', text: formatearCLP(venta.total) }),
             ]),
             el('span', { class: 'fila-sub', text: medios }),
+            /* La marca del equipo, cuando hay más de uno. Va en el
+               renglón chico, con los medios de pago: es un dato de
+               contexto y no el protagonista de la fila. */
+            variosEquipos
+              ? el('span', { class: 'fila-sub venta-equipo', text: propia ? 'Este equipo' : (venta.deviceName || 'Otro equipo') })
+              : null,
             (venta.refunds ?? []).length
               ? el('span', { class: 'fila-sub', text: 'Devuelto: ' + venta.refunds.map((r) => `${ventas.etiquetaPago(r.method)} ${formatearCLP(r.amount)}`).join(' · ') })
               : null,
@@ -456,7 +504,11 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
            que la venta nunca ocurrió. */
         venta.voidedAt
           ? el('span', { class: 'chip chip-anulada', text: esError ? 'Por error' : 'Devuelta' })
-          : (soloLectura || anulando ? null : el('button', {
+          /* Sin botón en las ajenas, y sin nada en su lugar: un botón
+             apagado invitaría a apretarlo y a buscar por qué no anda.
+             Lo que explica el hueco es la marca del renglón de arriba —
+             esta venta la cobró otra caja, así que se anula allá. */
+          : (soloLectura || anulando || !propia ? null : el('button', {
               class: 'btn btn-sm', text: 'Anular',
               onclick: () => { reiniciar(); estado.anulandoId = venta.id; alCambiar(); },
             })),
@@ -693,6 +745,14 @@ export async function cargarEvento(turno) {
     // La que rige para este evento: la suya, o la última usada si
     // todavía no se decidió ninguna.
     pctComision: await turnos.comisionDeTurno(turno),
+    /* Quién es este equipo (§4.17). Lo necesita la lista de ventas para
+       dos cosas que van juntas: mostrar la marca de quién registró cada
+       una, y ofrecer Anular solo en las propias.
+
+       Llega por acá y no lo pregunta la lista porque saberlo es
+       asincrónico y dibujar no lo es. Este es el lugar donde ya se
+       espera todo lo que la pantalla va a necesitar. */
+    esteEquipo: await dispositivo.idDeEsteEquipo(),
   };
 }
 
@@ -716,7 +776,7 @@ export async function cargarEvento(turno) {
    estado propio (lo que se está tecleando) y con permiso de escritura.
    Acá entra ya hecho, o null. */
 export function bloquesDeEvento(datos, { listaVentas, revision = false, comision = null } = {}) {
-  const { turno, resumen, movimientos: movs, tonos, pctComision } = datos;
+  const { turno, resumen, movimientos: movs, tonos, pctComision, esteEquipo } = datos;
 
   return [
     bloqueResumen(turno, resumen),
@@ -724,7 +784,7 @@ export function bloquesDeEvento(datos, { listaVentas, revision = false, comision
     comision,
     bloqueEfectivo(turno, resumen),
     bloqueInventario(turno, { tonos }),
-    listaVentas.nodo(resumen),
+    listaVentas.nodo(resumen, { esteEquipo }),
     bloqueMovimientos(movs, { tonos }),
   ].filter(Boolean);
 }

@@ -452,6 +452,30 @@ export async function sumarAlEvento(id, { bandId = null, productId = null } = {}
   return actualizado;
 }
 
+/* Avisa que ESTE equipo empezó a contar la caja (§4.18).
+   ------------------------------------------------------------
+   No escribe nada del evento: deja una operación en la bandeja y nada
+   más. Es la única escritura de este archivo que no tiene un dato al
+   lado, y no rompe el §4.5 —"el dato y su operación en la misma
+   transacción"— porque no hay dato: lo que se manda es un aviso.
+
+   La regla del cierre es que lo haga uno solo, y la app no la impone
+   por la fuerza: la hace visible. El otro equipo ve "la caja de la
+   barra está cerrando" y decide. No hay bloqueo, no hay temporizador
+   que libere nada y no hay forma de arrebatarle el turno a nadie — dos
+   personas en la misma mesa se hablan, y una app que las trata como
+   adversarias inventa un problema y después la maquinaria para
+   resolverlo.
+
+   Si igual cierran las dos, gana la que confirme primero, y eso ya
+   funciona sin escribir nada: cerrarTurno lanza "El evento ya está
+   cerrado" a la segunda. */
+export async function avisarCierreEnCurso(id) {
+  const turno = await db.obtener(STORE, id);
+  if (!turno || turno.closedAt) return;
+  await db.escribirLote([operaciones.paraLote([operaciones.deCierreEnCurso(turno)])]);
+}
+
 /* CORRIGE la comisión de tarjeta de UN evento, incluso ya cerrado.
    ------------------------------------------------------------
    Es una reparación, no el camino normal: la comisión se declara al abrir

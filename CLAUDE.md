@@ -21,18 +21,18 @@ Punto de venta (POS) offline para vender merch en eventos del Colectivo Doblecar
 > deshace; y la pantalla principal lista los eventos de la CUENTA con lo
 > local etiquetado «LOCAL»— están en el **§11 de `SINCRONIZACION.md`**.
 >
-> **La Fase 4 está TERMINADA** (`4a` a `4f`, 160/160 en
-> `probar-api.mjs`), y con ella las cinco decisiones de arriba están
-> construidas. Lo que sigue es la Fase 5, «dos cajas en el mismo
-> evento».
+> **La Fase 4 y la Fase 5 están TERMINADAS** (`4a` a `4f` y `5a` a
+> `5g`, 180/180 en `probar-api.mjs`). Con la 4 quedaron construidas las
+> cinco decisiones de arriba; con la 5, **dos personas cobrando de la
+> misma caja**. Lo que sigue es la Fase 6, el pulido.
 >
-> **⚠️ HAY TRES COSAS HECHAS Y SIN PUBLICAR, y salen juntas:** la `4a`
+> **⚠️ HAY CUATRO COSAS HECHAS Y SIN PUBLICAR, y salen juntas:** la `4a`
 > —vaciar una talla dejó de borrarla—, el ajuste del conteo del cierre
-> (§10, pregunta 10) y la Fase 4 entera. **Ninguna trae SQL**: `sql/01` a
-> `sql/08` ya están corridos en producción y no hay ninguno esperando,
-> así que publicar el sitio es todo lo que hay que hacer. La `4a` tenía
-> que viajar en la publicación de la Fase 3 y llegó un día tarde; lo que
-> costó está medido en el encabezado del §6.
+> (§10, pregunta 10), la Fase 4 entera y la Fase 5 entera. **Ninguna trae
+> SQL**: `sql/01` a `sql/08` ya están corridos en producción y no hay
+> ninguno esperando, así que publicar el sitio es todo lo que hay que
+> hacer. La `4a` tenía que viajar en la publicación de la Fase 3 y llegó
+> un día tarde; lo que costó está medido en el encabezado del §6.
 
 > **Se está construyendo la sincronización multidispositivo: ver
 > `SINCRONIZACION.md`.** Es el acuerdo de qué se va a construir y por qué (25
@@ -400,6 +400,118 @@ y cuánto llevan (`SINCRONIZACION.md` §4.25, Fase 2b).
   segunda dentro de la ventana de la primera sería perder el dato por
   ahorrar una fila.
 
+**Y lo que hicieron los otros equipos BAJA SOLO (`js/refresco.js`).**
+La Fase 5, y el espejo de `envio.js`: cada treinta segundos le pregunta
+al servidor «¿qué pasó desde la operación N?» y aplica lo que venga
+(`GET /api/cambios`). Es lo que convierte dos notebooks en una sola
+caja: lo que vende una le baja el stock a la otra, y el historial del
+evento es uno solo.
+- **Lo que baja son OPERACIONES, no filas**, que es la decisión de la
+  subida (§4.2) leída al revés. Hasta acá lo único que un equipo podía
+  traerse era el estado ya resuelto —el catálogo y el evento abierto— en
+  absolutos y apretando un botón. Un absoluto **pisa**, y pisar a mitad
+  de la tocata cambia unidades bajo el dedo de quien está cobrando
+  (§11.4); un delta se suma. Por eso esto puede correr solo y la fusión
+  del catálogo no.
+- **Aplica con las mismas reglas que `servidor/aplicar.mjs`**, y una de
+  ellas hay que decirla dos veces: **una venta que ya está no se inserta
+  y NO MUEVE STOCK**. Es la frase de los CTE del servidor, traducida.
+- **El cursor se escribe en la MISMA transacción que lo aplicado**
+  (`db.aplicarBajada`). Es lo único que impide sumar dos veces un delta;
+  el equivalente exacto del `aplicada_en` de allá.
+- **Un equipo sin cursor no baja el log entero: se pone en hora.** Su
+  catálogo ya vino con el stock descontado, así que aplicarle encima los
+  deltas que produjeron ese stock lo descontaría dos veces. De ahí que
+  `/api/catalogo` mande además su `seq`, y que ese número se escriba
+  junto con la fusión.
+- **Lo que mandó este equipo no le vuelve.** Lo filtra el servidor por
+  `device_id`. Para una venta habría alcanzado con el id; para un delta
+  no hay más candado que ése.
+- **`EVENTO_ABIERTO` no se aplica.** Unirse es un acto deliberado que
+  trae el catálogo primero; copiarse un evento por enterarse de que
+  existe dejaría a este equipo adentro de una tocata que nadie eligió.
+- **Un choque de slug se saltea, y acá es más grave que en la fusión.**
+  El slug es índice único: una colisión aborta la transacción entera, y
+  con el cursor adentro este equipo se quedaría repitiendo el mismo lote
+  para siempre.
+- **Con la pestaña escondida no pregunta**, al revés que el motor de
+  envío. Allá lo que espera son ventas que solo existen en este notebook;
+  acá, información para una pantalla que nadie está mirando.
+
+**Sin stock no se bloquea: se pregunta (§4.16).** `registrarVenta` dejó
+de lanzar por stock y devuelve `{ ok: false, faltantes }`; la caja
+pregunta *«la app dice que no quedan, ¿está en la caja igual?»*. Los
+chips agotados **se aprietan** y el carrito acepta de más — con el botón
+apagado, esa pregunta no se podía llegar a hacer nunca.
+- **La jerarquía tiene tres escalones**: manda la mercadería que está
+  sobre la mesa, después el servidor, después este equipo. Con dos cajas
+  el número de la app se atrasa treinta segundos, y negarse a cobrar por
+  eso, con gente esperando, es peor que un número negativo.
+- **Se aplica siempre, aunque haya un solo equipo.** Dos comportamientos
+  distintos según cuántas cajas haya confunden justo cuando hay apuro, y
+  el bloqueo que se pierde ya tenía reemplazo: anular con motivo `ERROR`.
+- **Un stock negativo se muestra como tal** (`-1`), no como «agotado»:
+  un cero dice «no hay», un menos uno dice «hay una diferencia que va a
+  aparecer al contar». La diferencia cae en el conteo del cierre, que es
+  donde este proyecto ya decidió que las diferencias se ven.
+
+**Cada venta lleva la marca del equipo que la cobró (§4.17).**
+`Sale.deviceId`, estampado al vender y puesto por `refresco.js` en lo que
+baja. La lista muestra todas las ventas del evento y el botón **Anular**
+solo aparece en las propias: ver todo es lo que hace que el evento sea
+uno solo, anular solo lo propio es lo que evita devolver plata de un
+cobro ajeno con un cajón que no se está mirando.
+- **Va como texto, nunca como color.** Una sola familia recibe tono
+  propio en esta app, las bandas; un equipo con color le quitaría el
+  significado a eso.
+- **Solo aparece cuando hay más de un equipo** en la lista. Con una caja
+  sola, el nombre del único notebook repetido cuarenta veces es ruido.
+- **Sin marca es de este equipo.** Son las ventas anteriores a este
+  cambio, y leerlas como ajenas dejaría sin anular todo lo vendido hasta
+  hoy. Sin migración, como `Shift.selloId`.
+- **Deja un caso sin salida y se acepta a sabiendas**: si el equipo que
+  cobró se quedó sin batería, esa venta no se anula desde acá. La plata
+  se devuelve a mano.
+- **Y un equipo que restauró un respaldo pasa a ser «otro equipo» para
+  sus propias ventas viejas**, porque el `deviceId` vive en `config`, que
+  no entra al respaldo (§4.22: restaurar significa que este equipo está
+  roto). Es el mismo caso de arriba y tiene la misma salida. Por eso la
+  guarda vive solo en la interfaz y no adentro de `anularVenta`: una
+  regla dura ahí convertiría esto en una puerta cerrada sin llave.
+
+**El cierre avisa, no impide (§4.18).** Dos condiciones nuevas y las dos
+son carteles.
+- **Que lo cierre uno solo.** Al abrir la pantalla, el equipo emite
+  `EVENTO_CERRANDO` y muestra si otro avisó antes. Es el único tipo de
+  operación que **no es un hecho**: no toca ninguna tabla de ningún lado.
+  Viaja por el log porque es el único camino que ya existe entre dos
+  equipos. No hay bloqueo: si igual cierran los dos, gana el que confirme
+  primero, que es lo que `cerrarTurno` ya hacía.
+- **Que estén todos al día.** El arqueo se calcula leyendo la base local,
+  así que una caja con tres ventas sin subir hace que el cierre se
+  consuma mintiendo. Antes de cerrar se drena la bandeja, se baja lo que
+  haya y se le pregunta al servidor por los demás —lo que reportó el
+  último latido de cada uno—. Lo que falte se dice con nombre, y se
+  vuelve a revisar al confirmar: entre abrir la pantalla y apretar el
+  botón pasa todo el conteo.
+- **Y aun así se puede cerrar.** Trabar el cierre hasta que aparezca un
+  equipo que quizás se rompió dejaría el evento abierto para siempre.
+- **Si la otra caja cierra, esta se entera.** El `EVENTO_CERRADO` baja y
+  cierra el evento local; la pantalla de venta lo dice en vez de esperar
+  a que alguien apriete Cobrar. Es el hueco medido de la Fase 3, cerrado.
+
+**«Sin señal hace rato», en la pantalla de venta.** Diez minutos sin
+poder hablar con el servidor —veinte pasadas fallidas seguidas— y aparece
+una línea ámbar arriba de la caja. No es un error: se puede vender igual,
+para eso está toda esta app; lo que hay que saber es que el stock puede
+estar viejo y que lo que se cobre acá todavía no lo ve la otra caja.
+- **El reloj cubre las dos formas de quedar a ciegas**: no llegar al
+  servidor, y llegar pero no poder aplicar lo que trae. Las dos dejan a
+  esta caja sin enterarse de lo que vende la otra, así que las dos tienen
+  que avisar igual.
+- **Sin contacto todavía se mide desde que arrancó la app**, no desde
+  cero: un equipo recién abierto no está a ciegas, está por preguntar.
+
 **La pantalla principal es la de la CUENTA (`js/vista-eventos.js`).**
 El entregable de la Fase 4 y lo que hace visible el cambio de modelo
 (§11.3.e). La lista de eventos ya no es la de este notebook: se arma
@@ -734,6 +846,12 @@ Diferencias respecto de la tienda:
   existían en los dos modelos, así que estrenarlos no necesitó migración.
 - La tienda tiene `Order`/`OrderItem`; la caja tiene `Sale`/`SaleItem`/`Shift`
   propios. Solo `Band`, `Product` y `ProductVariant` comparten nombres de campo.
+- `Sale.deviceId` dice **qué equipo la registró** (§4.17). Se estampa al
+  vender, y en las que bajan de otra caja lo pone `js/refresco.js` junto
+  con `deviceName`. **El servidor no lo lee**: viaja adentro del payload
+  porque la venta se manda entera, pero allá el equipo sale del token,
+  igual que el sello. Sin marca se lee como «de este equipo», que es la
+  verdad de todo lo vendido antes de que el campo existiera.
 - `Sale.payments` es un arreglo `[{ method, amount }]`, no un solo campo: así
   una venta puede pagarse mezclando medios (parte efectivo, parte tarjeta). La
   regla es que los montos sumen el total. Con un solo medio, el arreglo trae un
@@ -1138,6 +1256,10 @@ nunca la toca directo. Decisiones clave:
     descuadre sin ninguna pista—, que es justo lo que la bitácora existe
     para evitar. Si el stock no alcanza, la transacción se aborta entera y
     la venta no queda.
+  - **Y el stock puede quedar NEGATIVO**, si quien llama ya preguntó
+    (§4.16). La guarda no se fue: sigue atajando el camino que no pasó por
+    esa pregunta, que es el de dos cobros casi simultáneos de la misma
+    talla.
   - **`escribirLote(operaciones)`** hace lo mismo para altas/bajas sin
     lectura previa: sincronizar las tallas de un producto, o cerrar un
     evento, van cada uno en una sola transacción. Antes eran N
@@ -1162,6 +1284,10 @@ nunca la toca directo. Decisiones clave:
     mismo milisegundo. La clave de idempotencia del servidor sigue siendo
     un UUID, en el campo `id` de cada operación.
     Sí entra al respaldo: es dato del evento, no ajuste de la app.
+  - **`aplicarBajada`** es la contracara de `escribirLote` para lo que
+    llega de los otros equipos: escrituras, deltas de stock y el CURSOR
+    de la bajada, todo en una transacción. El cursor adentro es lo que
+    impide aplicar dos veces el mismo delta (ver `js/refresco.js`).
 
 ## Identidad visual
 
@@ -1287,6 +1413,7 @@ js/sesion.js            la cuenta del sello en este equipo: entrar y salir
 js/cuenta.js            la cuenta entera según el servidor: equipos, lo que
                         guardó y sus eventos (los lista la pantalla principal)
 js/envio.js             el motor que vacía la bandeja contra el servidor
+js/refresco.js          el motor que baja lo que hicieron los otros equipos
 js/historial.js         cargar un evento a la cuenta. Transitorio (§11.2)
 js/catalogo-remoto.js   traer el catálogo del sello y fundirlo con el de acá
 js/eventos-remotos.js   unirse al evento que el sello ya tiene abierto (§3c)
@@ -1310,7 +1437,8 @@ js/vista-productos.js   el catálogo en una página. Se monta TRES veces: pesta�
                         bitácora sin evento), dentro de la apertura (con las
                         casillas de Visible, y la única SIN bitácora), y
                         pestaña "Inventario" (fase 2)
-js/vista-cierre.js      FASE 3 — conteo a ciegas, arqueo y cierre
+js/vista-cierre.js      FASE 3 — conteo a ciegas, arqueo y cierre (avisa si
+                        falta algún equipo por subir, §4.18)
 js/vista-datos.js       panel de configuración: estado de la app y respaldos
 js/equipo.js            qué significa el estado de un equipo (lo miran dos paneles)
 js/app.js               service worker, router de fases y punto de entrada
@@ -1321,7 +1449,7 @@ icons/                  íconos PWA generados desde el logo
 marca/                  assets originales de marca (no los usa la app)
 netlify.toml            build del sitio y enrutado de /api/* a las funciones
 netlify/functions/      la API: salud, sesion, operaciones, historial, latido,
-                        cuenta, catalogo, eventos, operador-sesion,
+                        cuenta, catalogo, eventos, cambios, operador-sesion,
                         operador-sellos, operador-equipo
 package.json            dependencias del SERVIDOR. La app no usa ninguna
 probar-base.mjs         ¿anda la cadena? ¿está el esquema? Lee .env, no publica

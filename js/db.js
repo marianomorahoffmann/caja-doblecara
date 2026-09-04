@@ -402,6 +402,75 @@ export async function escribirLote(operaciones) {
   });
 }
 
+/* Aplica lo que hicieron los OTROS equipos, en una sola transaccion.
+   ------------------------------------------------------------
+   escrituras: [{ store, guardar: [objeto...] }]  — igual que escribirLote
+   deltas:     [{ variantId, delta }]             — el stock, que se SUMA
+   cursor:     { clave, valor }                   — hasta donde se aplico
+
+   Las tres cosas juntas y no en tres pasos, y el cursor es la razon. Lo
+   que baja del servidor son operaciones (js/refresco.js): una venta de
+   la otra caja es un delta, y sumar dos veces el mismo delta da otro
+   numero. Lo unico que impide que eso pase es que el "ya apliqué hasta
+   acá" se escriba en la MISMA transaccion que lo aplicado — si se
+   escribiera despues, un corte de luz entremedio dejaria el stock
+   movido y el cursor sin mover, y la proxima pasada volveria a moverlo.
+
+   Es la misma jugada que el 'aplicada_en' del servidor, que tambien va
+   adentro de la transaccion que aplica (servidor/aplicar.mjs).
+
+   EL STOCK PUEDE QUEDAR NEGATIVO, y es a proposito (§4.16). Si esta caja
+   vendio tres poleras que la app creia que no estaban, el numero real es
+   -3 hasta que alguien cuente. Abortar acá seria negarse a registrar
+   algo que ya paso en la otra caja — y lo que se perderia no es un
+   numero incomodo sino la venta entera. La diferencia cae donde el
+   proyecto ya decidio que las diferencias se ven: el conteo del cierre.
+
+   Una variante que no esta se saltea: el delta habla de algo que este
+   equipo todavia no tiene (un producto creado en la otra caja cuya
+   operacion viene mas atras en el mismo lote, o que se omitio). Sin
+   fila no hay stock que mover, y la fila va a llegar. */
+export async function aplicarBajada({ escrituras = [], deltas = [], cursor = null } = {}) {
+  const nombres = [...new Set([
+    ...escrituras.map((e) => e.store),
+    ...(deltas.length ? [STORES.VARIANTES] : []),
+    ...(cursor ? [STORES.CONFIG] : []),
+  ])];
+  if (nombres.length === 0) return;
+
+  const db = await abrir();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(nombres, 'readwrite');
+
+    for (const { store, guardar = [] } of escrituras) {
+      const almacen = tx.objectStore(store);
+      for (const objeto of guardar) almacen.put(objeto);
+    }
+
+    if (deltas.length) {
+      const storeVariantes = tx.objectStore(STORES.VARIANTES);
+      for (const { variantId, delta } of deltas) {
+        // Leer y escribir encadenados adentro de la transaccion, igual
+        // que en guardarVenta: es lo que la mantiene viva y lo que hace
+        // que dos deltas sobre la misma variante se sumen en vez de
+        // pisarse.
+        const lectura = storeVariantes.get(variantId);
+        lectura.onsuccess = () => {
+          const variante = lectura.result;
+          if (!variante) return;
+          storeVariantes.put({ ...variante, stock: variante.stock + delta });
+        };
+      }
+    }
+
+    if (cursor) tx.objectStore(STORES.CONFIG).put(cursor);
+
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
 /* ------------------------------------------------------------
    5. OPERACIONES DE DOMINIO
    ------------------------------------------------------------
@@ -524,7 +593,7 @@ export async function reemplazarTodo(porStore) {
    se enteraria, porque en pantalla se veria perfecta. Un fallo entre las
    dos escrituras no puede dejarlas desparejas (SINCRONIZACION.md §4.5).
    ------------------------------------------------------------ */
-export async function guardarVenta(venta, items, movimientos = [], bandeja = []) {
+export async function guardarVenta(venta, items, movimientos = [], bandeja = [], { permitirNegativo = false } = {}) {
   const db = await abrir();
   return new Promise((resolve, reject) => {
     // La transaccion abarca los cuatro almacenes a la vez: esa es la
@@ -565,7 +634,21 @@ export async function guardarVenta(venta, items, movimientos = [], bandeja = [])
         if (!variante) return;
 
         const stock = variante.stock + delta;
-        if (stock < 0) {
+        /* Sin stock ya no se bloquea: se pregunta (§4.16), y quien
+           contesta que si llega hasta aca con permitirNegativo. Con dos
+           cajas sobre la misma pila el numero de la app deja de ser la
+           verdad —la verdad es la pila que la persona tiene delante— y
+           negarse a cobrar algo que esta fisicamente ahi, con gente
+           esperando, es peor que un numero negativo. La diferencia cae
+           en el conteo del cierre, que es donde este proyecto ya decidio
+           que las diferencias se ven en vez de taparse.
+
+           La guarda se queda para el camino que NO paso por esa
+           pregunta: registrarVenta la revisa antes y esto es la ultima
+           red, la que atrapa dos cobros casi simultaneos de la misma
+           talla (la lectura de arriba vive adentro de la transaccion
+           justamente por eso). */
+        if (stock < 0 && !permitirNegativo) {
           motivoAborto = `Stock insuficiente de ${nombre ?? 'un producto'}: quedan ${variante.stock}.`;
           tx.abort();
           return;

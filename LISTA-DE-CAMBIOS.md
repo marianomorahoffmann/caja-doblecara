@@ -648,8 +648,12 @@ Lo que hay que saber acá, porque toca cosas ya decididas:
   la pestaña Catálogo y la de la fase de venta—; la única que sigue sin él
   es la apertura. La distinción que C7 necesita sigue existiendo, pero es
   «hay un evento abierto», que es otra pregunta y se hace por separado.
-- **La falta de stock deja de bloquear la venta** y pasa a pedir confirmación
-  (`SINCRONIZACION.md` §4.16).
+- ~~**La falta de stock deja de bloquear la venta** y pasa a pedir
+  confirmación (`SINCRONIZACION.md` §4.16).~~ **Hecho en la Fase 5.** Ya
+  está: `registrarVenta` devuelve qué falta en vez de lanzar, y la caja
+  pregunta. Para C7 cambia una cosa concreta —el punto de arriba sobre
+  `unitPrice` sigue en pie, pero la función ya no lanza por stock, así
+  que el camino que C7 tiene que tocar es más corto de lo que dice.
 
 ---
 

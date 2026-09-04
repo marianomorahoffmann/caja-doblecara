@@ -35,6 +35,16 @@
    escribe.
 
    ------------------------------------------------------------
+   Y dice HASTA DÓNDE llega la foto
+   ------------------------------------------------------------
+   El campo 'seq'. Lo que baja acá es el estado en absoluto; lo que baja
+   por /api/cambios son deltas que se le suman encima. Sin un punto de
+   partida común, esos deltas se sumarían dos veces o no se sumarían
+   nunca — y las dos cosas terminan en un stock que no es el de la mesa.
+   Es el único campo de esta respuesta que no describe el catálogo sino
+   la conversación.
+
+   ------------------------------------------------------------
    Es de LECTURA, como /api/cuenta
    ------------------------------------------------------------
    Y por eso es GET. La regla de "solo POST" de http.mjs existe porque un
@@ -48,6 +58,7 @@
 
 import { conectar } from '../../servidor/base.mjs';
 import { autenticar } from '../../servidor/auth.mjs';
+import { consultaSeqAplicada, numeroDeSeq } from '../../servidor/aplicar.mjs';
 import { json, error, exigirGet, fallaInterna } from '../../servidor/http.mjs';
 
 export default async (peticion) => {
@@ -70,7 +81,7 @@ export default async (peticion) => {
        un solo viaje, y además garantiza que las tres vean la MISMA foto.
        Sueltas, una venta que entra entremedio podría devolver un
        producto sin la variante que la venta acaba de mover. */
-    const [bandas, productos, variantes] = await sql.transaction([
+    const [bandas, productos, variantes, hastaDonde] = await sql.transaction([
       sql`
         select id, nombre, slug, activa, creada_en
           from banda
@@ -96,9 +107,18 @@ export default async (peticion) => {
           join producto p on p.id = v.producto_id and p.nombre <> ''
           join banda b    on b.id = p.banda_id     and b.nombre <> ''
          where v.sello_id = ${sello}`,
+
+      /* Y hasta dónde llega esta foto (Fase 5). El equipo que la baja
+         se copia el stock en ABSOLUTO; de ahí en adelante lo que le
+         llega son deltas (/api/cambios), y necesita saber desde qué
+         punto del log empezar a sumarlos. Un cursor mal puesto es stock
+         contado dos veces o stock perdido, así que va en la MISMA
+         transacción que el catálogo — ver consultaSeqAplicada. */
+      consultaSeqAplicada(sql, sello),
     ]);
 
     return json({
+      seq: numeroDeSeq(hastaDonde),
       bandas: bandas.map((b) => ({
         id: b.id,
         name: b.nombre,

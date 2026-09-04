@@ -225,6 +225,19 @@ function sentenciasPara(sql, sello, fila) {
       ];
     }
 
+    /* «Estoy contando la caja» (§4.18). No toca ninguna tabla y está
+       escrito aparte igual que las demás, en vez de caer en el default,
+       porque el vacío es acá una DECISIÓN y no un descuido: es un aviso
+       entre cajas, no un hecho del evento.
+
+       Viaja por el log porque es el único camino que ya existe entre dos
+       equipos, y le sale gratis: se guarda con su payload, se marca
+       aplicada y baja por /api/cambios como todo lo demás. Lo que la otra
+       caja hace con eso es mostrarlo — no bloquea nada, porque el §4.18
+       dice explícitamente que esto se hace visible y no se impide. */
+    case TIPOS.EVENTO_CERRANDO:
+      return [];
+
     /* ---------- Lo que se vendió ---------- */
 
     case TIPOS.VENTA: {
@@ -528,3 +541,40 @@ export async function aplicarPendientes(sql, sello) {
     return { aplicadas, quedan: null, falla: true };
   }
 }
+
+/* ------------------------------------------------------------
+   ¿Hasta dónde está aplicado el log de un sello?
+   ------------------------------------------------------------
+   La seq más alta tal que TODO lo anterior está materializado. Es lo
+   que /api/catalogo manda junto al catálogo, para que el equipo que lo
+   baja sepa desde dónde seguir pidiendo cambios (§6, Fase 5).
+
+   Sin esto, el cursor de la bajada no tendría con qué nacer. Ponerlo en
+   el tope de la cola sería mentir cuando quedaron operaciones sin
+   aplicar —el catálogo que se acaba de bajar no las incluye, así que
+   saltearlas perdería stock—; ponerlo en cero sería aplicar de nuevo
+   los deltas que produjeron ese mismo catálogo, o sea contarlos dos
+   veces.
+
+   El cálculo es exacto justamente porque se aplica EN ORDEN de seq: la
+   primera pendiente marca el límite, y no hay ninguna aplicada detrás
+   de ella. Sin esa garantía habría que buscar huecos.
+
+   Devuelve la SENTENCIA y no el número, para que quien la pide la meta
+   en la misma transacción que lo demás. No es un detalle de eficiencia:
+   leer esto y el catálogo por separado deja una rendija entre las dos
+   lecturas, y una operación que se aplique justo ahí cae del lado
+   equivocado —el catálogo la incluye y el cursor dice que no, o al
+   revés—. Las dos formas de equivocarse terminan en stock mal contado.
+   ------------------------------------------------------------ */
+export const consultaSeqAplicada = (sql, sello) => sql`
+  select coalesce(
+    (select min(seq) - 1 from operacion
+      where sello_id = ${sello} and aplicada_en is null),
+    (select coalesce(max(seq), 0) from operacion where sello_id = ${sello})
+  )::text as seq`;
+
+/* int8 vuelve como texto en el driver de Postgres —no entra en un Number
+   sin perder precisión— y acá sí entra: harían falta nueve mil billones
+   de operaciones para que importe. */
+export const numeroDeSeq = (filas) => Number(filas?.[0]?.seq ?? 0);

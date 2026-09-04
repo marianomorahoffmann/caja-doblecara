@@ -43,6 +43,7 @@ import * as respaldoAuto from './respaldo-auto.js';
 import * as diagnostico from './diagnostico.js';
 import * as sesion from './sesion.js';
 import * as envio from './envio.js';
+import * as refresco from './refresco.js';
 import * as latido from './latido.js';
 
 /* ------------------------------------------------------------
@@ -448,6 +449,14 @@ async function iniciar() {
      falla en silencio y reintenta con espera creciente. El estado se lee
      en Configuración. */
   envio.arrancar();
+
+  /* Y el que BAJA lo que hicieron los otros equipos (§4.6, Fase 5). Va
+     junto al de subida y por las mismas razones: no se espera, no
+     bloquea nada, y sin sesión o sin señal no hace ruido. La diferencia
+     es que éste se calla con la pestaña escondida — allá lo que espera
+     son ventas que solo existen en este notebook, acá información para
+     una pantalla que nadie está mirando. */
+  refresco.arrancar();
 
   /* El diagnóstico corre al arrancar aunque el panel esté cerrado: uno de
      los chequeos es el que registra el service worker, o sea el que

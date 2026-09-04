@@ -259,6 +259,26 @@ export const deVisiblesDeEvento = (turno) => crear({
   },
 });
 
+/* «Este equipo está contando la caja» (§4.18).
+
+   Es la única operación que NO cuenta un hecho: no cambia nada acá ni
+   del otro lado, y el servidor la archiva sin tocar ninguna tabla (ver
+   servidor/aplicar.mjs). Existe para que la otra caja pueda mostrar
+   quién está cerrando y decidir, que es lo que el acuerdo pide: la
+   regla de que cierre uno solo se hace VISIBLE, no se impone.
+
+   Viaja por la bandeja como todo lo demás porque es el único camino que
+   ya existe entre dos equipos. Un canal aparte para mandar un aviso de
+   veinte bytes sería infraestructura nueva para algo que la de ahora
+   hace gratis — y en el peor caso, sin señal, el aviso no llega y las
+   dos personas se hablan, que es como se resolvía antes de que existiera
+   esta app. */
+export const deCierreEnCurso = (turno) => crear({
+  tipo: TIPOS.EVENTO_CERRANDO,
+  shiftId: turno.id,
+  payload: { en: new Date().toISOString() },
+});
+
 /* La corrección de la comisión (turnos.fijarComisionTarjeta). Es una
    reparación y no el camino normal, pero tiene que subir igual: cambia
    lo que el informe le descuenta a cada banda, y un servidor con el

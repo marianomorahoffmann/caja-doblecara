@@ -64,6 +64,7 @@ const { default: historial } = await import('./netlify/functions/historial.mjs')
 const { default: cuenta } = await import('./netlify/functions/cuenta.mjs');
 const { default: catalogoApi } = await import('./netlify/functions/catalogo.mjs');
 const { default: eventosApi } = await import('./netlify/functions/eventos.mjs');
+const { default: cambiosApi } = await import('./netlify/functions/cambios.mjs');
 const { default: operadorSesion } = await import('./netlify/functions/operador-sesion.mjs');
 const { default: operadorSellos } = await import('./netlify/functions/operador-sellos.mjs');
 const { default: operadorEquipo } = await import('./netlify/functions/operador-equipo.mjs');
@@ -1375,6 +1376,169 @@ try {
     loteMixto.estado === 400, JSON.stringify(loteMixto.cuerpo));
   comprobar('y dice cual es, en un campo y no dentro de la frase',
     loteMixto.cuerpo?.indice === 1, JSON.stringify(loteMixto.cuerpo));
+
+
+  /* --- Dos cajas en el mismo evento (Fase 5) -------------------- */
+  titulo('Dos cajas en el mismo evento (Fase 5)');
+
+  /* Hasta acá el sello A tenía un solo equipo, y con uno solo no hay
+     nada que probar: lo que baja por /api/cambios es justamente lo que
+     mandó OTRO. Así que entra una segunda caja del mismo sello, con su
+     propia IP para no sumarle intentos al contador de nadie. */
+  const equipoA2 = uuid();
+  const entraA2 = await llamar(sesion, {
+    usuario: PREFIJO + 'a', clave: CLAVE_A,
+    dispositivo: { id: equipoA2, nombre: 'La caja de la barra', plataforma: 'Node', version: 'test' },
+  }, { ip: ipNueva() });
+  const tokenA2 = entraA2.cuerpo?.token;
+  comprobar('un segundo equipo del mismo sello entra', entraA2.estado === 200 && !!tokenA2);
+
+  const pedirCambios = (token, desde) => llamar(
+    cambiosApi, null,
+    { metodo: 'GET', token, query: desde == null ? null : { desde: String(desde) } },
+  );
+
+  /* SIN 'desde' no viene nada, y eso es la respuesta: "ponete en hora".
+     Mandarle el log entero a un equipo que acaba de bajar el catálogo
+     —que ya trae el stock descontado— le haría descontarlo otra vez. */
+  const enHora = await pedirCambios(tokenA);
+  comprobar('sin desde no manda ninguna operacion: solo dice hasta donde',
+    enHora.estado === 200 && enHora.cuerpo?.operaciones?.length === 0
+    && Number.isFinite(enHora.cuerpo?.hasta) && enHora.cuerpo.hasta > 0,
+    JSON.stringify(enHora.cuerpo));
+
+  const puntoDePartida = enHora.cuerpo.hasta;
+
+  /* Y ahora la caja de la barra vende. */
+  const eventoDeDos = uuid();
+  const ventaDeLaBarra = uuid();
+  const cuandoVendio = new Date().toISOString();
+  const subeA2 = await llamar(operaciones, {
+    operaciones: [
+      {
+        id: uuid(), tipo: 'EVENTO_ABIERTO', shiftId: eventoDeDos,
+        payload: { turno: { id: eventoDeDos, title: 'Tocata a dos cajas', openedAt: cuandoVendio, openingFloat: 30000, cardFeePct: 2.95 } },
+        createdAt: cuandoVendio,
+      },
+      {
+        id: uuid(), tipo: 'VENTA', shiftId: eventoDeDos,
+        payload: {
+          venta: { id: ventaDeLaBarra, shiftId: eventoDeDos, total: 15000, payments: [{ method: 'EFECTIVO', amount: 15000 }], createdAt: cuandoVendio },
+          items: [{ id: uuid(), saleId: ventaDeLaBarra, productName: 'Polera', variantDescription: 'Talla M', bandName: 'Banda de prueba', quantity: 1, unitPrice: 15000 }],
+        },
+        createdAt: cuandoVendio,
+      },
+    ],
+  }, { token: tokenA2 });
+  comprobar('la segunda caja sube su venta', subeA2.estado === 200, JSON.stringify(subeA2.cuerpo));
+
+  const bajanA = await pedirCambios(tokenA, puntoDePartida);
+  const tipos = (bajanA.cuerpo?.operaciones ?? []).map((o) => o.tipo);
+  comprobar('la primera caja se entera de lo que hizo la segunda',
+    tipos.includes('VENTA') && tipos.includes('EVENTO_ABIERTO'), tipos.join(','));
+
+  /* Con la MARCA de quién la registró (§4.17): el id decide si esta caja
+     puede anularla, y el nombre es lo que se lee en la fila. */
+  const ventaBajada = (bajanA.cuerpo?.operaciones ?? []).find((o) => o.tipo === 'VENTA');
+  comprobar('y cada una dice qué equipo la mandó, con id y con nombre',
+    ventaBajada?.deviceId === equipoA2 && ventaBajada?.deviceNombre === 'La caja de la barra',
+    JSON.stringify({ id: ventaBajada?.deviceId, nombre: ventaBajada?.deviceNombre }));
+
+  comprobar('el evento viaja como shiftId, con el nombre del cliente',
+    ventaBajada?.shiftId === eventoDeDos, JSON.stringify(ventaBajada?.shiftId));
+
+  /* LA COMPUERTA: lo que mandó un equipo no le vuelve. No es una
+     optimización, es correctitud — un delta de stock que vuelve se suma
+     dos veces, y ahí no hay id que lo impida. */
+  const bajanA2 = await pedirCambios(tokenA2, puntoDePartida);
+  comprobar('a la segunda caja no le vuelve lo suyo',
+    (bajanA2.cuerpo?.operaciones ?? []).length === 0,
+    JSON.stringify((bajanA2.cuerpo?.operaciones ?? []).map((o) => o.tipo)));
+
+  comprobar('y aun así queda en hora: el cursor salta al tope',
+    bajanA2.cuerpo?.hasta >= bajanA.cuerpo?.hasta,
+    JSON.stringify({ a: bajanA.cuerpo?.hasta, a2: bajanA2.cuerpo?.hasta }));
+
+  /* Pedir desde el cursor nuevo no trae lo mismo otra vez. */
+  const denuevo = await pedirCambios(tokenA, bajanA.cuerpo?.hasta);
+  comprobar('desde el cursor nuevo no vuelve a bajar lo mismo',
+    (denuevo.cuerpo?.operaciones ?? []).length === 0,
+    String((denuevo.cuerpo?.operaciones ?? []).length));
+
+  /* «Estoy contando la caja» (§4.18). Es el único tipo que no es un
+     hecho: el servidor lo archiva sin tocar ninguna tabla, y lo que
+     importa es que no trabe la cola y que llegue del otro lado. */
+  const avisoCierre = await llamar(operaciones, {
+    operaciones: [{
+      id: uuid(), tipo: 'EVENTO_CERRANDO', shiftId: eventoDeDos,
+      payload: { en: new Date().toISOString() }, createdAt: new Date().toISOString(),
+    }],
+  }, { token: tokenA2 });
+  comprobar('el aviso de "estoy cerrando" se acepta', avisoCierre.estado === 200,
+    JSON.stringify(avisoCierre.cuerpo));
+
+  const [{ cerrandoPendientes }] = await sql`
+    select count(*)::int as "cerrandoPendientes" from operacion
+     where sello_id = ${selloA.id} and aplicada_en is null`;
+  comprobar('y no traba la cola, aunque no cambie ninguna tabla',
+    cerrandoPendientes === 0, `quedan ${cerrandoPendientes}`);
+
+  const llegaElAviso = await pedirCambios(tokenA, denuevo.cuerpo?.hasta);
+  comprobar('el aviso le llega a la otra caja',
+    (llegaElAviso.cuerpo?.operaciones ?? []).some((o) => o.tipo === 'EVENTO_CERRANDO'),
+    (llegaElAviso.cuerpo?.operaciones ?? []).map((o) => o.tipo).join(','));
+
+  /* La paginación. Una noche entera de dos cajas son cientos de
+     operaciones, y el cliente vuelve a preguntar mientras 'hayMas' venga
+     en true. Si el tope no avisara, se perdería todo lo que quedó atrás
+     — en silencio, que es la peor forma. */
+  const desdeAntesDelMonton = llegaElAviso.cuerpo?.hasta;
+  const monton = Array.from({ length: 210 }, () => ({
+    id: uuid(), tipo: 'MOVIMIENTO', shiftId: null,
+    payload: { movimiento: { id: uuid(), tipo: 'STOCK', productName: 'Polera', talla: 'M', desde: 1, hasta: 2, motivo: 'monton', createdAt: new Date().toISOString() } },
+    createdAt: new Date().toISOString(),
+  }));
+  await llamar(operaciones, { operaciones: monton }, { token: tokenA2 });
+
+  const primeraTanda = await pedirCambios(tokenA, desdeAntesDelMonton);
+  comprobar('con más de doscientas, manda un lote y avisa que hay más',
+    primeraTanda.cuerpo?.operaciones?.length === 200 && primeraTanda.cuerpo?.hayMas === true,
+    JSON.stringify({ cuantas: primeraTanda.cuerpo?.operaciones?.length, hayMas: primeraTanda.cuerpo?.hayMas }));
+
+  const segundaTanda = await pedirCambios(tokenA, primeraTanda.cuerpo?.hasta);
+  comprobar('y la vuelta siguiente trae el resto y cierra',
+    segundaTanda.cuerpo?.operaciones?.length === 10 && segundaTanda.cuerpo?.hayMas === false,
+    JSON.stringify({ cuantas: segundaTanda.cuerpo?.operaciones?.length, hayMas: segundaTanda.cuerpo?.hayMas }));
+
+  /* El catálogo dice HASTA DÓNDE llega su foto, que es con lo que nace
+     el cursor del equipo que lo baja. Sin ese número, el primer refresco
+     volvería a sumar los deltas que ya están adentro del stock que acaba
+     de copiarse. */
+  const conSeq = await llamar(catalogoApi, null, { metodo: 'GET', token: tokenA });
+  comprobar('el catalogo dice hasta que seq llega la foto',
+    Number.isFinite(conSeq.cuerpo?.seq) && conSeq.cuerpo.seq > 0,
+    JSON.stringify(conSeq.cuerpo?.seq));
+
+  const [{ tope }] = await sql`
+    select coalesce(max(seq), 0)::text as tope from operacion where sello_id = ${selloA.id}`;
+  comprobar('y con la cola al dia ese numero es el tope de la cola',
+    conSeq.cuerpo?.seq === Number(tope), `catalogo ${conSeq.cuerpo?.seq} vs tope ${tope}`);
+
+  /* El aislamiento vale acá igual que en todo lo demás (§4.11): lo que
+     pasó en un sello no se ve desde otro, aunque se pida desde cero. */
+  const ajenos = await pedirCambios(tokenB, 0);
+  comprobar('lo de un sello no baja a otro',
+    (ajenos.cuerpo?.operaciones ?? []).every((o) => o.shiftId !== eventoDeDos),
+    String((ajenos.cuerpo?.operaciones ?? []).length));
+
+  const sinLlaveCambios = await llamar(cambiosApi, null, { metodo: 'GET' });
+  comprobar('sin token no se dan los cambios', sinLlaveCambios.estado === 401);
+
+  const cambiosPorPost = await llamar(cambiosApi, {}, { token: tokenA });
+  comprobar('y solo contesta GET', cambiosPorPost.estado === 405);
+
+  const desdeRaro = await llamar(cambiosApi, null, { metodo: 'GET', token: tokenA, query: { desde: 'ayer' } });
+  comprobar('un desde que no es un numero da 400, no 500', desdeRaro.estado === 400);
 
 
   /* --- El aislamiento (§4.11) ---------------------------------- */

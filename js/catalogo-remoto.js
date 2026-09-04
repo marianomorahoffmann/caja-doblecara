@@ -81,6 +81,7 @@ import * as db from './db.js';
 import * as red from './red.js';
 import * as sesion from './sesion.js';
 import * as envio from './envio.js';
+import * as refresco from './refresco.js';
 import * as operaciones from './operaciones.js';
 
 /* Los campos que MANDA el servidor, por almacén. Lo que no está en esta
@@ -179,10 +180,21 @@ export async function bajar() {
 /* ------------------------------------------------------------
    La fusión
    ------------------------------------------------------------
-   Todo en UNA transacción (db.escribirLote). Un catálogo aplicado a
+   Todo en UNA transacción (db.aplicarBajada). Un catálogo aplicado a
    medias —las bandas sí, los productos no— dejaría productos colgando
    de bandas que no están, y ninguna pantalla los mostraría: un
    inventario que existe y no se ve es peor que uno que no bajó.
+
+   Y adentro de esa misma transacción va el CURSOR de la bajada de
+   cambios (Fase 5, js/refresco.js). Lo que se acaba de escribir es el
+   estado en absoluto hasta la 'seq' que mandó el servidor; de ahí en
+   adelante lo que llega son deltas que se le suman encima. Si el cursor
+   se escribiera aparte y algo se cortara entremedio, quedaría o bien
+   pisado el stock sin mover el cursor —y los deltas que ya están
+   adentro se sumarían de nuevo— o bien el cursor adelantado sobre un
+   catálogo viejo, que es perder ventas en silencio. Las dos formas de
+   equivocarse terminan en un número que no es el de la mesa, así que
+   las dos escrituras son una sola.
    ------------------------------------------------------------ */
 export async function fusionar(remoto) {
   const [bandasAca, productosAca, variantesAca] = await Promise.all([
@@ -250,8 +262,13 @@ export async function fusionar(remoto) {
     { store: db.STORES.VARIANTES, guardar: variantes.guardar },
   ].filter((x) => x.guardar.length > 0);
 
-  // "No había nada que traer" es un resultado normal, no un caso raro.
-  if (lote.length > 0) await db.escribirLote(lote);
+  /* "No había nada que traer" es un resultado normal, no un caso raro —
+     y aun así hay que escribir, porque el cursor se mueve igual: este
+     equipo estaba al día y ahora sabe hasta dónde. */
+  await db.aplicarBajada({
+    escrituras: lote,
+    cursor: refresco.entradaDeCursor(remoto.seq),
+  });
 
   return {
     bandas:    { nuevas: bandas.nuevas,    actualizadas: bandas.actualizadas },

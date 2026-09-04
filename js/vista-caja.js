@@ -14,6 +14,31 @@
 
    Toca IndexedDB solo a través de los dominios (bandas, productos,
    variantes, ventas, turnos). Render por re-render completo.
+
+   ------------------------------------------------------------
+   SIN STOCK NO SE BLOQUEA: SE PREGUNTA (§4.16)
+   ------------------------------------------------------------
+   Los botones de una talla agotada siguen apretándose y el carrito
+   acepta más unidades de las que la app cuenta. Al cobrar aparece la
+   pregunta —"la app dice que no quedan, ¿está en la caja igual?"— y la
+   respuesta la da quien tiene la pila delante.
+
+   No es una tolerancia: es la jerarquía del §4.16, que tiene tres
+   escalones y en este orden. Manda la mercadería que está sobre la
+   mesa, después el servidor, después este equipo. Con dos cajas
+   vendiendo de la misma pila el número de la app se atrasa treinta
+   segundos, y negarse a cobrar por eso, con gente esperando, es peor
+   que un número negativo. La diferencia cae en el conteo del cierre.
+
+   ------------------------------------------------------------
+   La pantalla se mueve sola, y con cuidado
+   ------------------------------------------------------------
+   Cuando la otra caja vende, el stock de acá baja (js/refresco.js). Es
+   el entregable de la Fase 5 y también el riesgo más obvio: repintar la
+   pantalla donde alguien está cobrando puede robarle el foco a mitad de
+   un número. Por eso el repintado se saltea si esta vista no está
+   visible o si hay un campo con el foco puesto — lo que llegó no se
+   pierde, se dibuja en la vuelta siguiente.
    ============================================================ */
 
 import { el, formatearCLP, iconoTipo } from './ui.js';
@@ -21,6 +46,8 @@ import * as catalogo from './catalogo.js';
 import * as variantes from './variantes.js';
 import * as ventas from './ventas.js';
 import * as turnos from './turnos.js';
+import * as sesion from './sesion.js';
+import * as refresco from './refresco.js';
 
 export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
   const estado = {
@@ -36,10 +63,25 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
        una SEGUNDA venta mientras la primera todavía está guardando: ver
        la explicación completa en cobrar(). */
     cobrando: false,
+    /* Hace rato que este equipo no habla con el servidor. Se guarda para
+       poder repintar solo cuando CAMBIA: el motor avisa cada treinta
+       segundos y repintar la caja en cada aviso sería mover la pantalla
+       donde se cobra por nada. */
+    sinSenal: false,
+    // Si no hay sesión, el silencio no significa nada y no se avisa.
+    conCuenta: false,
   };
 
   let arbol = [];              // bandas -> productos -> variantes
   let porVariante = new Map(); // variantId -> { variante, producto, banda }
+
+  /* Si la última vez que se miró había un evento abierto. Sirve para
+     una sola cosa, y es del §4.18: cuando la otra caja cierra, el cierre
+     baja y este equipo se queda de golpe sin evento
+     (js/refresco.js). Sin esto, quien está acá se enteraría recién al
+     apretar Cobrar — y mientras tanto seguiría armando ventas que no
+     tienen dónde entrar. */
+  let habiaEvento = false;
 
   async function refrescar() {
     // Solo lo que se trajo a esta tocata (catalogo.soloVisibles): en la
@@ -53,14 +95,28 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
     // Índice plano para buscar los datos de una variante al vuelo (carrito).
     porVariante = catalogo.indexarPorVariante(arbol);
 
-    // Si algo del carrito ya no existe o quedó sin stock, lo depuramos.
+    /* Del carrito solo se saca lo que YA NO EXISTE. Antes también se
+       recortaba lo que se había quedado sin stock, y desde el §4.16 eso
+       sería borrar en silencio lo que alguien puso a propósito: si la
+       otra caja vendió las dos últimas mientras acá se armaba la venta,
+       la polera que está sobre el mostrador sigue estando. El número se
+       arregla al cerrar; lo que no se puede es hacer desaparecer una
+       línea con el cliente esperando. */
     for (const variantId of [...estado.carrito.keys()]) {
-      const info = porVariante.get(variantId);
-      if (!info) { estado.carrito.delete(variantId); continue; }
-      const tope = info.variante.stock;
-      if (tope <= 0) estado.carrito.delete(variantId);
-      else if (estado.carrito.get(variantId) > tope) estado.carrito.set(variantId, tope);
+      if (!porVariante.get(variantId)) estado.carrito.delete(variantId);
     }
+
+    if (habiaEvento && !turno) {
+      estado.mensaje = {
+        tipo: 'error',
+        texto: 'Otro equipo cerró este evento. Lo que se cobre acá ya no entra en ese arqueo.',
+        accion: { texto: 'Abrir un evento', onclick: () => alFaltarEvento?.() },
+      };
+    }
+    habiaEvento = Boolean(turno);
+
+    estado.conCuenta = await sesion.hayToken();
+    estado.sinSenal = hayQueAvisarDelSilencio();
 
     pintar();
   }
@@ -70,6 +126,7 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
     // (replaceChildren convierte los no-nodos en texto).
     contenedor.replaceChildren(...[
       encabezado(),
+      estado.sinSenal ? avisoDeSilencio() : null,
       estado.mensaje ? banner(estado.mensaje) : null,
       el('div', { class: 'caja-layout' }, [catalogoNodo(), carritoNodo()]),
     ].filter(Boolean));
@@ -87,6 +144,35 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
       accion ? el('button', { class: 'btn btn-sm', text: accion.texto, onclick: accion.onclick }) : null,
       el('button', { class: 'banner-cerrar', 'aria-label': 'Cerrar', text: '×', onclick: () => { estado.mensaje = null; pintar(); } }),
     ].filter(Boolean));
+  }
+
+  /* Diez minutos sin poder hablar con el servidor. El número no es
+     redondo por casualidad: el motor pregunta cada treinta segundos, así
+     que a los diez minutos ya falló veinte veces seguidas y no es una
+     mala racha, es que no hay señal.
+
+     Se avisa acá y no en un rincón porque en esta pantalla el silencio
+     tiene una consecuencia concreta: el stock que se está mirando puede
+     estar viejo, y lo que se cobre no le llega a la otra caja hasta que
+     vuelva. Vender igual está bien —para eso está toda esta app— pero
+     hay que saberlo.
+
+     No es un error y no se pinta como tal: no hay nada roto y no hay
+     nada que arreglar desde acá. */
+  const SILENCIO_QUE_IMPORTA = 10 * 60_000;
+
+  function hayQueAvisarDelSilencio() {
+    return estado.conCuenta && refresco.silencio() > SILENCIO_QUE_IMPORTA;
+  }
+
+  function avisoDeSilencio() {
+    const minutos = Math.round(refresco.silencio() / 60_000);
+    return el('div', { class: 'aviso-silencio', role: 'status' }, [
+      el('strong', { text: 'Sin señal.' }),
+      el('span', { text: ` Hace ${minutos} minutos que este equipo no habla con el servidor: `
+        + 'el stock puede estar viejo y lo que se cobre acá todavía no lo ve la otra caja. '
+        + 'Se puede vender igual.' }),
+    ]);
   }
 
   /* ---------- Catálogo ---------- */
@@ -140,30 +226,51 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
     ]);
   }
 
+  /* NINGÚN chip está apagado, y ese es el cambio del §4.16. Antes una
+     talla agotada —o con todas sus unidades ya en el carrito— tenía el
+     botón deshabilitado, y con eso la pregunta "¿está en la caja igual?"
+     no se podía llegar a hacer nunca: la venta se moría un paso antes.
+
+     Lo que queda es decir la verdad de cada caso, que son tres y se ven
+     distintos:
+       - la app cuenta unidades y hay de sobra: el número, como siempre;
+       - se pidieron más de las que cuenta: en ámbar, "3 de 1", que es
+         exactamente lo que va a preguntar el cobro;
+       - no cuenta ninguna: "agotado", apretable. */
   function chipVenta(variante) {
     const enCarrito = estado.carrito.get(variante.id) ?? 0;
     const disponible = variante.stock - enCarrito;   // lo que aún se puede agregar
-    const agotado = variante.stock <= 0;
-    // Hay stock, pero está todo en el carrito: no queda nada que agregar.
-    const todoEnCarrito = !agotado && disponible <= 0;
+    const agotado = variante.stock === 0;
+    /* La app quedó DEBIENDO unidades: se vendieron más de las que
+       contaba. No es lo mismo que agotado y no se puede mostrar igual —
+       un cero dice "no hay", un menos uno dice "hay una de diferencia
+       que va a aparecer al contar". */
+    const enFalta = variante.stock < 0;
+    const pideDeMas = enCarrito > 0 && enCarrito > variante.stock;
 
-    /* Los dos casos apagan el botón, pero por motivos distintos, así que
-       lo dicen distinto. Antes los dos se veían igual y el tooltip seguía
-       diciendo "Quedan 3" sobre un botón que no respondía. */
-    const titulo = agotado
-      ? 'Sin stock'
-      : todoEnCarrito
-        ? `Las ${variante.stock} están en la venta`
-        : `Quedan ${variante.stock}`;
+    const titulo = pideDeMas
+      ? `La app cuenta ${variante.stock} y en la venta hay ${enCarrito}. Al cobrar se pregunta.`
+      : enFalta
+        ? `La app quedó ${-variante.stock} abajo: se vendieron más de las que contaba. Se arregla al contar.`
+        : agotado
+          ? 'La app dice que no quedan. Se puede vender igual: al cobrar se pregunta.'
+          : `Quedan ${variante.stock}`;
+
+    const numero = pideDeMas
+      ? `${enCarrito} de ${variante.stock}`
+      : enFalta
+        ? String(variante.stock)
+        : agotado
+          ? 'agotado'
+          : `${enCarrito > 0 ? disponible + '/' : ''}${variante.stock}`;
 
     return el('button', {
-      class: `chip-venta${agotado ? ' agotado' : ''}${enCarrito > 0 ? ' en-carrito' : ''}`,
-      disabled: agotado || todoEnCarrito ? true : null,
+      class: `chip-venta${agotado ? ' agotado' : ''}${enCarrito > 0 ? ' en-carrito' : ''}${pideDeMas || enFalta ? ' excedido' : ''}`,
       title: titulo,
       onclick: () => agregar(variante.id),
     }, [
       el('span', { class: 'chip-talla', text: variantes.etiquetaTalla(variante.size) }),
-      el('span', { class: 'chip-stock', text: agotado ? 'agotado' : `${enCarrito > 0 ? disponible + '/' : ''}${variante.stock}` }),
+      el('span', { class: 'chip-stock', text: numero }),
     ]);
   }
 
@@ -278,17 +385,24 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
     const { variante, producto } = info;
     const unit = ventas.precioDeVariante(variante, producto);
     const talla = variante.size ? ` · ${variantes.etiquetaTalla(variante.size)}` : '';
-    const topeAlcanzado = cantidad >= variante.stock;
+    const excedido = cantidad > variante.stock;
 
-    return el('li', { class: 'carrito-linea' }, [
+    return el('li', { class: `carrito-linea${excedido ? ' linea-excedida' : ''}` }, [
       el('div', { class: 'carrito-linea-datos' }, [
         el('span', { class: 'carrito-linea-nombre', text: producto.name + talla }),
-        el('span', { class: 'carrito-linea-sub', text: `${formatearCLP(unit)} c/u` }),
+        /* Cuando se pide de más, el renglón chico deja de decir el
+           precio unitario y dice lo que importa: que este número no
+           coincide con el de la app. El precio sigue estando a la
+           derecha, multiplicado. */
+        excedido
+          ? el('span', { class: 'carrito-linea-sub carrito-linea-alerta', text: `la app cuenta ${variante.stock}` })
+          : el('span', { class: 'carrito-linea-sub', text: `${formatearCLP(unit)} c/u` }),
       ]),
       el('div', { class: 'stepper' }, [
         el('button', { class: 'btn btn-sm', text: '−', 'aria-label': 'Quitar uno', onclick: () => cambiar(variantId, -1) }),
         el('span', { class: 'stepper-num', text: String(cantidad) }),
-        el('button', { class: 'btn btn-sm', text: '+', 'aria-label': 'Agregar uno', disabled: topeAlcanzado ? true : null, onclick: () => cambiar(variantId, +1) }),
+        // Sin tope: ver chipVenta y el §4.16.
+        el('button', { class: 'btn btn-sm', text: '+', 'aria-label': 'Agregar uno', onclick: () => cambiar(variantId, +1) }),
       ]),
       el('span', { class: 'carrito-linea-sub carrito-linea-monto', text: formatearCLP(unit * cantidad) }),
       el('button', { class: 'carrito-quitar', 'aria-label': 'Quitar', text: '×', onclick: () => quitar(variantId) }),
@@ -357,29 +471,49 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
     return Math.round(sumaMixtos()) === Math.round(total);
   }
 
+  /* Ni agregar ni el "+" miran el stock. Los dos tenían su guarda —"no
+     vender más de lo que hay"— y las dos se fueron con el §4.16: lo que
+     hay es lo que está sobre la mesa, no lo que dice la app. Lo único
+     que sigue en pie es que un producto que ya no existe no se agrega. */
   function agregar(variantId) {
-    const info = porVariante.get(variantId);
-    if (!info) return;
-    const actual = estado.carrito.get(variantId) ?? 0;
-    if (actual >= info.variante.stock) return;   // no vender más de lo que hay
-    estado.carrito.set(variantId, actual + 1);
+    if (!porVariante.get(variantId)) return;
+    estado.carrito.set(variantId, (estado.carrito.get(variantId) ?? 0) + 1);
     estado.mensaje = null;
     pintar();
   }
 
   function cambiar(variantId, delta) {
-    const info = porVariante.get(variantId);
-    const actual = estado.carrito.get(variantId) ?? 0;
-    const nuevo = actual + delta;
-    if (nuevo <= 0) { estado.carrito.delete(variantId); }
-    else if (info && nuevo > info.variante.stock) { return; }
-    else { estado.carrito.set(variantId, nuevo); }
+    const nuevo = (estado.carrito.get(variantId) ?? 0) + delta;
+    if (nuevo <= 0) estado.carrito.delete(variantId);
+    else estado.carrito.set(variantId, nuevo);
     pintar();
   }
 
   function quitar(variantId) {
     estado.carrito.delete(variantId);
     pintar();
+  }
+
+  /* El texto de la pregunta. Dice qué talla y cuántas, porque una venta
+     puede tener varias líneas y "falta stock" a secas obliga a salir del
+     cartel a buscar cuál.
+
+     La segunda mitad es la que hace que la respuesta se pueda dar sin
+     miedo: la diferencia no se pierde ni queda escondida, aparece en el
+     conteo del cierre, que es donde este proyecto ya decidió que las
+     diferencias se ven. */
+  function preguntaDeStock(faltantes) {
+    const lineas = faltantes
+      .map((f) => `· ${f.nombre}: se venden ${f.piden} y la app cuenta ${f.quedan}`)
+      .join('\n');
+
+    return `La app dice que no quedan:
+
+${lineas}
+
+¿Está en la caja igual?
+
+Si contestás que sí, la venta se registra y la diferencia aparece en el conteo del cierre.`;
   }
 
   /* Cobrar es asincrónico: entre el click y el "Venta registrada" pasan
@@ -437,7 +571,22 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
     }
 
     try {
-      await ventas.registrarVenta({ lineas, payments, shiftId: turno.id });
+      let resultado = await ventas.registrarVenta({ lineas, payments, shiftId: turno.id });
+
+      /* LA PREGUNTA DEL §4.16. La venta no se rechazó: falta stock y hay
+         que decidir, y quien decide es quien tiene la pila delante.
+         Hasta acá no se escribió nada, así que un "no" deja todo como
+         estaba y el carrito intacto para corregirlo. */
+      if (!resultado.ok) {
+        if (!window.confirm(preguntaDeStock(resultado.faltantes))) {
+          estado.mensaje = null;
+          await refrescar();
+          return;
+        }
+        resultado = await ventas.registrarVenta({
+          lineas, payments, shiftId: turno.id, sinStock: true,
+        });
+      }
 
       // Mensaje de confirmación. En simple con efectivo, muestra el vuelto;
       // en mixto, el desglose de cuánto entró por cada medio.
@@ -460,6 +609,34 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
       await refrescar();   // por si el stock cambió, reflejarlo
     }
   }
+
+  /* Lo que la otra caja hizo llega solo (js/refresco.js), y esta
+     pantalla es la que más lo necesita: el stock que se está mirando es
+     el número contra el que alguien decide si le queda una polera.
+
+     Tres guardas antes de repintar, y ninguna sobra:
+       - que haya pasado algo de verdad, o que el aviso de silencio haya
+         cambiado. El motor avisa cada treinta segundos y casi siempre
+         no trae nada;
+       - que ESTA sea la pantalla que se está mirando. El router esconde
+         las otras, no las desmonta;
+       - que nadie esté tecleando adentro. Repintar es reemplazar los
+         nodos, así que el foco se pierde y con él el número a medio
+         escribir del "Recibí". Lo que llegó no se pierde: se dibuja en
+         la vuelta siguiente, treinta segundos después. */
+  refresco.alCambiar(() => {
+    const antes = estado.sinSenal;
+    estado.sinSenal = hayQueAvisarDelSilencio();
+    const novedades = refresco.verEstado().aplicadas > 0;
+
+    if (!novedades && estado.sinSenal === antes) return;
+    if (contenedor.hidden || estado.cobrando) return;
+
+    const foco = document.activeElement;
+    if (foco && foco.tagName === 'INPUT' && contenedor.contains(foco)) return;
+
+    refrescar().catch((err) => console.warn('No se pudo refrescar la caja:', err));
+  });
 
   // Los datos los pide el router al mostrar la pantalla (ver app.js).
   return { refrescar };

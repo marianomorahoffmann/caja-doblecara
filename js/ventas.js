@@ -25,6 +25,7 @@
 
 import * as db from './db.js';
 import * as operaciones from './operaciones.js';
+import * as dispositivo from './dispositivo.js';
 
 const { STORES } = db;
 
@@ -151,9 +152,30 @@ export function precioDeVariante(variante, producto) {
    registrarVenta
    ------------------------------------------------------------
    lineas: [{ variantId, cantidad }]  — lo que juntó el carrito.
-   Devuelve la venta registrada (con su total).
+   sinStock — alguien ya contestó que la mercadería está igual.
+
+   Devuelve { ok: true, venta } o { ok: false, faltantes }, y la
+   diferencia con lo de antes es el §4.16: SIN STOCK YA NO SE BLOQUEA,
+   SE PREGUNTA. Esto no lanza por stock; devuelve qué falta para que la
+   pantalla arme la pregunta "la app dice que no quedan, ¿está en la
+   caja igual?" y vuelva a llamar con sinStock.
+
+   Por qué cambió. Con dos cajas sobre la misma pila, el número de la
+   app deja de ser la verdad: la verdad es la pila que la persona tiene
+   delante. Negarse a cobrar algo que está físicamente ahí, con gente
+   esperando, es peor que un stock negativo — y ese negativo cae en el
+   conteo del cierre, que es donde este proyecto ya decidió que las
+   diferencias se ven en vez de taparse.
+
+   Se aplica SIEMPRE, aunque haya un solo equipo. Dos comportamientos
+   distintos según cuántas cajas haya confunden justo cuando hay gente
+   esperando; y el bloqueo que se pierde ya tiene reemplazo: anular con
+   motivo ERROR existe para las ventas que nunca pasaron.
+
+   Sigue lanzando por todo lo demás —pagos que no cuadran, un producto
+   que ya no existe—, que son errores de verdad y no decisiones.
    ------------------------------------------------------------ */
-export async function registrarVenta({ lineas, payments, shiftId }) {
+export async function registrarVenta({ lineas, payments, shiftId, sinStock = false }) {
   const items = (lineas ?? []).filter((l) => l.cantidad > 0);
   if (items.length === 0) throw new Error('La venta no tiene productos.');
 
@@ -162,6 +184,7 @@ export async function registrarVenta({ lineas, payments, shiftId }) {
 
   const saleItems = [];
   const movimientos = [];
+  const faltantes = [];
   let total = 0;
 
   for (const { variantId, cantidad } of items) {
@@ -181,8 +204,12 @@ export async function registrarVenta({ lineas, payments, shiftId }) {
     const etiquetaTalla = variante.size ? `Talla ${variante.size}` : 'Única';
     const nombre = `${producto?.name ?? 'producto'} (${etiquetaTalla})`;
 
+    /* Se anota y se sigue. Antes esto cortaba la venta entera con un
+       throw; ahora la lista completa es lo que la pantalla necesita para
+       preguntar una sola vez por todas las tallas que faltan, en vez de
+       una pregunta por línea. */
     if (variante.stock < cantidad) {
-      throw new Error(`Stock insuficiente de ${nombre}: quedan ${variante.stock}.`);
+      faltantes.push({ variantId: variante.id, nombre, quedan: variante.stock, piden: cantidad });
     }
 
     const unitPrice = precioDeVariante(variante, producto ?? {});
@@ -210,12 +237,31 @@ export async function registrarVenta({ lineas, payments, shiftId }) {
     movimientos.push({ variantId: variante.id, delta: -cantidad, nombre });
   }
 
+  /* La pregunta se hace ANTES de validar los pagos y antes de escribir
+     nada: si la respuesta es que no, no pasó absolutamente nada. */
+  if (faltantes.length > 0 && !sinStock) return { ok: false, faltantes };
+
   // Recién ahora conocemos el total, así que validamos los pagos contra él.
   // Si no cuadran (uno solo o varios mezclados), no se registra la venta.
   const pagos = normalizarPagos(payments, total);
 
   const venta = {
     id: saleId, shiftId, total, payments: pagos, createdAt,
+    /* Qué equipo la registró (§4.17). Con dos cajas, la lista muestra
+       todas las ventas del evento y cada una lleva su marca: cualquiera
+       puede confirmar "sí, eso se cobró a las 23:40", y solo el equipo
+       que cobró puede anular. Devolver plata de un cobro que hizo otro,
+       con un cajón que no se está mirando, es lo que esa regla evita.
+
+       EL SERVIDOR NO LO LEE. Viaja adentro del payload porque la venta
+       se manda entera, y del otro lado no lo mira nadie: allá el equipo
+       sale del token, igual que el sello (§4.11), y es el token el que
+       llena 'operacion.device_id'. Aceptarlo del cuerpo sería dejar
+       escrita la forma de firmar una venta con el nombre de otra caja.
+
+       Del otro lado de la bajada lo pone js/refresco.js, con el
+       device_id que el servidor puso en la fila. */
+    deviceId: await dispositivo.idDeEsteEquipo(),
     // Se llenan si la venta se anula (ver anularVenta). Los dejamos
     // explícitos en null para que el registro sea legible tal cual.
     voidedAt: null,
@@ -227,8 +273,12 @@ export async function registrarVenta({ lineas, payments, shiftId }) {
      confirmara y la operación no, la venta existiría acá y no subiría
      nunca — y en pantalla se vería perfecta, que es lo peor de todo
      (SINCRONIZACION.md §4.5). */
-  await db.guardarVenta(venta, saleItems, movimientos, [operaciones.deVenta(venta, saleItems)]);
-  return venta;
+  await db.guardarVenta(
+    venta, saleItems, movimientos, [operaciones.deVenta(venta, saleItems)],
+    // Ya se preguntó y alguien contestó que la mercadería está (§4.16).
+    { permitirNegativo: sinStock },
+  );
+  return { ok: true, venta };
 }
 
 /* ------------------------------------------------------------

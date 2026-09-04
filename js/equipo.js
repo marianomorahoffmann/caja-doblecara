@@ -38,6 +38,21 @@ export function espacioLibre(espacio) {
   return libres >= 1024 ? `${Math.round(libres / 1024)} GB libres` : `${libres} MB libres`;
 }
 
+/* Cuántas operaciones dijo tener sin subir en su último latido, o null
+   si nunca latió — que no es lo mismo que cero: no dijo que está al día,
+   no dijo nada.
+
+   Lo miran dos cosas muy distintas y por eso vive acá: el punto de color
+   de los dos paneles, y el CIERRE de un evento (§4.18). Allá la
+   pregunta es delicada: cerrar calcula el arqueo leyendo la base local,
+   así que si otra caja tiene tres ventas sin subir el cierre se consuma
+   mintiendo. Este número es lo más cerca que se puede estar de saberlo
+   —lo reportó ese equipo hace hasta cinco minutos (js/latido.js)— y por
+   eso el cierre avisa en vez de bloquear. */
+export function sinSubir(equipo) {
+  return equipo?.salud?.pendientes ?? null;
+}
+
 /* ------------------------------------------------------------
    resumirEquipo() — de lo que mandó el servidor a lo que se lee
    ------------------------------------------------------------
@@ -52,7 +67,7 @@ export function espacioLibre(espacio) {
 export function resumirEquipo(equipo) {
   const salud = equipo.salud ?? null;
   const problemas = salud?.chequeos?.problemas ?? [];
-  const pendientes = salud?.pendientes ?? null;
+  const pendientes = sinSubir(equipo);
 
   const atencion = equipo.revocado
     || Boolean(salud?.trabada)

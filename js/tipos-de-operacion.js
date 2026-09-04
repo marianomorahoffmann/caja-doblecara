@@ -50,6 +50,17 @@ export const TIPOS = {
      otra. */
   EVENTO_VISIBLES:  'EVENTO_VISIBLES',
 
+  /* «Este equipo está contando la caja» (§4.18, Fase 5). Es el único
+     tipo que NO es un hecho: no cambia nada de ningún lado, ni acá ni en
+     el servidor, que lo archiva y no toca ninguna tabla.
+
+     Existe porque la regla del cierre es que la haga uno solo, y la app
+     no la impone por la fuerza: la hace VISIBLE. Para que la otra caja
+     pueda mostrar «la de la barra está cerrando» hace falta que ese
+     aviso viaje, y el log es el único camino que ya existe entre dos
+     equipos. Un tipo nuevo sale más barato que un canal nuevo. */
+  EVENTO_CERRANDO:  'EVENTO_CERRANDO',
+
   /* Y el catálogo (Fase 3b). Tres y no ocho, por la misma regla que
      colapsó los cinco movimientos en uno: crear una banda y renombrarla
      son el mismo trabajo del otro lado —un upsert por id— y archivarla

@@ -300,6 +300,32 @@ body {
   line-height: 1.5;
 }
 
+/* Hace rato que este equipo no habla con el servidor (Fase 5). Vive en
+   la pantalla de venta, arriba de todo. Es la misma familia que
+   .aviso-atencion —ámbar, "léeme"— y no un error: no hay nada roto y
+   se puede vender igual; lo que pasa es que el stock que se está
+   mirando puede estar viejo. */
+.aviso-silencio {
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--warn);
+  background: var(--surface-alt);
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+/* La lista de lo que falta antes de cerrar (§4.18). Sin viñetas de
+   navegador: la sangría y el punto los pone el bloque, que ya está
+   marcado en ámbar. */
+.lista-avisos {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+  font-size: 0.85rem;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
 /* Pie con la acción principal de la fase. */
 .apertura-pie {
   display: flex;
@@ -1000,18 +1026,27 @@ body {
 /* En el carrito ya: se marca con el acento (blanco), como todo lo activo. */
 .chip-venta.en-carrito { border-color: var(--accent); }
 
-/* Sin stock: apagado del todo, porque no hay nada que hacer con él. */
+/* Sin stock: atenuado, pero VIVO. Hasta el §4.16 estaba apagado del
+   todo con cursor: not-allowed, y ese era el punto: no había nada que
+   hacer con él. Ahora sí lo hay —se puede vender igual y contarlo al
+   cerrar— así que se ve como lo que es: la app dice que no quedan, y
+   eso es un dato, no una puerta cerrada.
+
+   La opacidad baja de 0.4 a 0.6 por lo mismo: 0.4 es el gris de algo
+   inerte, y esto responde. */
 .chip-venta.agotado {
-  opacity: 0.4;
-  cursor: not-allowed;
+  opacity: 0.6;
 }
 .chip-venta.agotado .chip-stock { color: var(--warn); }
 
-/* Con stock pero todo en la venta: NO se apaga como el agotado. Sigue
-   marcado con el acento (está en el carrito) y solo deja de responder.
-   Son dos situaciones distintas —"no hay" y "ya lo tomaste todo"— y
-   verlas iguales confunde justo cuando hay apuro. */
-.chip-venta:disabled:not(.agotado) { cursor: default; }
+/* Y en la venta hay más de las que la app cuenta. Ámbar entero y el
+   borde marcado: es exactamente lo que va a preguntar el cobro, así
+   que tiene que verse desde antes de apretar. */
+.chip-venta.excedido {
+  opacity: 1;
+  border-color: var(--warn);
+}
+.chip-venta.excedido .chip-stock { color: var(--warn); font-weight: 600; }
 
 /* ---------- Carrito ---------- */
 
@@ -1029,6 +1064,13 @@ body {
 .carrito-linea-datos { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .carrito-linea-nombre { font-size: 0.9rem; }
 .carrito-linea-sub { font-size: 0.78rem; color: var(--text-muted); }
+
+/* Una línea que pide más de lo que la app cuenta (§4.16). El renglón
+   chico cambia de contenido —deja de decir el precio y dice cuántas
+   cuenta la app— así que también cambia de color: si dijera lo mismo en
+   gris, se leería como un dato más de la línea. */
+.carrito-linea.linea-excedida { border-bottom-color: var(--warn); }
+.carrito-linea-alerta { color: var(--warn); }
 .carrito-linea-monto { font-family: var(--font-mono); white-space: nowrap; }
 
 /* Botón de quitar la línea entera. */
@@ -1247,6 +1289,12 @@ body {
 .venta-item.anulada { opacity: 0.55; }
 .venta-item.anulada .venta-monto { text-decoration: line-through; }
 .chip-anulada { border-color: var(--warn); color: var(--warn); }
+
+/* Qué equipo registró la venta (§4.17). Va con los medios de pago, en
+   el renglón chico, y más apagado todavía: es contexto y no
+   protagonista. NUNCA con color propio — en esta app solo las bandas
+   tienen tono, y un equipo con color le quitaría el significado a eso. */
+.venta-equipo { color: var(--text-faint); }
 
 /* ---------- Detalle de una venta (qué se vendió) ---------- */
 

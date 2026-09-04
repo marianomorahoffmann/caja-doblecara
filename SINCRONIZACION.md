@@ -20,12 +20,17 @@
 | Fase 4a · Nada se borra | **hecha**, SIN PUBLICAR — llegó un día tarde, ver abajo |
 | §10 pregunta 10 · El conteo del cierre sube | **hecha**, SIN PUBLICAR — apareció auditando el código contra este documento |
 | **Fase 4 · La cuenta es la dueña** (4b a 4f) | **hecha**, SIN PUBLICAR — es el §11 |
-| Fase 5 en adelante | sin empezar |
+| **Fase 5 · Dos cajas en el mismo evento** (5a a 5g) | **hecha**, SIN PUBLICAR — sin SQL |
+| Fase 6 · Pulido | sin empezar |
 
-> **El SQL está todo corrido, y la Fase 4 no trae ninguno.** `sql/01` a
-> `sql/08` en producción, y no hay ninguno esperando. Lo que quedó sin
-> publicar es **código**, y son tres cosas que salen juntas: la Fase 4a,
-> el ajuste del conteo del cierre y la Fase 4 entera.
+> **El SQL está todo corrido, y ni la Fase 4 ni la 5 traen ninguno.**
+> `sql/01` a `sql/08` en producción, y no hay ninguno esperando. Lo que
+> quedó sin publicar es **código**, y sale todo junto: la Fase 4a, el
+> ajuste del conteo del cierre, la Fase 4 entera y la Fase 5 entera.
+>
+> Que la 5 no necesitara esquema no es suerte: `operacion` tiene el
+> `seq`, el `device_id` y el índice por `(sello_id, seq)` desde `sql/01`,
+> escritos para esto (§5.1).
 
 > ### ⚠️ La 4a llegó un día tarde, y conviene saber qué pasó
 >
@@ -1844,12 +1849,153 @@ local incluido.
 
 ### Fase 5 · Dos cajas en el mismo evento
 
-- Refresco cada ~30 s: bajar operaciones nuevas y aplicar deltas.
-- Confirmación al vender sin stock (§4.16).
-- Aviso de "sin señal hace rato" en la pantalla de venta.
-- Cierre restringido: un equipo, y solo con todos al día.
+> **HECHA** (`5a` a `5g`), sin publicar todavía. **No trae SQL**: `sql/01`
+> a `sql/08` siguen siendo todo lo que hay que correr. La tabla
+> `operacion` ya tenía lo que hacía falta —el `seq`, el `device_id` y el
+> índice por `(sello_id, seq)`— desde `sql/01`, escritos para esto.
 
-**Entregable:** dos personas cobrando de la misma caja.
+Hasta acá el log iba en un solo sentido. Un equipo subía lo que hacía, y
+lo único que podía traerse era el **estado ya resuelto**: el catálogo
+(3b) y el evento abierto (3c), en valores absolutos y apretando un botón.
+Con eso se monta una segunda caja y no se hace nada más — porque un
+absoluto **pisa**, y bajarlo a mitad de la tocata cambiaría unidades bajo
+el dedo de quien está cobrando (§11.4).
+
+Esta fase baja **operaciones**. Un delta no pisa: se suma. Es la misma
+decisión que gobierna la subida (§4.2) leída al revés, y es lo que
+permite que las dos cajas vendan de la misma pila sin que ninguna le
+borre la noche a la otra.
+
+**5a · El log baja: `GET /api/cambios?desde=<seq>`.** Las operaciones del
+sello posteriores a esa `seq`, en orden, de a 200, con `hayMas` cuando
+falta. Cada una dice qué equipo la mandó, con id y con nombre (lo pide el
+§4.17).
+
+- **Sin `desde` no manda nada, y eso es una respuesta**: devuelve el tope
+  y ninguna operación. Es «ponete en hora», y es lo que contesta a un
+  equipo que nunca refrescó. Mandarle el log entero sería un desastre
+  silencioso: ese equipo ya bajó su catálogo con el stock **descontado**,
+  así que aplicarle encima los deltas que produjeron ese stock lo
+  descontaría dos veces. El log no es el estado inicial de nadie.
+- **Lo que mandó un equipo no le vuelve.** Se filtra por `device_id`, y
+  no es una optimización sino correctitud: sus operaciones ya están
+  aplicadas de su lado, escritas en la misma transacción que el dato
+  (§4.5). Para una venta habría alcanzado con el id —una que ya está no
+  se inserta dos veces— pero un delta de stock no tiene ese candado.
+- **`GET /api/catalogo` gana un campo, `seq`**, y es de donde nace el
+  cursor: hasta dónde llega la foto que se acaba de bajar. Va calculado
+  como «la seq más alta tal que todo lo anterior está aplicado», que es
+  exacto porque el log se aplica en orden, y **en la misma transacción**
+  que el catálogo: leer las dos cosas por separado deja una rendija, y
+  una operación que caiga ahí termina contada dos veces o ninguna.
+
+**5b · El motor de bajada (`js/refresco.js`).** El espejo de `envio.js`.
+Cada treinta segundos (§4.6) pide los cambios desde su cursor y los
+aplica; el cursor se guarda en `config`, que no entra al respaldo —es la
+posición de este equipo en una conversación, no un dato del evento—.
+
+- **Aplica con las mismas reglas que el servidor**, y una por una: una
+  venta que ya está no se inserta y **no mueve stock** (es la frase de
+  los CTE de `aplicar.mjs`), los absolutos del catálogo se pisan, los
+  deltas se suman, y un tipo desconocido se saltea sin trabar nada.
+- **El cursor se escribe en la MISMA transacción de IndexedDB que lo
+  aplicado** (`db.aplicarBajada`). Es lo único que impide aplicar dos
+  veces un delta, y es la misma jugada que el `aplicada_en` del servidor.
+- **`EVENTO_ABIERTO` no se aplica**, y no es un olvido: unirse a un
+  evento es un acto deliberado que trae el catálogo primero (§4.15).
+  Copiarse un evento por haberse enterado de que existe dejaría a este
+  equipo adentro de una tocata que nadie eligió.
+- **Un choque de `slug` se saltea.** El slug es índice único en
+  IndexedDB, así que una colisión no rebota esa fila: **aborta la
+  transacción entera** — y como el cursor va adentro, este equipo se
+  quedaría trabado para siempre repitiendo el mismo lote.
+- **Con la pestaña escondida no pregunta.** Es la única diferencia de
+  reloj con `envio.js`, y las dos cosas no son simétricas: allá lo que
+  espera son ventas que solo existen en ese notebook, acá información
+  para una pantalla que nadie está mirando. Al volver a mirar, pregunta
+  enseguida.
+
+**5c · Sin stock no se bloquea: se confirma (§4.16).** `registrarVenta`
+dejó de lanzar por stock y ahora devuelve `{ ok: false, faltantes }`; la
+caja pregunta *«la app dice que no quedan, ¿está en la caja igual?»* y
+vuelve a llamar con `sinStock`. Los chips agotados **se aprietan** y el
+carrito acepta de más: con el botón apagado, la pregunta no se podía
+llegar a hacer nunca.
+
+- El stock queda negativo y se ve como tal —`-1`, no «agotado»—, porque
+  son dos cosas distintas: un cero dice «no hay», un menos uno dice «hay
+  una diferencia que va a aparecer al contar».
+- La diferencia cae en el conteo del cierre, que es donde este proyecto
+  ya decidió que las diferencias se ven en vez de taparse.
+
+**5d · La marca del equipo, y anula el que cobró (§4.17).** `Sale` gana
+un campo más, `deviceId`, estampado al vender y puesto por `refresco.js`
+en lo que baja. La lista muestra todas las ventas del evento con la marca
+de quién las registró, y el botón **Anular** solo aparece en las propias.
+
+- **Sin migración**: un campo nuevo sobre un almacén que ya existía, como
+  `selloId` y como `active`. Una venta sin marca es de este equipo — son
+  las de antes de este cambio, y leerlas como ajenas dejaría sin anular
+  todo lo vendido hasta hoy.
+- **La marca solo aparece cuando hay más de un equipo** en la lista. Con
+  una caja sola, repetir cuarenta veces el nombre del único notebook que
+  hay es ruido.
+- **El servidor no lo lee.** Viaja adentro del payload porque la venta
+  se manda entera, y allá no lo mira nadie: el equipo sale del token
+  igual que el sello (§4.11), y lo que baja por `/api/cambios` es el
+  `device_id` de la fila, no algo que el cliente declare. Aceptarlo del
+  cuerpo sería dejar escrita la forma de firmar una venta con el nombre
+  de otra caja.
+
+**5e · «Sin señal hace rato», en la pantalla de venta.** Diez minutos sin
+poder hablar con el servidor —veinte pasadas fallidas seguidas— y aparece
+una línea ámbar arriba de la caja. No es un error y no se pinta como tal:
+se puede vender igual, para eso está toda esta app; lo que hay que saber
+es que el stock puede estar viejo y que lo que se cobre acá todavía no lo
+ve la otra caja.
+
+- El reloj es el de `refresco.js` y cubre **las dos** formas de quedar a
+  ciegas: no llegar al servidor, y llegar pero no poder aplicar lo que
+  trae. Las dos dejan a esta caja sin enterarse de lo que vende la otra.
+- Sin contacto todavía se mide desde que arrancó la app. Con el reloj en
+  cero, un equipo recién abierto empezaría gritando antes de haber
+  intentado nada.
+
+**5f · El cierre restringido (§4.18).** Dos condiciones nuevas, y las dos
+se **avisan** en vez de imponerse.
+
+- **Que lo cierre uno solo.** Al abrir la pantalla de cierre, el equipo
+  emite `EVENTO_CERRANDO` y muestra si otro avisó antes. Es el único tipo
+  de operación que **no es un hecho**: el servidor lo archiva sin tocar
+  ninguna tabla. Viaja por el log porque es el único camino que ya existe
+  entre dos equipos, y le sale gratis. No hay bloqueo ni temporizador: si
+  igual cierran los dos, gana el que confirme primero, que es lo que
+  `cerrarTurno` ya hacía.
+- **Que estén todos al día.** El arqueo se calcula leyendo la base local,
+  así que una caja con tres ventas sin subir hace que el cierre se
+  consuma mintiendo. Antes de cerrar se drena la bandeja, se baja lo que
+  haya y se le pregunta al servidor por los demás —lo que reportó el
+  último latido de cada uno (§4.25)—. Lo que falte se dice con nombre.
+- **Y aun así se puede cerrar.** Trabar el cierre hasta que aparezca un
+  equipo que quizás se rompió dejaría el evento abierto para siempre. Lo
+  que hay es una pregunta, no una puerta.
+- **La revisión se rehace al confirmar**, no solo al abrir la pantalla:
+  entre una cosa y la otra pasó todo el conteo, y en ese rato la otra
+  caja pudo vender o apagarse.
+
+**5g · La documentación. ESTO.** Como en la 4f, y al final por lo mismo:
+escrita antes describiría lo que se pensaba hacer y no lo que quedó.
+
+**Entregable:** dos personas cobrando de la misma caja. Lo que una vende
+baja en la caja de la otra, el historial del evento es uno solo con la
+marca de cada equipo, y el cierre lo hace uno con todo adentro.
+
+> **El hueco medido de la Fase 3 se cerró.** Estaba anotado así: *después
+> de que un equipo cierra, el otro sigue con el evento abierto localmente
+> y puede vender adentro, dejando el arqueo del servidor
+> desactualizado.* Ahora el `EVENTO_CERRADO` baja y cierra el evento del
+> otro equipo, que además lo dice en la pantalla de venta: «otro equipo
+> cerró este evento».
 
 ### Fase 6 · Pulido
 
@@ -1923,19 +2069,41 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
 
 **Pendientes**
 
-- **`registrarVenta` deja de lanzar error por stock insuficiente** y pasa a
-  devolver algo que la pantalla pueda convertir en una confirmación (§4.16).
-- **`cerrarTurno` gana una condición previa**: todos los equipos al día
-  (§4.18).
 - **`db.reemplazarTodo` cambia de significado** (§4.22).
 - **`ajustes.leerUltimaComision` vive en `config`, que no sincroniza.** Cada
   equipo recuerda su propia "última comisión usada", así que el mismo evento
   puede llegar precargado con un número distinto según desde dónde se abra. Con
   §4.19 ya construido esto importa más que antes: el valor precargado es el que
   queda. Falta decidir si pasa a sincronizar (pregunta 6 del §10).
+  - **La Fase 5 lo achicó sin resolverlo.** Un evento lo abre UNO solo y el
+    otro se lo copia entero, comisión incluida (§4.15, Fase 3c), así que para
+    que dos equipos usen porcentajes distintos en la misma noche haría falta
+    que abrieran dos eventos — que es justamente lo que el §4.15 no permite.
 
 **Ya aplicadas**
 
+- **`registrarVenta` ya no lanza por stock, y `Sale` tiene dos campos
+  más.** Devuelve `{ ok, venta }` o `{ ok: false, faltantes }` (§4.16), y
+  guarda `deviceId` — qué equipo la registró (§4.17)— junto con el
+  `deviceName` que `js/refresco.js` le pone a lo que baja. Ninguno de los
+  dos necesitó migración: son campos nuevos sobre almacenes que ya
+  existían, como `Shift.selloId`.
+- **`db.guardarVenta` acepta stock negativo**, cuando quien llama ya
+  preguntó (§4.16). La guarda no se fue: sigue atajando el camino que NO
+  pasó por la pregunta — dos cobros casi simultáneos de la misma talla.
+- **El cierre habla con el servidor antes de consumarse.** `cerrarTurno`
+  no cambió; lo que cambió es la pantalla, que drena, refresca y pregunta
+  cómo están los otros equipos, y avisa lo que falte (§4.18). No bloquea:
+  se puede cerrar igual.
+- **Hay un tipo de operación que no es un hecho.** `EVENTO_CERRANDO` no
+  toca ninguna tabla de ningún lado: es el aviso de «estoy contando la
+  caja» (§4.18). El servidor lo archiva, y `aplicar.mjs` lo escribe
+  explícito en vez de dejarlo caer en el `default`, porque ahí el vacío
+  es una decisión.
+- **`config` guarda una cosa más: el cursor de la bajada.** Hasta dónde
+  aplicó este equipo (`cursorDeCambios`). Está ahí y no en un almacén de
+  datos por lo mismo que el `deviceId`: es de esta máquina, y restaurar
+  un `.json` no puede traer la posición de otra.
 - **La pantalla principal dejó de ser la de este notebook.** Desde la
   Fase 4d, `js/vista-eventos.js` lista los eventos de la CUENTA y
   etiqueta **LOCAL** lo que solo está acá (§11.3.e). Se nota en tres
@@ -2451,6 +2619,15 @@ peligro no viene de que sea automática — viene de que sea a mitad de
 evento. Cuando se decida el *cuándo*, la guarda es la misma para los dos
 casos.
 
+**La Fase 5 contestó la mitad, y conviene leerla con cuidado porque se
+puede confundir con lo contrario.** Desde que existe `js/refresco.js`,
+durante un evento abierto SÍ bajan cambios de catálogo — y eso no rompe
+lo de arriba: lo que baja son **operaciones**, y un delta no pisa, se
+suma. Lo que sigue sin bajar solo es la **fusión**, que escribe valores
+absolutos encima del stock de acá; esa sigue siendo un botón. La
+distinción es la misma que separa al §4.2 de todo lo demás, y es la
+razón por la que esta fase se pudo hacer sin tocar aquella regla.
+
 ### 11.5 Dónde vive el trabajo
 
 **En el §6, como Fase 4.** Acá no, y a propósito: el §6 se presenta como
@@ -2481,11 +2658,11 @@ Lo que hay que saber para leer aquello:
   del cierre (§10, pregunta 10) y **la Fase 4 entera**. Salen juntos:
   ninguno trae SQL, así que publicar el sitio es todo lo que hay que
   hacer.
-- **Dos cajas en el mismo evento** —hoy la Fase 5— sigue en pie tal como
-  está descrita, incluido el **cierre restringido**, que es el único
-  hueco medido de la Fase 3: después de que un equipo cierra, el otro
-  sigue con el evento abierto localmente y puede vender adentro, dejando
-  el arqueo del servidor desactualizado.
+- ~~**Dos cajas en el mismo evento.**~~ **Hecha** (Fase 5, sin publicar),
+  y con ella el **cierre restringido**. El hueco medido de la Fase 3
+  —después de que un equipo cierra, el otro sigue con el evento abierto
+  localmente y puede vender adentro— se cerró: el `EVENTO_CERRADO` baja,
+  cierra el evento del otro equipo y la pantalla de venta lo dice.
 
 ### 11.7 Lo que este §11 dejó sin decidir
 
