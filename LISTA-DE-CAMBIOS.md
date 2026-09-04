@@ -620,10 +620,16 @@ escala que los de esta lista —aparecen un servidor, una cuenta y una segunda
 caja vendiendo el mismo evento—, así que tiene su acuerdo, su modelo de datos
 y su roadmap aparte.
 
-**Dónde va.** La Fase 0 está hecha: hay un `GET /api/salud` en
-`netlify/functions/`, `/api/*` enrutado en `netlify.toml`, y `sw.js` dejó de
-cachear esas rutas. Falta crear la base Postgres. La app no cambió en nada
-visible, que era justamente el entregable.
+**Dónde va: en la tabla del encabezado de `SINCRONIZACION.md`, y en
+ningún otro lado.** Acá vivió un tiempo el estado de las fases —"la Fase 0
+está hecha, falta crear la base Postgres"— y llegó a mentir dos fases
+enteras, que es lo que pasa siempre con el mismo dato escrito en dos
+archivos. Lo que queda dicho acá es lo que le toca a **esta** lista.
+
+**Y el modelo cambió**, después de terminar la Fase 3: la app deja de ser
+offline-first con sincronización encima y pasa a ser una app conectada con
+resiliencia offline, con la cuenta como dueña de los datos (§11). No toca
+nada de esta lista, pero sí toca cómo leer los dos puntos de abajo.
 
 Lo que hay que saber acá, porque toca cosas ya decididas:
 
