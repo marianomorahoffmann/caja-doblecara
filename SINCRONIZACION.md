@@ -19,12 +19,13 @@
 | Fase 3 · El catálogo y los eventos bajan | **hecha** (3a, 3b, 3c) y **publicada**, con `sql/07` y `sql/08` corridos |
 | Fase 4a · Nada se borra | **hecha**, SIN PUBLICAR — llegó un día tarde, ver abajo |
 | §10 pregunta 10 · El conteo del cierre sube | **hecha**, SIN PUBLICAR — apareció auditando el código contra este documento |
-| **Fase 4 · La cuenta es la dueña** (4b a 4f) | sin empezar — es el §11 |
+| **Fase 4 · La cuenta es la dueña** (4b a 4f) | **hecha**, SIN PUBLICAR — es el §11 |
 | Fase 5 en adelante | sin empezar |
 
-> **El SQL está todo corrido.** `sql/01` a `sql/08` en producción, y no
-> hay ninguno esperando. Lo que sí quedó sin publicar es **código**: la
-> Fase 4a y el ajuste del conteo del cierre.
+> **El SQL está todo corrido, y la Fase 4 no trae ninguno.** `sql/01` a
+> `sql/08` en producción, y no hay ninguno esperando. Lo que quedó sin
+> publicar es **código**, y son tres cosas que salen juntas: la Fase 4a,
+> el ajuste del conteo del cierre y la Fase 4 entera.
 
 > ### ⚠️ La 4a llegó un día tarde, y conviene saber qué pasó
 >
@@ -1606,16 +1607,18 @@ ningún lado, y esa es la deuda que el §1 ahora nombra como el problema
 central. Dos cajas cobrando a la vez sobre esa base sería construir el
 piso de arriba sin el de abajo.
 
-> **La Fase 3 ya está publicada**, con `sql/01` a `sql/08` corridos. Lo
-> que quedó del otro lado del muro es la **4a**, que se hizo después de
-> esa publicación en vez de adentro (ver el encabezado): era la única
-> tarea de esta fase con una ventana que se cierra, y se cerró. La
-> consecuencia está medida y anotada — no bloquea nada de lo que sigue.
+> **La fase está TERMINADA y probada (160/160 en `probar-api.mjs`), y
+> SIN PUBLICAR.** No trae SQL nuevo: `sql/01` a `sql/08` siguen siendo
+> todo lo que hay que correr, y ya están corridos. Lo que falta publicar
+> es el sitio, y arrastra tres cosas de antes que tampoco salieron —la
+> `4a`, el ajuste del conteo del cierre (§10, pregunta 10) y esto—.
+> Cada día que la caja escribe contra un servidor que no las tiene es un
+> día más de deriva.
 >
-> Lo que sí conviene es **publicarla antes de seguir**, junto con el
-> ajuste del conteo del cierre (§10, pregunta 10). Las dos tocan el
-> stock, y cada día que la caja escribe contra un servidor que no las
-> tiene es un día más de deriva.
+> **Lo que hay que saber para leer lo que sigue.** La `4a` se hizo
+> después de publicar la Fase 3 en vez de adentro (ver el encabezado):
+> era la única tarea con una ventana que se cierra, y se cerró. La
+> consecuencia está medida y anotada, y no bloquea nada.
 
 **4a · Nada se borra. HECHA, sin publicar.** La decisión 11.3.c, que
 hasta acá no se cumplía: vaciar una talla la borraba acá **y** en el
@@ -1672,73 +1675,172 @@ ventana de la 4a estuvo escrita en tres lugares de este documento y aun
 así se cerró — porque publicar y construir son dos gestos distintos, y
 el que se acuerda del documento es el segundo.
 
-**4b · El evento sabe de quién es.** El estampado de sello del §11.3.e,
-que es lo que le da dientes a «una vez cargados pertenecen única y
-exclusivamente a esa cuenta». Va temprano porque sin esto, cargar un
-evento desde la pantalla nueva sería una promesa escrita en un cartel.
+**4b · El evento sabe de quién es. HECHA.** El estampado de sello del
+§11.3.e, que es lo que le da dientes a «una vez cargados pertenecen
+única y exclusivamente a esa cuenta». Sin esto, cargar un evento desde
+la pantalla nueva sería una promesa escrita en un cartel.
 
-Es además la primera vez que un dato **local** lleva un `selloId`, y eso
-arrastra dos cosas que hay que decidir acá y no cuando aparezcan: qué
-pasa al restaurar un `.json` con eventos de otro sello adentro (§4.22), y
-qué pasa con el catálogo cuando un equipo con réplica de una cuenta entra
-a otra. El §11.3.e resuelve los eventos y deja el catálogo abierto.
+- `Shift.selloId`, escrito al nacer (`turnos.abrirTurno`), al unirse a
+  un evento del sello (`eventos-remotos.unirse`) y al cargar a la cuenta
+  uno que no lo tenía (`historial.subirEvento`). Es un campo más de un
+  almacén que ya existe: **no hubo migración de `DB_VERSION`**.
+- **Null se lee como «de quien esté entrando ahora».** Es lo que tienen
+  los eventos anteriores a este cambio, y es la verdad de la época en
+  que este equipo no pertenecía a nadie.
+- **Nunca viaja al servidor.** Allá el sello sale del token y de ningún
+  otro lado (§4.11); mandarlo en el cuerpo sería dejar escrita la forma
+  de la escalada. Acá sirve para lo contrario: para que este equipo se
+  niegue a subir lo que no es suyo.
 
-**4c · La lista de eventos de la cuenta.** `GET /api/eventos` pasa a
-saber listar, no solo devolver el abierto. El filtro por `cerrado_en is
-null` se queda para el caso «unirse» (Fase 3c), que sigue necesitándolo.
+**Y las dos preguntas que el §11.7.2 dejó abiertas, contestadas.**
 
-Antes de escribirlo hay que resolver una duda de forma: **`/api/cuenta`
-ya devuelve los últimos eventos con lo vendido**. Dos endpoints que
-contestan lo mismo son dos que algún día contestan distinto — es el
-mismo criterio con el que el operador reusa `/api/cuenta` en vez de tener
-el suyo (Fase 2). Y hay un hueco abajo: las ventas de un evento cerrado
-**no bajan**, así que la pantalla va a listar eventos de la cuenta que
-este equipo no puede abrir. Qué se muestra al tocarlos es parte de 4d.
+- **La bandeja sin vaciar al cambiar de cuenta: no hace falta código, y
+  la razón es mejor que el código.** El caso no se puede provocar,
+  porque `sesion.mjs` ya lo rechaza: un equipo cuyo `deviceId` está
+  registrado bajo un sello y pide token para otro recibe un **409**. Esa
+  guarda existía desde la Fase 1, para poder decir qué pasaba en vez de
+  que un upsert silencioso no hiciera nada, y resulta que cierra este
+  agujero de paso. Es exactamente donde la 11.3.a quiere que viva una
+  regla: en el servidor, que es uno solo y se actualiza de una vez.
+  - Lo que sí llega es el **respaldo restaurado** en una máquina que
+    está en otra cuenta (§4.22), y ese no trae bandeja —la `outbox` no
+    entra al respaldo, Fase 1a— sino EVENTOS. Por eso lo que se estampa
+    es el evento y no la operación.
+- **El catálogo NO se estampa, y cambiar de cuenta lo deja donde está.**
+  Un producto no es un hecho, es una herramienta: lo que hace daño al
+  mezclarse son las ventas —dinero de un sello adentro de la cuenta de
+  otro— y esas viajan con su evento, que sí lleva sello. Un catálogo
+  heredado que nadie toca no sube nada; el que alguien edita para vender
+  esta noche sube como decisión de quien lo editó.
+  - **Ponerle dueño a cada fila del catálogo sería reconstruir en el
+    cliente el aislamiento que ya vive en el servidor**, que es
+    literalmente lo que la 11.3.a prohíbe. Y no podría terminar en un
+    borrado, porque el §11.3.b no lo permite: quedaría un catálogo lleno
+    de filas marcadas como ajenas que igual hay que mostrar.
 
-**4d · La pantalla principal es la de la cuenta.** El entregable de la
-fase y lo que hace visible el cambio de modelo. `js/vista-eventos.js`
-mezcla la lista del servidor con la local, muestra una sola vez lo que
-está en las dos, etiqueta **LOCAL** lo que todavía no subió y ofrece
-cargarlo ahí mismo. `js/historial.js` se parte en «subir este evento» y
-queda documentado como transitorio.
+**4c · La lista de eventos de la cuenta. HECHA, y sin endpoint nuevo.**
+La tarea estaba escrita como «`GET /api/eventos` pasa a saber listar»,
+con la advertencia de resolver antes una duda de forma: `/api/cuenta` ya
+devolvía los últimos eventos con lo vendido. **La duda se resolvió a
+favor de no escribir la segunda lista.**
 
-**La etiqueta LOCAL es permanente, no un residuo de la importación.** Un
-evento hecho sin señal es LOCAL hasta que sube, y esa es la forma en que
-la app dice lo que el §1 le exige decir: que hay una deuda. Que además
-sirva para rescatar los eventos anteriores a la cuenta es un uso más, y
-ese sí se termina.
+- Es la tercera vez que este proyecto llega a la misma conclusión —el
+  operador reusa `/api/cuenta` en vez de tener el suyo (Fase 2), y la
+  exportación a CSV se eliminó cuando el informe ya decía lo mismo—, y
+  el argumento es siempre ése: dos endpoints que contestan lo mismo son
+  dos que algún día contestan distinto.
+- Lo único que hizo falta fue que la lista llegara **más lejos que
+  diez**. Ese tope estaba justificado con una frase que la Fase 4
+  invierte: «el histórico completo se lee en la app, que lo tiene
+  entero». Ya no lo tiene entero — ése es el cambio. Ahora son 200, que
+  no es un número para paginar sino para no tener que hacerlo.
+- **`/api/eventos` se queda con la pregunta que sí es suya**, y que
+  ninguna lista contesta: «dame el evento abierto ENTERO para
+  copiármelo» —el efectivo inicial, la comisión, el orden de las bandas,
+  la foto del stock—, que es unirse (Fase 3c). Una lista para mirar y un
+  evento para replicar son dos cosas.
+- **La pantalla hace una llamada donde antes hacía dos.** La tarjeta de
+  «unirse» salía de `/api/eventos` y ahora sale de la misma lista: un
+  evento del sello con `cerradoEn` en null y `abiertoEn` que no sea null.
+  Ese segundo filtro no es de más — deja afuera los **esqueletos**, que
+  es la misma regla que aplica `/api/eventos` del otro lado.
 
-**Y hay una pregunta que 4d tiene que contestar y no puede esquivar:
-cómo termina un pendiente que no puede subir.** El §11.3.a dice que un
-cambio hecho offline sube o se descarta bajo autoridad del servidor, pero
-nunca se queda pendiente para siempre. Hoy hay tres formas de llegar a
-ese callejón —un 400 que traba la cola, un equipo revocado, y una bandeja
-sin vaciar cuando el equipo cambia de cuenta— y las tres terminan en una
-cola que no avanza y que nadie mira. Mostrarlas es de esta fase; **qué se
-hace con ellas hay que decidirlo acá**, porque es la pantalla donde se
-van a ver.
+**4d · La pantalla principal es la de la cuenta. HECHA.** El entregable
+de la fase y lo que hace visible el cambio de modelo.
+`js/vista-eventos.js` mezcla la lista del servidor con la local por id,
+muestra una vez lo que está en las dos, y ordena por fecha venga de
+donde venga.
 
-**4e · La bitácora sin evento.** La decisión 11.3.d: `shiftId` opcional,
-y el registro se escribe también editando el catálogo entre eventos. No
-depende de nada de lo anterior, así que puede adelantarse si conviene.
+- **LOCAL** (ámbar, que en esta app quiere decir «mirá esto»): está acá
+  y la cuenta no lo conoce. Lleva su botón *Cargar a la cuenta*.
+- **En la cuenta**: está allá y no acá. **No se abre**, y ésa es la
+  respuesta al hueco que esta fase tenía anotado —las ventas de un
+  evento cerrado no bajan—: un detalle vacío, un arqueo sin una sola
+  venta adentro, es peor que no abrirlo. La fila muestra lo que el
+  servidor sí sabe: cuándo fue, cuántas ventas y cuánto.
+- **Otra cuenta**: el evento está estampado con otro sello (4b). Se ve,
+  se abre, y no se puede cargar.
+- **Sin respuesta del servidor no se etiqueta NADA**, y la lista lo dice.
+  Una lista sin ningún LOCAL se lee como «está todo arriba», que es
+  justo lo que no se sabe.
 
-Lo que hay que resolver es **dónde se lee**: `movimientosDeTurno` busca
-por índice, y un índice de IndexedDB se saltea las filas con la clave en
-null — o sea que hoy un movimiento sin evento no aparecería en ninguna
-consulta que exista. Registrar sin poder leer es media función.
+`js/historial.js` se partió en `subirEvento(id)` y quedó documentado
+como transitorio. El catálogo sigue viajando una sola vez, ahora colgado
+del primer evento que cargue el equipo, y el servidor sigue decidiendo si
+lo acepta (§4.21). El botón «subir todo el historial» de Configuración
+**se fue**: lo reemplaza una frase que manda a la lista de eventos,
+porque el lugar donde se contesta «¿cuál falta?» es el único que puede
+señalarlo.
 
-**4f · La documentación se pone al día.** El proyecto explica sus
+**Y la pregunta que 4d no podía esquivar, contestada: cómo termina un
+pendiente que no puede subir.** El §11.3.a nombraba tres callejones y uno
+se cerró solo en 4b (la bandeja al cambiar de cuenta, que no es
+alcanzable). Quedan dos, y los dos se **muestran** ahora en la pantalla
+principal, arriba de todo:
+
+- **Un 400 que traba la cola.** Se muestra qué dijo el servidor, cuál es
+  la operación trabada y cuántas quedaron detrás —suben en orden—, y se
+  ofrece **sacarla de la cola**.
+  - **Para poder señalarla, el servidor tuvo que decir cuál es.**
+    `/api/operaciones` ya nombraba el índice dentro de la frase; ahora va
+    además como campo (`indice`), porque leer un número de un texto en
+    castellano funciona hasta el día que alguien mejora la redacción.
+  - **Sacarla la decide una persona que la está leyendo, nunca el
+    equipo** (§11.3.a). Y lo que se pierde es el **aviso, no el hecho**:
+    la venta sigue guardada acá, y el camino de vuelta es cargar el
+    evento entero desde su fila, que manda los mismos datos por el otro
+    carril y entra con `ON CONFLICT DO NOTHING`. Que ese carril exista es
+    lo que hace aceptable el botón.
+  - Sin `indice` no hay a quién señalar, y entonces tampoco se ofrece
+    sacar nada: descartar «la primera de la fila» sería tirar una
+    operación sana por si acaso.
+- **Un equipo revocado.** No hay nada que apretar —el token lo emite el
+  servidor— pero se dice igual: si no se mostrara, el contador de «sin
+  subir» quedaría creciendo para siempre sin explicación.
+
+**4e · La bitácora sin evento. HECHA.** La decisión 11.3.d: `shiftId`
+opcional, y el registro se escribe también editando el catálogo entre
+eventos.
+
+- **Dónde se lee, que era lo que había que resolver.**
+  `movimientosDeTurno` busca por índice, y un índice de IndexedDB **se
+  saltea las filas con la clave en null** —null no es una clave válida—,
+  así que la consulta que uno escribiría primero es la única que no
+  funciona. Se lee con un recorrido filtrado (`db.movimientosSinTurno`),
+  que sobre decenas de filas no cuesta nada.
+  - Las alternativas eran peores. Un `shiftId` centinela metería un id
+    inventado en el payload que sube, donde esa columna es un uuid con
+    foreign key. Un índice sobre un campo derivado sería un campo más que
+    mantener sincronizado para acelerar una lista corta.
+- **`conRegistro` cambió de significado**, y conviene saberlo: antes
+  quería decir «hay un evento abierto», ahora quiere decir «esto se
+  anota». La pestaña Catálogo lo lleva; la **apertura** sigue sin él, y
+  eso no cambió — ahí se está montando el inventario de la noche, el
+  catálogo entero pasa por la pantalla, y pedir un motivo por talla sería
+  insufrible sobre algo que todavía no empezó.
+- **Se lee en la pestaña Catálogo**, abajo de todo, con la misma pieza
+  que dibuja la del evento (`piezas-evento.bloqueMovimientos`, que ahora
+  recibe sus textos). Es la misma cosa contada desde otro lado.
+- **El servidor no necesitó nada**: `movimiento.evento_id` ya era
+  nullable, y `aplicar.mjs` ya insertaba el esqueleto del evento solo
+  cuando había uno.
+- Y salió a la luz un defecto viejo que casi no se veía: un ALTA no tiene
+  valor anterior, y la línea se dibujaba «null → 15000». Con la
+  bitácora encerrada en un evento se veía poco; con un alta de catálogo
+  es de lo primero que aparece.
+
+**4f · La documentación se pone al día. ESTO.** El proyecto explica sus
 decisiones en prosa, así que un cambio de modelo es un cambio de
-documentación, y es trabajo de verdad: los comentarios de cabecera de
-`js/catalogo-remoto.js`, `js/historial.js` y `servidor/aplicar.mjs`
-afirman el modelo viejo, y `CLAUDE.md` tiene varios párrafos escritos al
-revés. Va al final a propósito: escrita antes, describiría lo que se
-pensaba hacer y no lo que quedó.
+documentación, y es trabajo de verdad. Va al final a propósito: escrita
+antes, describiría lo que se pensaba hacer y no lo que quedó — que es
+exactamente lo que pasó con la 4c, que terminó sin el endpoint que su
+propio título anunciaba.
 
 **Entregable:** se entra a la cuenta y aparecen **todos** los eventos del
 sello. Los que este equipo tiene y todavía no subió dicen LOCAL, y se
 cargan de a uno. Es el punto 1 del §1, esta vez desde la caja y con lo
 local incluido.
+
 
 ### Fase 5 · Dos cajas en el mismo evento
 
@@ -1834,6 +1936,34 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
 
 **Ya aplicadas**
 
+- **La pantalla principal dejó de ser la de este notebook.** Desde la
+  Fase 4d, `js/vista-eventos.js` lista los eventos de la CUENTA y
+  etiqueta **LOCAL** lo que solo está acá (§11.3.e). Se nota en tres
+  lugares: la pantalla hace una llamada a `/api/cuenta` que antes no
+  hacía, `js/historial.js` se partió en «cargar este evento», y el botón
+  «subir el historial» de Configuración se fue.
+- **`Shift` tiene un campo más, `selloId`, y no hubo migración.** Es un
+  campo nuevo sobre un almacén que ya existía, así que `DB_VERSION`
+  sigue en 4: lo que no lo tenga vale como «de quien esté entrando
+  ahora», igual que `active` cuando se estrenó. Un evento estampado con
+  otro sello no se puede cargar a esta cuenta (§11.3.e, y §4.22 para el
+  camino por el que llega).
+- **La bitácora ya no necesita un evento.** `Movement.shiftId` es
+  opcional desde la Fase 4e (§11.3.d), y `conRegistro` en
+  `montarVistaProductos` cambió de significado: era «hay un evento
+  abierto» y ahora es «esto se anota». La pestaña Catálogo lo lleva; la
+  apertura sigue sin él.
+- **`error()` de `servidor/http.mjs` acepta campos extra.** Sigue
+  contestando `{ error: "una frase" }` y eso no cambió; lo que se agrega
+  va AL LADO. Hoy lo usa uno solo: `/api/operaciones` manda el `indice`
+  de la operación que rechaza, porque del otro lado hay una cola trabada
+  y alguien tiene que poder señalarla sin leer un número de un texto en
+  castellano (Fase 4d).
+- **`GET /api/cuenta` devuelve 200 eventos y no 10.** El tope viejo
+  estaba justificado con «el histórico completo se lee en la app, que lo
+  tiene entero», que es exactamente el supuesto que la Fase 4 invierte.
+  Y **no se escribió `GET /api/eventos?lista`**: aquel se queda con
+  «dame el evento abierto entero para copiármelo», que es unirse.
 - **`operacion` ya no es un archivo.** Desde `sql/07` lleva `aplicada_en`
   y el log se materializa (§5.1, `servidor/aplicar.mjs`). La
   consecuencia visible es que `GET /api/cuenta` y el panel muestran el
@@ -1973,7 +2103,15 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
 
    Lo que sí hizo falta fue que las operaciones de catálogo existan
    aunque no haya evento abierto — el agujero que la bitácora nunca pudo
-   tapar, porque un `Movement` solo se escribe con un evento en curso.
+   tapar, porque un `Movement` solo se escribía con un evento en curso.
+
+   **Esa última frase dejó de ser cierta en la Fase 4e**, y la respuesta
+   no cambia por eso. Hoy un `Movement` puede existir sin evento
+   (§11.3.d), así que la bitácora sí cubre lo que se toca entre dos
+   tocatas. Sigue sin aplicarse a nada: contesta POR QUÉ, y el QUÉ lo
+   siguen contestando `BANDA`, `PRODUCTO` y `VARIANTES`. Que ahora las
+   dos cosas cubran el mismo terreno es lo que confirma que eran dos
+   preguntas y no una.
 
 9. ~~**Una talla vaciada en otro equipo no desaparece acá.**~~ **Resuelta
    en el §11 y CONSTRUIDA en la Fase 4a, sin la lápida que esta pregunta
@@ -2130,6 +2268,13 @@ pero **manda esto**:
    TRANSICIÓN.** Existe para rescatar lo que se hizo offline antes de
    que hubiera cuenta. Cuando ya no queden equipos con historial sin
    subir, sobra.
+   - **Construido en la Fase 4d**, y con una vuelta que no estaba
+     prevista: al partirse en «cargar este evento» se convirtió además
+     en el **carril de repuesto** de la bandeja de salida. Cuando una
+     operación se traba y hay que sacarla de la cola, lo que hace que
+     eso no pierda nada es que el evento entero se pueda cargar por
+     acá. O sea que este archivo va a sobrar más tarde de lo que decía
+     esta línea.
 3. **La bajada del catálogo deja de ser «un botón y nada automático».**
    Con la cuenta como dueña, sincronizar al entrar es lo esperable (ver
    11.4, que matiza *cuándo*).
@@ -2332,9 +2477,10 @@ Lo que hay que saber para leer aquello:
 ### 11.6 Lo que sigue pendiente y no cambió
 
 - ~~**Publicar la Fase 3.**~~ **Hecho**, con `sql/01` a `sql/08`
-  corridos. Lo que quedó sin publicar es la `4a` y el ajuste del conteo
-  del cierre (§10, pregunta 10), y conviene que salgan juntos antes de
-  seguir: las dos tocan el stock.
+  corridos. Lo que quedó sin publicar es la `4a`, el ajuste del conteo
+  del cierre (§10, pregunta 10) y **la Fase 4 entera**. Salen juntos:
+  ninguno trae SQL, así que publicar el sitio es todo lo que hay que
+  hacer.
 - **Dos cajas en el mismo evento** —hoy la Fase 5— sigue en pie tal como
   está descrita, incluido el **cierre restringido**, que es el único
   hueco medido de la Fase 3: después de que un equipo cierra, el otro
@@ -2364,17 +2510,25 @@ Tres cosas, para que no se confundan con acuerdos:
    Lo único que cambió es la prosa: la *contrapartida* que ese archivo
    declaraba —una talla vaciada en otro equipo volvía a aparecer— dejó de
    existir, porque ahora la fila viene en cero.
-2. **Qué pasa al cambiar de cuenta**, que son dos preguntas y el 11.3.e
-   contesta una. La que contesta: los eventos ya subidos quedan
-   estampados y no se pueden volver a subir a otro sello. Las que no:
-   - **El catálogo y el stock.** Un equipo con la réplica de un sello que
-     inicia sesión en otro fundiría los dos sin borrar nada.
-   - **La bandeja sin vaciar.** Son operaciones de la cuenta anterior, y
-     no pueden subir a la nueva sin regalarle ventas ajenas. Es uno de
-     los tres casos del 11.3.a donde un pendiente no tiene forma de
-     terminar bien, y el único que se puede provocar sin que nada falle.
-
-   Las dos son trabajo de 4b.
+2. ~~**Qué pasa al cambiar de cuenta.**~~ **Contestada en 4b, y las dos
+   mitades salieron distinto de lo que esta pregunta esperaba.**
+   - **El catálogo y el stock: se funden y no se estampan.** Un producto
+     no es un hecho, es una herramienta; lo que hace daño al mezclarse
+     son las ventas, y esas viajan con su evento, que sí lleva sello.
+     Ponerle dueño a cada fila del catálogo sería reconstruir en el
+     cliente el aislamiento que ya vive en el servidor — lo que la
+     11.3.a prohíbe— y ni siquiera podría terminar en un borrado,
+     porque la 11.3.b no lo permite.
+   - **La bandeja sin vaciar: no se puede provocar.** `sesion.mjs`
+     devuelve **409** a un equipo cuyo `deviceId` ya está registrado
+     bajo otro sello, así que nunca llega a tener token de la cuenta
+     nueva. Esa guarda estaba escrita desde la Fase 1 por otro motivo, y
+     cierra este caso de paso. Es donde la 11.3.a quiere que viva una
+     regla: en el servidor.
+   - Lo que **sí** llega por este camino es un **respaldo restaurado**
+     en la máquina equivocada (§4.22): no trae bandeja —la `outbox` no
+     entra al respaldo— sino eventos. Por eso lo que se estampa es el
+     evento.
 3. **Cuándo baja el catálogo**, con la precisión que el 11.4 todavía no
    tiene. Y ahí hay una segunda restricción además de la del evento
    abierto: no se puede bajar con la bandeja sin vaciar (Fase 3b), así

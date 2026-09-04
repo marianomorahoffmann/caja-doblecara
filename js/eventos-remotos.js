@@ -135,7 +135,13 @@ export async function unirse() {
     return { ok: false, mensaje: 'El evento se cerró mientras se traía el catálogo.' };
   }
 
+  /* Y se estampa con el sello al que este equipo está unido (§11.3.e).
+     Acá no hay duda posible sobre de quién es: acaba de bajar de esa
+     cuenta. Sin el estampado, un evento traído de un sello y un evento
+     abierto acá se verían iguales el día que este equipo mire un
+     respaldo restaurado. */
   const turno = fundirEvento(await db.obtener(db.STORES.TURNOS, alDia.evento.id), alDia.evento);
+  turno.selloId = await sesion.selloId();
   await db.guardar(db.STORES.TURNOS, turno);
 
   return { ok: true, turno, catalogo: catalogo.resumen };

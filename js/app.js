@@ -347,13 +347,20 @@ async function iniciar() {
        catálogo no nace ni muere con una tocata: las mismas poleras van a
        una, no van a la siguiente y vuelven a la de después.
 
-       Sin conRegistro, que es lo correcto y no una omisión: la bitácora
-       cuelga de un evento (movimientos.js), y acá no hay ninguno.
+       CON conRegistro, que hasta la Fase 4 no llevaba: la bitácora colgaba
+       de un evento y acá no hay ninguno, así que un stock corregido un
+       martes a la tarde no dejaba rastro de cuánto había antes. Desde el
+       §11.3.d el shiftId es opcional y el registro se escribe siempre:
+       la línea queda suelta y se lee en esta misma pantalla, abajo de
+       todo. El único lugar sin registro es la apertura (ver
+       vista-apertura.js), donde todavía no hay nada que auditar.
 
        conArchivo solo acá: recuperar algo que se dio de baja es una
        decisión sobre el catálogo del sello, no sobre la tocata de esta
        noche. Con un evento abierto lo que hay es "Sumar al evento". */
-    catalogo: montarVistaProductos(seccion('catalogo'), { titulo: 'Catálogo', conArchivo: true }),
+    catalogo: montarVistaProductos(seccion('catalogo'), {
+      titulo: 'Catálogo', conArchivo: true, conRegistro: true,
+    }),
     apertura: montarVistaApertura(seccion('apertura'), {
       alAbrir: () => irA('caja'),
       alCancelar: () => irA('eventos'),

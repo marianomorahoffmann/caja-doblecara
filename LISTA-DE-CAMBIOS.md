@@ -641,6 +641,13 @@ Lo que hay que saber acá, porque toca cosas ya decididas:
 - **C7 se cruza con la sincronización.** Cambiar precio desde la caja genera
   una operación que hay que sincronizar como cualquier otra; conviene leer
   `SINCRONIZACION.md` §4.2 antes de implementarlo.
+- **Y `conRegistro` ya no quiere decir lo que C7 dice que quiere decir.**
+  C7 lo describe como el flag que distingue montar el inventario en la
+  apertura de tocarlo a mitad de evento. Desde la Fase 4e (§11.3.d) quiere
+  decir «esto se anota», y lo llevan las dos pantallas de catálogo —la de
+  la pestaña Catálogo y la de la fase de venta—; la única que sigue sin él
+  es la apertura. La distinción que C7 necesita sigue existiendo, pero es
+  «hay un evento abierto», que es otra pregunta y se hace por separado.
 - **La falta de stock deja de bloquear la venta** y pasa a pedir confirmación
   (`SINCRONIZACION.md` §4.16).
 

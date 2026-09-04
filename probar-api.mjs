@@ -1287,6 +1287,96 @@ try {
     `quedan ${pendientes3c}`);
 
 
+  /* --- La cuenta es la dueña (Fase 4) --------------------------- */
+  titulo('La cuenta es la dueña (Fase 4)');
+
+  /* 4e · La bitácora sin evento (§11.3.d). Hasta acá un MOVIMIENTO
+     siempre colgaba de un evento abierto, así que lo que se corregía del
+     catálogo entre dos tocatas no dejaba rastro en ningún lado. Ahora el
+     shiftId es opcional, y lo que hay que probar es que el servidor la
+     guarda con 'evento_id' en null y —sobre todo— que no traba la cola:
+     una sentencia que rebota tira abajo la transacción entera. */
+  const movSuelto = uuid();
+  const sinEvento = await llamar(operaciones, {
+    operaciones: [{
+      id: uuid(), tipo: 'MOVIMIENTO', shiftId: null,
+      payload: {
+        movimiento: {
+          id: movSuelto, shiftId: null, tipo: 'STOCK',
+          productName: 'Polera', bandName: 'Banda de prueba', talla: 'M',
+          desde: 5, hasta: 7, motivo: 'llegaron 2 mas',
+          createdAt: new Date().toISOString(),
+        },
+      },
+      createdAt: new Date().toISOString(),
+    }],
+  }, { token: tokenA });
+
+  comprobar('una linea de bitacora sin evento se acepta', sinEvento.estado === 200,
+    JSON.stringify(sinEvento.cuerpo));
+
+  const [movGuardado] = await sql`
+    select evento_id, motivo from movimiento
+     where id = ${movSuelto} and sello_id = ${selloA.id}`;
+  comprobar('se guarda con evento_id en null, que es lo que es',
+    movGuardado !== undefined && movGuardado.evento_id === null,
+    JSON.stringify(movGuardado));
+
+  const [{ trabadas4e }] = await sql`
+    select count(*)::int as "trabadas4e" from operacion
+     where sello_id = ${selloA.id} and aplicada_en is null`;
+  comprobar('y no deja nada trabado detrás', trabadas4e === 0, `quedan ${trabadas4e}`);
+
+  /* 4c · La lista de eventos de la cuenta. No se escribió un endpoint
+     nuevo —/api/cuenta ya contestaba esto y dos endpoints que contestan
+     lo mismo algún día contestan distinto— pero sí tuvo que llegar más
+     lejos: con el tope viejo de diez, un sello con dos temporadas encima
+     veía diez. Se crean doce eventos de una para comprobar que la lista
+     que lee la pantalla principal no se corta ahí. */
+  const docena = Array.from({ length: 12 }, (_, i) => {
+    const id = uuid();
+    // Fechas separadas y en el pasado, para que el orden sea el de
+    // siempre y ninguno se confunda con el evento vivo de más arriba.
+    const cuando = new Date(Date.UTC(2024, 0, i + 1, 22, 0, 0)).toISOString();
+    return {
+      id: uuid(), tipo: 'EVENTO_ABIERTO', shiftId: id,
+      payload: { turno: { id, title: `Tocata vieja ${i + 1}`, openedAt: cuando, openingFloat: 10000 } },
+      createdAt: cuando,
+    };
+  });
+  await llamar(operaciones, { operaciones: docena }, { token: tokenA });
+
+  const listaCuenta = await llamar(cuenta, {}, { metodo: 'GET', token: tokenA });
+  comprobar('la cuenta lista mas de diez eventos, que era el tope viejo',
+    (listaCuenta.cuerpo?.eventos ?? []).length > 10,
+    `devolvio ${(listaCuenta.cuerpo?.eventos ?? []).length}`);
+
+  /* Y cada fila trae lo que la pantalla necesita para dibujarse sin
+     abrir el evento: cuándo fue, si sigue abierto y cuánto vendió. */
+  const unaVieja = (listaCuenta.cuerpo?.eventos ?? []).find((e) => e.titulo === 'Tocata vieja 1');
+  comprobar('con lo que la fila necesita: titulo, fechas y lo vendido',
+    unaVieja !== undefined && unaVieja.cerradoEn === null
+    && Boolean(unaVieja.abiertoEn) && unaVieja.ventas === 0 && unaVieja.vendido === 0,
+    JSON.stringify(unaVieja));
+
+  /* 4d · Un 400 tiene que decir CUÁL operación sobra, y no solo que
+     alguna sobra. Del otro lado hay una cola que no avanza —suben en
+     orden— y alguien tiene que poder señalar la trabada para sacarla
+     (§11.3.a). Leer el número de la frase en castellano funcionaría
+     hasta el día que alguien mejore la redacción. */
+  const loteMixto = await llamar(operaciones, {
+    operaciones: [
+      { id: uuid(), tipo: 'MOVIMIENTO', shiftId: null, payload: { movimiento: {} }, createdAt: new Date().toISOString() },
+      { id: uuid(), tipo: 'ESTO_NO_EXISTE', shiftId: null, payload: {}, createdAt: new Date().toISOString() },
+    ],
+  }, { token: tokenA });
+
+  comprobar('un lote con una operacion invalida se rechaza entero',
+    loteMixto.estado === 400, JSON.stringify(loteMixto.cuerpo));
+  comprobar('y dice cual es, en un campo y no dentro de la frase',
+    loteMixto.cuerpo?.indice === 1, JSON.stringify(loteMixto.cuerpo));
+
+
   /* --- El aislamiento (§4.11) ---------------------------------- */
   titulo('Aislamiento por sello (§4.11)');
 

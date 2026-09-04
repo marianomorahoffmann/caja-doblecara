@@ -56,11 +56,19 @@ let fallosSeguidos = 0;
 let enCurso = null;
 
 /* Lo que el panel muestra. Se guarda acá y no se recalcula porque
-   'ultimoError' es lo único que explica por qué un número no baja. */
+   'ultimoError' es lo único que explica por qué un número no baja.
+
+   'bloqueo' es la parte que no se arregla esperando, y por eso está
+   aparte del texto: una cola trabada no es un error más, es una deuda
+   que alguien tiene que terminar (§11.3.a). Lleva de qué clase es
+   —'rechazo' o 'sesion'— y, cuando el servidor supo decirlo, CUÁL es la
+   operación que sobra, para que la pantalla pueda ofrecer sacarla en vez
+   de pedirle a alguien que adivine. */
 const estado = {
   pendientes: 0,
   ultimaSubida: null,   // ISO de la última vez que subió algo
   ultimoError: null,    // texto para mostrar, o null
+  bloqueo: null,        // { clase, mensaje, operacion } o null
 };
 
 const oyentes = new Set();
@@ -133,7 +141,9 @@ async function unaPasada() {
       });
 
       if (!respuesta.ok) {
-        estado.ultimoError = await explicarRechazo(respuesta);
+        const rechazo = await explicarRechazo(respuesta, lote);
+        estado.ultimoError = rechazo.mensaje;
+        estado.bloqueo = rechazo.bloqueo;
         return false;
       }
 
@@ -153,9 +163,14 @@ async function unaPasada() {
       estado.pendientes = await operaciones.cuantasPendientes();
       estado.ultimaSubida = new Date().toISOString();
       estado.ultimoError = null;
+      estado.bloqueo = null;
       avisar();
     }
 
+    /* La bandeja quedó vacía: si había algo trabado, ya no está. Se
+       limpia acá y no en el catch porque un fallo de red no destraba
+       nada — deja todo como estaba, esperando señal. */
+    estado.bloqueo = null;
     return true;
   } catch (err) {
     estado.ultimoError = red.esFalloDeRed(err)
@@ -168,31 +183,85 @@ async function unaPasada() {
 /* Traduce un rechazo del servidor a algo que sirva leer.
 
    La distinción que importa es entre "esperá y volvé a intentar" y "esto
-   no se va a arreglar solo". */
-async function explicarRechazo(respuesta) {
+   no se va a arreglar solo". Devuelve { mensaje, bloqueo }: el mensaje
+   es para el panel de Configuración y el bloqueo es para la pantalla
+   principal, que es donde una deuda tiene que verse (§11.3.a). */
+async function explicarRechazo(respuesta, lote) {
   const cuerpo = await respuesta.json().catch(() => null);
 
   if (respuesta.status === 401) {
-    return 'La sesión de este equipo ya no vale. Hay que volver a iniciar sesión.';
+    /* Un equipo revocado, o una sesión que ya no vale. No hay nada que
+       esta pantalla pueda hacer —el token lo emite el servidor— pero
+       tampoco se arregla solo, así que cuenta como bloqueo: si no se
+       mostrara, el contador de "sin subir" quedaría creciendo para
+       siempre sin explicación. */
+    const mensaje = 'La sesión de este equipo ya no vale. Hay que volver a iniciar sesión.';
+    return { mensaje, bloqueo: { clase: 'sesion', mensaje, operacion: null } };
   }
   if (respuesta.status === 429) {
-    return null;   // hay que esperar, y la espera creciente ya lo hace
+    return { mensaje: null, bloqueo: null };   // hay que esperar, y la espera creciente ya lo hace
   }
   if (respuesta.status >= 500) {
-    return null;   // problema del servidor: se reintenta, no hay nada que hacer acá
+    return { mensaje: null, bloqueo: null };   // problema del servidor: se reintenta, no hay nada que hacer acá
   }
 
   /* Un 400 es distinto de todos los demás: significa que ESTE equipo
      mandó algo que el servidor no acepta, o sea un error nuestro. No se
      arregla esperando, y reintentar para siempre dejaría la cola
-     trabada sin que nadie se entere.
+     trabada — y las operaciones suben en orden, así que detrás de esa
+     se queda todo lo demás.
 
-     No se descarta la operación. Descartarla sería perder una venta en
-     silencio, que es lo único que esta app no puede hacer. Se deja
-     trabada y se dice por qué: el contador de "sin subir" no baja, el
-     panel explica el motivo, y alguien lo puede arreglar. Un problema
-     visible es mejor que un dato perdido. */
-  return `El servidor rechazó lo que este equipo mandó: ${cuerpo?.error ?? respuesta.status}. Las ventas están guardadas acá, pero no van a subir hasta que se corrija.`;
+     ACÁ NO SE DESCARTA NADA, y eso no cambió: descartar en silencio
+     sería perder una venta sin que nadie se entere, que es lo único que
+     esta app no puede hacer. Lo que cambió es que la operación trabada
+     deja de ser un texto y pasa a ser algo que se puede señalar: el
+     servidor dice cuál es, y la pantalla principal la muestra con lo
+     que dice adentro y ofrece sacarla. Sacarla es una decisión de una
+     persona que la está leyendo, no del equipo (§11.3.a) — y lo que se
+     pierde es el aviso, no la venta: el evento sigue acá y se carga
+     entero desde su fila. */
+  const indice = Number.isInteger(cuerpo?.indice) ? cuerpo.indice : null;
+  const culpable = indice != null ? lote[indice] : null;
+
+  const mensaje = `El servidor rechazó lo que este equipo mandó: ${cuerpo?.error ?? respuesta.status}. Las ventas están guardadas acá, pero no van a subir hasta que se corrija.`;
+  return {
+    mensaje,
+    bloqueo: {
+      clase: 'rechazo',
+      mensaje: cuerpo?.error ?? `El servidor contestó ${respuesta.status}.`,
+      /* Sin índice no hay a quién señalar —un rechazo que no vino de la
+         validación por operación— y la pantalla lo dice así: se sabe que
+         está trabada, no cuál la traba. */
+      operacion: culpable
+        ? { orden: culpable.orden, tipo: culpable.tipo, shiftId: culpable.shiftId ?? null, createdAt: culpable.createdAt }
+        : null,
+    },
+  };
+}
+
+/* ------------------------------------------------------------
+   Destrabar la cola
+   ------------------------------------------------------------
+   Saca de la bandeja la operación que el servidor no acepta, para que
+   pueda pasar todo lo que quedó detrás. Lo aprieta una persona que
+   acaba de leer qué dice esa operación, en la pantalla principal: el
+   equipo nunca descarta por su cuenta (§11.3.a).
+
+   Lo que se pierde es el AVISO, no el hecho. La venta, el movimiento o
+   el cierre siguen guardados acá; lo que deja de viajar es la anotación
+   que los contaba. El camino de vuelta es cargar el evento entero desde
+   su fila (historial.subirEvento), que manda exactamente los mismos
+   datos por el otro carril y entra con ON CONFLICT DO NOTHING.
+   ------------------------------------------------------------ */
+export async function destrabar(orden) {
+  await operaciones.descartar([orden]);
+  estado.bloqueo = null;
+  estado.ultimoError = null;
+  estado.pendientes = await operaciones.cuantasPendientes();
+  avisar();
+  // Y se vuelve a intentar enseguida: lo que uno quiere ver después de
+  // destrabar es el contador bajando, no esperar al próximo ciclo.
+  programar(0);
 }
 
 /* ------------------------------------------------------------

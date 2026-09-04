@@ -14,10 +14,31 @@
    No es un mecanismo de sospecha: perder cosas en un evento es normal.
    Es para que la diferencia se vea, no para que se pueda tapar.
 
-   Los movimientos se registran SOLO con un evento abierto. Antes de
-   abrir (en la pantalla de apertura) se está montando el inventario:
-   ahí todavía no hay nada que auditar, y pedir un motivo por cada talla
-   que se carga sería insufrible.
+   ------------------------------------------------------------
+   Y SE REGISTRA SIEMPRE, también entre eventos (§11.3.d)
+   ------------------------------------------------------------
+   Durante mucho tiempo un Movement solo existía con un evento abierto,
+   porque colgaba de un shiftId. Eso dejaba fuera del registro
+   exactamente los cambios que nadie mira: el martes a la tarde, sin
+   nadie esperando, alguien corrige un stock en la pestaña Catálogo y no
+   queda rastro de cuánto había antes.
+
+   La decisión del §11.3.d es que la reversibilidad de esta app sea
+   REGISTRO y no un botón de deshacer: casi todo ya tiene su reverso en
+   el dominio —una venta se anula, un evento se reabre, un producto
+   archivado se recupera— y lo único que pisa el valor anterior es editar
+   stock, precio o nombre. Para eso alcanza con poder saber qué pasó.
+
+   Así que 'shiftId' es OPCIONAL. Con evento abierto, la línea cuelga de
+   él y se lee en la pantalla de ese evento; sin evento, queda suelta y
+   se lee en la pestaña Catálogo (ver listarSinEvento). Es la misma
+   bitácora: cambia dónde se muestra, no qué se guarda.
+
+   La única que sigue sin registrar nada es la APERTURA. Ahí se está
+   montando el inventario de la noche —el catálogo entero pasa por la
+   pantalla— y pedir un motivo por cada talla que se carga sería
+   insufrible, y además no habría nada que auditar: todavía no empezó.
+   Lo decide el flag 'conRegistro' de montarVistaProductos.
    ============================================================ */
 
 import * as db from './db.js';
@@ -50,10 +71,14 @@ export const etiquetaTipo = (tipo) => TIPOS[tipo]?.etiqueta ?? tipo;
    lista. Con el snapshot, cada línea se lee sola.
 
    No escribe: eso lo hace registrar(), abajo. */
-function armar({ shiftId, tipo, productName, bandName, talla = null, desde = null, hasta = null, motivo }) {
+function armar({ shiftId = null, tipo, productName, bandName, talla = null, desde = null, hasta = null, motivo }) {
   return {
     id: db.crearId(),
-    shiftId,
+    /* null cuando el cambio se hizo fuera de un evento (§11.3.d). Viaja
+       así hasta el servidor, donde 'movimiento.evento_id' también es
+       nullable: una línea sin evento es una línea de la historia del
+       catálogo, y el catálogo es del sello y no de una tocata. */
+    shiftId: shiftId ?? null,
     tipo,
     productName: productName ?? '',
     bandName: bandName ?? '',
@@ -204,9 +229,22 @@ export async function registrarEdicion({ shiftId, antes, despues, bandName, moti
    Lectura
    ------------------------------------------------------------ */
 
+const masNuevoPrimero = (lista) => lista.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
 // Movimientos de un evento, del más reciente al más viejo: lo último
 // que se tocó es lo que uno viene a mirar.
 export async function listarDeTurno(shiftId) {
-  const lista = await db.movimientosDeTurno(shiftId);
-  return lista.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return masNuevoPrimero(await db.movimientosDeTurno(shiftId));
+}
+
+/* Lo que se tocó del catálogo FUERA de un evento. Es la otra mitad del
+   §11.3.d: registrar siempre no sirve de nada si esas líneas no se
+   pueden leer en ningún lado, y por el índice de IndexedDB no salen (ver
+   db.movimientosSinTurno).
+
+   Se lee en la pestaña Catálogo, que es donde se hicieron. No hay tope
+   de cantidad y no hace falta: es una lista de lo que se corrigió entre
+   tocatas, no un historial de ventas. */
+export async function listarSinEvento() {
+  return masNuevoPrimero(await db.movimientosSinTurno());
 }

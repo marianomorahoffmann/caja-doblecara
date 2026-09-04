@@ -46,36 +46,59 @@ export function claseTono(tonos, nombre) {
 
    Se muestra igual en el evento en curso y en uno pasado: es un
    registro, no un formulario. Nunca se edita ni se borra.
+
+   Y desde el §11.3.d lo mira una tercera pantalla: la pestaña Catálogo,
+   con lo que se tocó FUERA de un evento. Por eso los textos llegan de
+   afuera. La lista es la misma cosa —las mismas líneas, con el mismo
+   antes y después— y lo único que cambia es de qué está contando la
+   historia: de una noche o del catálogo del sello entre dos noches.
    ------------------------------------------------------------ */
-export function bloqueMovimientos(lista, { tonos = new Map() } = {}) {
+export function bloqueMovimientos(lista, {
+  tonos = new Map(),
+  titulo = 'Movimientos del evento',
+  ayuda = 'Cambios de stock y de precio hechos con el evento abierto.',
+  vacio = 'No se tocó el catálogo durante el evento.',
+} = {}) {
   if (lista.length === 0) {
     return el('div', { class: 'tarjeta bloque' }, [
-      el('h3', { class: 'form-titulo', text: 'Movimientos del evento' }),
-      el('p', { class: 'ayuda', text: 'No se tocó el catálogo durante el evento.' }),
+      el('h3', { class: 'form-titulo', text: titulo }),
+      el('p', { class: 'ayuda', text: vacio }),
     ]);
   }
 
   return el('div', { class: 'tarjeta bloque' }, [
     el('div', { class: 'bloque-cabecera' }, [
-      el('h3', { class: 'form-titulo', text: 'Movimientos del evento' }),
+      el('h3', { class: 'form-titulo', text: titulo }),
       el('span', { class: 'chip', text: `${lista.length} cambio${lista.length === 1 ? '' : 's'}` }),
     ]),
-    el('p', { class: 'ayuda', text: 'Cambios de stock y de precio hechos con el evento abierto.' }),
+    el('p', { class: 'ayuda', text: ayuda }),
     el('ul', { class: 'lista-movimientos' }, lista.map((m) => filaMovimiento(m, tonos))),
   ]);
 }
 
 function filaMovimiento(m, tonos) {
   const hora = new Date(m.createdAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
-  const esPrecio = m.tipo === 'PRECIO';
 
-  // El "de X a Y" es lo que hace auditable la línea: sin el valor
-  // anterior, un movimiento solo dice que algo pasó, no qué cambió.
-  const cambio = (m.desde == null && m.hasta == null)
-    ? ''
-    : esPrecio
-      ? `${formatearCLP(m.desde)} → ${formatearCLP(m.hasta)}`
-      : `${m.desde} → ${m.hasta}`;
+  /* Qué clase de número es el que cambió. PRECIO es plata, obvio; el
+     ALTA también, porque su 'hasta' es el precio con el que entró el
+     producto (movimientos.registrarAlta). Lo demás son unidades. */
+  const esMonto = m.tipo === 'PRECIO' || m.tipo === 'ALTA';
+  const comoValor = (x) => (esMonto ? formatearCLP(x) : String(x));
+
+  /* El "de X a Y" es lo que hace auditable la línea: sin el valor
+     anterior, un movimiento solo dice que algo pasó, no qué cambió.
+
+     Pero un ALTA no tiene valor anterior —el producto no existía— y
+     escribir la flecha igual mostraba "null → 15000", que no es un lado
+     vacío sino una palabra de programador en una pantalla que lee
+     cualquiera. Cuando falta un extremo se muestra el otro y nada más.
+     Se veía poco mientras la bitácora vivía solo adentro de un evento;
+     desde que el registro se escribe siempre (§11.3.d), un alta de
+     catálogo es de lo primero que aparece. */
+  const cambio = m.desde == null && m.hasta == null ? ''
+    : m.desde == null ? comoValor(m.hasta)
+    : m.hasta == null ? comoValor(m.desde)
+    : `${comoValor(m.desde)} → ${comoValor(m.hasta)}`;
 
   const nombre = m.talla ? `${m.productName} · ${m.talla}` : m.productName;
 

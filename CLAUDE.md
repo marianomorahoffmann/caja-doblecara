@@ -15,23 +15,24 @@ Punto de venta (POS) offline para vender merch en eventos del Colectivo Doblecar
 > que terminó y no subió dejó de ser un final feliz y pasó a ser una
 > deuda que la app tiene que mostrar.
 >
-> Nada de lo construido se tira, y **la Fase 3 está terminada y probada**
-> (151/151). Las decisiones —réplica completa; no se borra nada que tenga
-> historia (bandas, productos, eventos, ventas); una talla en cero está
-> fuera de juego; la bitácora registra pero no deshace; y la pantalla
-> principal lista los eventos de la CUENTA con lo local etiquetado
-> «LOCAL»— están en el **§11 de `SINCRONIZACION.md`**.
+> Nada de lo construido se tira. Las decisiones —réplica completa; no se
+> borra nada que tenga historia (bandas, productos, eventos, ventas); una
+> talla en cero está fuera de juego; la bitácora registra pero no
+> deshace; y la pantalla principal lista los eventos de la CUENTA con lo
+> local etiquetado «LOCAL»— están en el **§11 de `SINCRONIZACION.md`**.
 >
-> **El trabajo que sale de ahí es la Fase 4 del §6**, y va antes que «dos
-> cajas en el mismo evento», que pasó a ser la 5. La Fase 3 **ya está
-> publicada**, con `sql/01` a `sql/08` corridos.
+> **La Fase 4 está TERMINADA** (`4a` a `4f`, 160/160 en
+> `probar-api.mjs`), y con ella las cinco decisiones de arriba están
+> construidas. Lo que sigue es la Fase 5, «dos cajas en el mismo
+> evento».
 >
-> **Hay dos cosas hechas y SIN PUBLICAR, y las dos tocan el stock:** la
-> `4a` —vaciar una talla dejó de borrarla— y el ajuste del conteo del
-> cierre (§10, pregunta 10), que hasta ahora se quedaba en el equipo. La
-> `4a` tenía que viajar en la publicación de la Fase 3 y llegó un día
-> tarde; lo que costó está medido en el encabezado del §6. De `4b` a `4f`
-> siguen sin empezar.
+> **⚠️ HAY TRES COSAS HECHAS Y SIN PUBLICAR, y salen juntas:** la `4a`
+> —vaciar una talla dejó de borrarla—, el ajuste del conteo del cierre
+> (§10, pregunta 10) y la Fase 4 entera. **Ninguna trae SQL**: `sql/01` a
+> `sql/08` ya están corridos en producción y no hay ninguno esperando,
+> así que publicar el sitio es todo lo que hay que hacer. La `4a` tenía
+> que viajar en la publicación de la Fase 3 y llegó un día tarde; lo que
+> costó está medido en el encabezado del §6.
 
 > **Se está construyendo la sincronización multidispositivo: ver
 > `SINCRONIZACION.md`.** Es el acuerdo de qué se va a construir y por qué (25
@@ -399,6 +400,82 @@ y cuánto llevan (`SINCRONIZACION.md` §4.25, Fase 2b).
   segunda dentro de la ventana de la primera sería perder el dato por
   ahorrar una fila.
 
+**La pantalla principal es la de la CUENTA (`js/vista-eventos.js`).**
+El entregable de la Fase 4 y lo que hace visible el cambio de modelo
+(§11.3.e). La lista de eventos ya no es la de este notebook: se arma
+mezclando por id los eventos del servidor con los de acá, y lo que está
+en las dos aparece una sola vez.
+- **LOCAL es una etiqueta PERMANENTE, no un residuo de la
+  importación.** Un evento hecho sin señal es LOCAL hasta que sube, y
+  ésa es la forma en que la app dice lo que el §1 le exige decir: que
+  hay una deuda. Va en ámbar, que en esta app quiere decir «mirá esto»,
+  y lleva su botón *Cargar a la cuenta*. Que además sirva para rescatar
+  los eventos anteriores a la cuenta es un uso más, y ese sí se termina.
+- **Un evento que solo está en la cuenta se ve y NO se abre.** Sus
+  ventas no bajan —son cientos de filas y bajarlas es otro problema—,
+  así que un detalle vacío, un arqueo sin una sola venta adentro, sería
+  peor que no abrirlo. La fila muestra lo que el servidor sí sabe:
+  cuándo fue, cuántas ventas y cuánto. Sin chevron y sin hover: no es un
+  botón y no puede parecerlo.
+- **Sin respuesta del servidor no se etiqueta nada, y se dice.** Una
+  lista sin ningún LOCAL se lee como «está todo arriba», que es justo lo
+  que no se sabe cuando no hay señal.
+- **La pantalla hace UNA llamada, y es `/api/cuenta`.** La tarjeta de
+  «unirse al evento» salía de `/api/eventos` y ahora sale de esa misma
+  lista: un evento del sello con `cerradoEn` en null y `abiertoEn` que no
+  sea null —el segundo filtro deja afuera los esqueletos—. No se escribió
+  un endpoint de lista aparte a propósito: dos endpoints que contestan lo
+  mismo son dos que algún día contestan distinto, que es el mismo
+  criterio con el que el operador reusa `/api/cuenta` y con el que se
+  eliminó la exportación a CSV.
+- **`/api/eventos` se queda con la pregunta que sí es suya:** «dame el
+  evento abierto ENTERO para copiármelo», que es unirse (Fase 3c). Una
+  lista para mirar y un evento para replicar son dos cosas.
+
+**El evento sabe de quién es (`Shift.selloId`).** Lo que le da dientes a
+«una vez cargados pertenecen única y exclusivamente a esa cuenta»
+(§11.3.e). Se estampa al abrir el evento, al unirse a uno del sello y al
+cargar a la cuenta uno que no lo tenía.
+- **El caso que esto cierra llega por un respaldo.** Restaurar un `.json`
+  de otro sello en este equipo pondría acá eventos ajenos, y sin la
+  estampa se podrían cargar a esta cuenta: las ventas de una tocata que
+  esta cuenta no vivió (§4.22). Ahora esa fila dice «Otra cuenta» y no
+  tiene botón.
+- **Null se lee como «de quien esté entrando ahora»**, que es la verdad
+  de los eventos anteriores a este cambio: son de la época en que este
+  equipo no pertenecía a nadie. Es un campo más sobre un almacén que ya
+  existía, así que **no hubo migración**.
+- **Nunca viaja al servidor.** Allá el sello sale del token y de ningún
+  otro lado (§4.11). Acá sirve para lo contrario: para que este equipo se
+  niegue a subir lo que no es suyo.
+- **El catálogo no se estampa.** Un producto no es un hecho, es una
+  herramienta; lo que hace daño al mezclarse son las ventas, y esas
+  viajan con su evento. Ponerle dueño a cada fila del catálogo sería
+  reconstruir en el cliente el aislamiento que ya vive en el servidor.
+
+**Una cola trabada se ve, y se puede destrabar.** El §11.3.a no admite
+que un pendiente se quede pendiente para siempre: eso es una verdad
+paralela viviendo en un notebook. Hay dos formas de llegar ahí, y las dos
+se muestran arriba de todo en la pantalla de Eventos.
+- **Un 400** significa que este equipo mandó algo que el servidor no
+  acepta, y como las operaciones suben en orden, detrás de esa se queda
+  todo. Se muestra qué dijo el servidor, cuál es la trabada y cuántas
+  quedaron atrás, y se ofrece **sacarla de la cola**.
+  - **Para poder señalarla, el servidor tuvo que decir cuál es.**
+    `/api/operaciones` ya nombraba el índice dentro de la frase; ahora va
+    además como campo, porque leer un número de un texto en castellano
+    funciona hasta el día que alguien mejora la redacción.
+  - **Lo decide una persona que la está leyendo, nunca el equipo**, y lo
+    que se pierde es el **aviso, no el hecho**: la venta sigue guardada
+    acá y el evento se carga entero desde su fila, que manda los mismos
+    datos por el otro carril y entra con `ON CONFLICT DO NOTHING`. Que
+    ese carril exista es lo que hace aceptable el botón.
+  - Sin índice no se ofrece sacar nada: descartar «la primera de la fila»
+    sería tirar una operación sana por si acaso.
+- **Un equipo revocado** no tiene arreglo desde acá —el token lo emite el
+  servidor— pero se dice igual: sin eso, el contador de «sin subir»
+  crecería para siempre sin explicación.
+
 **La puerta: sin cuenta no se entra (`js/vista-login.js`).** Lo primero
 y lo único que ve un equipo que nunca inició sesión. Sin cuenta no se
 carga catálogo, no se abre un evento y no se vende
@@ -442,7 +519,12 @@ lee, igual que `/api/salud`.
 - **Los eventos salen de las tablas, y las tablas están al día.** Hasta
   la Fase 2, `evento` y `venta` las llenaba solo la importación del
   historial y un evento en curso no aparecía en la lista. Desde la Fase
-  3a el servidor aplica el log, así que aparece. El contador de
+  3a el servidor aplica el log, así que aparece.
+  - **Y esa lista es ahora la de la pantalla principal**, no solo la de
+    este panel (Fase 4c). Por eso `/api/cuenta` devuelve 200 eventos y ya
+    no 10: el tope viejo estaba justificado con «el histórico completo se
+    lee en la app, que lo tiene entero», que es exactamente el supuesto
+    que la Fase 4 invierte. El contador de
   operaciones se quedó igual de visible porque cambió de pregunta:
   distingue "no subió nada" de "subió y todavía no hay ningún evento que
   mostrar", y la fecha de la última dice cuándo fue el último contacto.
@@ -492,9 +574,15 @@ evento abierto o a mitad de la apertura.
   cambio pide motivo y queda en la bitácora. Afuera lo que se mira es el
   **catálogo** del sello. Se editan las mismas cosas; no se está
   contestando la misma pregunta.
-- **Afuera no hay bitácora, y no es una omisión.** Un `Movement` cuelga
-  de un evento (`movimientos.js`), así que sin evento no hay dónde
-  anotar — que es la misma regla que ya regía en la apertura.
+- **Afuera TAMBIÉN hay bitácora, desde la Fase 4e.** Durante mucho
+  tiempo no la hubo, porque un `Movement` colgaba de un evento: un stock
+  corregido un martes a la tarde no dejaba rastro de cuánto había antes,
+  que son justamente los cambios que nadie mira. Ahora el `shiftId` es
+  opcional (§11.3.d) y esas líneas quedan sueltas; se leen abajo de
+  todo, en esta misma pantalla, con la misma pieza que dibuja la del
+  evento. La única sin registro sigue siendo la **apertura**: ahí se
+  está montando el inventario de la noche y todavía no hay nada que
+  auditar.
 - **Es la única de las tres que muestra lo archivado**, plegado al final,
   con su botón de Recuperar. Sacar algo del catálogo y traerlo de vuelta
   son decisiones sobre el catálogo del sello, no sobre la tocata de esta
@@ -679,7 +767,8 @@ Diferencias respecto de la tienda:
     normal obligaba a tipear un número que la app ya sabía.
 - `Shift` guarda, **declarados al abrir**, `openingFloat` (efectivo en la
   caja) y `cardFeePct` (ver comisión de tarjeta), más `bandOrder` (ver
-  abajo); y al cerrar, `countedCash` y `difference`. El efectivo esperado es
+  abajo) y `selloId` (de quién es este evento, ver arriba); y al cerrar,
+  `countedCash` y `difference`. El efectivo esperado es
   `inicial + cobrado en efectivo − devuelto en efectivo`: se suman los cobros
   de todas las ventas **que ocurrieron** (incluidas las devueltas, porque ese
   dinero sí entró; nunca las registradas por error, que no entró) y se
@@ -981,10 +1070,20 @@ baja, cambio de stock o de precio deja una línea con el antes, el después
 y un **motivo obligatorio**.
 - No es sospecha: perder cosas en un evento es normal. Es para que la
   diferencia se **vea**, no para que se pueda tapar.
-- Solo se registra con evento abierto. En la apertura se está *montando*
-  el inventario: ahí no hay nada que auditar, y pedir un motivo por talla
-  sería insufrible. Lo decide el flag `conRegistro` de
-  `montarVistaProductos`.
+- **Se registra siempre, con evento o sin él** (§11.3.d, Fase 4e). Lo
+  que cambia es dónde se lee: con evento abierto la línea cuelga de él y
+  aparece en su pantalla; sin evento queda con `shiftId` en null y se lee
+  en la pestaña Catálogo. La única excepción es la **apertura**: ahí se
+  está *montando* el inventario, no hay nada que auditar todavía, y pedir
+  un motivo por talla sería insufrible. Lo decide el flag `conRegistro`
+  de `montarVistaProductos`, que desde esta fase quiere decir «esto se
+  anota» y ya no «hay un evento abierto».
+  - **Una línea sin evento no se puede leer por índice.** IndexedDB se
+    saltea las filas cuya clave es null, así que la consulta natural
+    —`buscarPorIndice('shiftId', null)`— no devuelve nada y nunca podría.
+    Se lee con un recorrido filtrado (`db.movimientosSinTurno`). Un
+    `shiftId` centinela habría metido un id inventado en el payload que
+    sube, donde esa columna es un uuid con foreign key.
 - Se guardan **solo las diferencias**. Si cada "Guardar" escribiera las
   siete tallas, la línea que importa se perdería entre las que dicen
   "de 5 a 5".
@@ -1178,16 +1277,17 @@ js/catalogo.js          arma el árbol bandas → productos → variantes (lo co
                         se sacó del catálogo (archivados)
 js/turnos.js            dominio de turnos: apertura, resumen, arqueo y cierre
 js/ventas.js            dominio de ventas: snapshots, venta atómica, anulación
-js/movimientos.js       bitácora: qué se tocó del catálogo durante un evento
+js/movimientos.js       bitácora: qué se tocó del catálogo, con o sin evento
 js/operaciones.js       la bandeja de salida: qué se le manda al servidor
                         (ventas, la vida del evento, la bitácora y el catálogo)
 js/tipos-de-operacion.js  los tipos, compartidos con el servidor
 js/red.js               la única puerta a la red: esperas y la perilla ?red=
 js/dispositivo.js       quién es este equipo: su id, su nombre, su versión
 js/sesion.js            la cuenta del sello en este equipo: entrar y salir
-js/cuenta.js            la cuenta entera según el servidor: equipos y lo que guardó
+js/cuenta.js            la cuenta entera según el servidor: equipos, lo que
+                        guardó y sus eventos (los lista la pantalla principal)
 js/envio.js             el motor que vacía la bandeja contra el servidor
-js/historial.js         subir a la cuenta lo que este equipo ya tenía (§4.21)
+js/historial.js         cargar un evento a la cuenta. Transitorio (§11.2)
 js/catalogo-remoto.js   traer el catálogo del sello y fundirlo con el de acá
 js/eventos-remotos.js   unirse al evento que el sello ya tiene abierto (§3c)
 js/latido.js            cada cinco minutos: cómo está este equipo (§4.25)
@@ -1200,14 +1300,16 @@ js/piezas-evento.js     la pantalla de un evento: sus bloques y cómo se arma
                         (la comparten la fase de venta y el detalle de uno pasado)
 js/diagnostico.js       los siete chequeos de "¿funciona sin internet?"
 js/vista-login.js       LA PUERTA — sin cuenta no se entra (§4.9)
-js/vista-eventos.js     FASE 1 — lista de eventos y detalle de uno pasado
+js/vista-eventos.js     FASE 1 — los eventos de la CUENTA, con lo local
+                        etiquetado LOCAL, y el detalle de uno pasado
 js/vista-apertura.js    FASE 1b — efectivo inicial y revisión del stock
 js/vista-caja.js        FASE 2 — catálogo + carrito, cobro y descuento de stock
 js/vista-ventas.js      FASE 2 — historial del evento en curso y anulaciones
 js/vista-productos.js   el catálogo en una página. Se monta TRES veces: pestaña
-                        "Catálogo" (fase 1, la única con el archivo), dentro de
-                        la apertura (con las casillas de Visible), y pestaña
-                        "Inventario" (fase 2, la única con bitácora)
+                        "Catálogo" (fase 1, la única con el archivo y con la
+                        bitácora sin evento), dentro de la apertura (con las
+                        casillas de Visible, y la única SIN bitácora), y
+                        pestaña "Inventario" (fase 2)
 js/vista-cierre.js      FASE 3 — conteo a ciegas, arqueo y cierre
 js/vista-datos.js       panel de configuración: estado de la app y respaldos
 js/equipo.js            qué significa el estado de un equipo (lo miran dos paneles)

@@ -1,13 +1,45 @@
 /* ============================================================
-   VISTA-EVENTOS.JS — Fase 1: la casa de la app
+   VISTA-EVENTOS.JS — Fase 1: la casa de la app, que es la CUENTA
    ------------------------------------------------------------
-   Es lo primero que se ve cuando no hay ningún evento abierto, y
-   tiene una sola tarea principal: abrir uno.
+   Es lo primero que se ve cuando no hay ningún evento abierto, y tiene
+   una sola tarea principal: abrir uno.
 
-   Debajo, la lista de eventos anteriores. Tocar uno abre su detalle:
-   el mismo resumen y la misma lista de ventas que se ven durante el
-   evento, pero sin poder tocar nada. Un evento cerrado es un hecho
-   consumado.
+   Debajo, la lista de eventos. Y ahí está el cambio de la Fase 4: la
+   lista ya no es la de este notebook, es la de la CUENTA (§11.3.e).
+
+     · Se arma mezclando dos fuentes —los eventos del servidor y los del
+       equipo— y lo que está en las dos se muestra una sola vez.
+     · Lo que este equipo tiene y la cuenta no conoce dice **LOCAL**, y
+       se carga desde su propia fila.
+     · Lo que está en la cuenta y no acá se ve, con lo que vendió, pero
+       no se abre: sus ventas no bajan (ver filaSoloCuenta).
+
+   La etiqueta LOCAL es PERMANENTE, no un residuo de la importación. Un
+   evento hecho sin señal es LOCAL hasta que sube, y esa es la forma en
+   que la app dice lo que el §1 le exige decir: que hay una deuda. Que
+   además sirva para rescatar los eventos anteriores a la cuenta es un
+   uso más, y ese sí se termina.
+
+   ------------------------------------------------------------
+   Y una cola trabada también se ve acá
+   ------------------------------------------------------------
+   El §11.3.a lo dice sin vueltas: un cambio hecho offline sube o se
+   descarta bajo la autoridad del servidor, pero no puede quedarse
+   pendiente para siempre — eso es una verdad paralela viviendo en un
+   notebook. Hoy hay dos formas de llegar a ese callejón: una operación
+   que el servidor rechaza y traba la cola, y un equipo revocado. Las
+   dos terminaban en un contador que no bajaba y que nadie miraba.
+
+   Acá se muestran, con lo que dice el servidor y —cuando se puede
+   señalar cuál es— la salida: sacarla de la cola y cargar el evento
+   entero por el otro carril. Ver bloqueDeCola.
+
+   ------------------------------------------------------------
+   Lo que no cambió
+   ------------------------------------------------------------
+   Tocar un evento propio abre su detalle: el mismo resumen y la misma
+   lista de ventas que se ven durante el evento, pero sin poder tocar
+   nada. Un evento cerrado es un hecho consumado.
 
    Con una excepción, la comisión de tarjeta: se puede corregir aunque el
    evento esté cerrado. Lo consumado es lo que se vendió y lo que se
@@ -25,6 +57,13 @@ import * as instalar from './instalar.js';
 import * as ventasDom from './ventas.js';
 import * as ajustes from './ajustes.js';
 import * as eventosRemotos from './eventos-remotos.js';
+import * as historial from './historial.js';
+import * as sesion from './sesion.js';
+import * as envio from './envio.js';
+/* 'servidor' y no 'cuenta': acá 'cuenta' nombraría dos cosas a la vez
+   —la sesión de este equipo y lo que sabe el servidor— y son distintas.
+   Es el mismo alias que usa vista-datos.js. */
+import * as servidor from './cuenta.js';
 /* Tres cosas y no siete: desde que la pantalla del evento se arma en
    piezas-evento.js, acá no se nombra ningún bloque suelto. Los tonos y
    los movimientos también se piden allá (cargarEvento), así que sus
@@ -42,17 +81,26 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
     // que rige. Sobrevive a los repintados, que es lo que hace falta
     // cuando el valor se rechaza y hay que ver qué se escribió.
     comisionTexto: null,
+    // El evento que se está cargando a la cuenta, por id. Es la guarda de
+    // re-entrada de esa acción: una por vez, y la fila lo dice.
+    subiendo: null,
+    errorSubida: null,  // { id, mensaje } — se muestra en la fila que falló
+    destrabando: false,
   };
 
   let lista = [];
   let breves = new Map();   // id de evento -> { totalVendido, nVentas } para la lista
-  /* El evento abierto del sello, según el servidor. 'sin-pedir' mientras
-     no se preguntó; queda en 'falla' sin señal y no se muestra nada, que
-     es lo correcto: esta pantalla es local y tiene que funcionar igual
-     con el servidor caído. */
-  let enElSello = { estado: 'sin-pedir' };
+  // De quién es este equipo ahora. Decide qué eventos se pueden cargar.
+  let selloActual = null;
+  /* Los eventos que el servidor tiene de este sello. 'sin-pedir'
+     mientras no se preguntó; queda en 'falla' sin señal y entonces NO se
+     etiqueta nada, que es lo correcto: sin respuesta no se sabe qué
+     llegó y qué no, y una etiqueta LOCAL inventada sería peor que
+     ninguna. */
+  let enLaCuenta = { estado: 'sin-pedir' };
   let uniendose = false;
   let errorUnirse = null;
+  let sinc = envio.verEstado();
   let detalle = null;   // { turno, resumen } del evento que se inspecciona
 
   // La lista de ventas del detalle va en solo lectura: sin 'alAnular'.
@@ -63,8 +111,20 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
      casos hay que repintar para que la tarjeta aparezca o se vaya. */
   instalar.alCambiar(() => pintar());
 
+  /* El motor de envío avisa cada vez que hace una pasada, o sea cada
+     quince segundos. Repintar en cada una sería tirar abajo la pantalla
+     mientras alguien la lee. Solo interesa cuando CAMBIA lo que esta
+     pantalla muestra de él: si la cola está trabada y por qué. */
+  envio.alCambiar(() => {
+    const antes = JSON.stringify(sinc.bloqueo ?? null);
+    sinc = envio.verEstado();
+    if (JSON.stringify(sinc.bloqueo ?? null) !== antes) pintar();
+  });
+
   async function refrescar() {
     lista = await turnos.listarTurnos();
+    selloActual = await sesion.selloId();
+    sinc = envio.verEstado();
 
     /* El total de cada evento para mostrarlo en su fila. Es una consulta
        liviana por evento (solo las cabeceras de venta, no los ítems), y van
@@ -88,20 +148,31 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
     /* Al final y sin bloquear: todo lo de arriba es local y tiene que
        estar en pantalla aunque el servidor no conteste nunca. Misma
        forma que el panel de Configuración. */
-    await preguntarPorElSello();
+    await preguntarPorLaCuenta();
   }
 
-  /* ¿El sello tiene un evento abierto que este equipo no conoce?
+  /* ¿Qué eventos tiene la cuenta?
      ------------------------------------------------------------
+     Una sola pregunta, y contesta las dos que esta pantalla tiene: qué
+     eventos hay del otro lado (para la lista) y si alguno está abierto
+     (para la tarjeta de unirse). Antes eran dos llamadas —/api/eventos
+     para lo segundo— y la de ahora es la misma que ya usaba el panel de
+     Configuración; ver la cabecera de netlify/functions/cuenta.mjs sobre
+     por qué no se escribió un endpoint de lista aparte.
+
      Se pregunta cada vez que se muestra esta pantalla, y no en un
      temporizador: acá se llega al empezar la noche o al cerrar un
      evento, que son exactamente los dos momentos en que la respuesta
      importa. Un reloj preguntando cada treinta segundos gastaría señal
      durante horas para contestar lo mismo. */
-  async function preguntarPorElSello() {
-    enElSello = { estado: 'pidiendo' };
-    const r = await eventosRemotos.eventoAbierto();
-    enElSello = r.ok ? { estado: 'ok', evento: r.evento } : { estado: 'falla' };
+  async function preguntarPorLaCuenta() {
+    enLaCuenta = { estado: 'pidiendo' };
+    pintar();
+
+    const r = await servidor.traer();
+    enLaCuenta = r.ok
+      ? { estado: 'ok', eventos: new Map((r.datos.eventos ?? []).map((e) => [e.id, e])) }
+      : { estado: 'falla' };
     pintar();
   }
 
@@ -117,11 +188,94 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
       el('div', { class: 'seccion-encabezado' }, [
         el('h2', { text: 'Eventos' }),
       ]),
+      bloqueDeCola(),
       llamadaInstalar(),
       llamadaUnirse(),
       llamadaApertura(),
-      lista.length ? listaEventos() : el('p', { class: 'vacio', text: 'Todavía no hay eventos. Abre el primero acá arriba.' }),
+      listaEventos(),
     ];
+  }
+
+  /* ------------------------------------------------------------
+     Lo que no puede subir (§11.3.a)
+     ------------------------------------------------------------
+     Va arriba de todo porque es lo único de esta pantalla que no se
+     arregla solo. El resto —"faltan tres por subir"— es el estado normal
+     de un evento sin señal y sube en cuanto haya; esto no.
+
+     Dos clases, y la diferencia es si hay algo que apretar:
+
+       rechazo  el servidor no acepta una operación de este equipo. La
+                cola no avanza porque suben en orden, así que detrás de
+                esa se queda todo. Se puede sacar.
+       sesion   el equipo fue dado de baja, o su token dejó de valer. No
+                hay nada que hacer desde acá: el token lo emite el
+                servidor. Se dice y punto.
+     ------------------------------------------------------------ */
+  function bloqueDeCola() {
+    const b = sinc.bloqueo;
+    if (!b) return null;
+
+    if (b.clase === 'sesion') {
+      return el('div', { class: 'tarjeta bloque bloque-deuda' }, [
+        el('p', { class: 'anulacion-titulo', text: 'Este equipo no puede subir nada' }),
+        el('p', { class: 'ayuda', text: b.mensaje }),
+        el('p', { class: 'ayuda', text: `Hay ${sinc.pendientes} operación(es) esperando. Nada se pierde: siguen guardadas acá.` }),
+      ]);
+    }
+
+    const op = b.operacion;
+    const detras = Math.max(sinc.pendientes - 1, 0);
+
+    return el('div', { class: 'tarjeta bloque bloque-deuda' }, [
+      el('p', { class: 'anulacion-titulo', text: 'La cola está trabada' }),
+      el('p', { class: 'ayuda', text: `El servidor rechazó algo que mandó este equipo: ${b.mensaje}` }),
+
+      /* La consecuencia solo se nombra cuando existe. Con una sola
+         operación en la bandeja, "detrás se quedaron las otras 0" es una
+         frase que hay que leer entera para enterarse de que no dice
+         nada. */
+      detras > 0 ? el('p', { class: 'ayuda', text: `Las operaciones suben en orden, así que detrás de esa se quedaron ${detras === 1 ? 'la otra' : `las otras ${detras}`}.` }) : null,
+
+      /* Sin índice no se puede señalar cuál es, y entonces tampoco
+         ofrecer sacarla: descartar "la primera de la fila" sería tirar
+         una operación sana por si acaso.
+
+         La fecha va al final y sin punto: en castellano la hora la
+         escribe el navegador terminada en punto («01:45 a. m.»), así que
+         cerrar la frase dejaba dos seguidos. Es la misma trampa que ya
+         partió en dos líneas la tarjeta de unirse. */
+      op ? el('p', { class: 'ayuda', text: `La trabada es un ${op.tipo} del ${new Date(op.createdAt).toLocaleString('es-CL', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` }) : null,
+
+      op ? el('p', { class: 'ayuda', text: 'Sacarla de la cola no borra ninguna venta: lo que se pierde es el aviso, no el hecho. El evento queda LOCAL y se carga entero desde su fila, acá abajo.' }) : null,
+
+      op ? el('div', { class: 'form-acciones' }, [
+        el('button', {
+          class: 'btn', text: estado.destrabando ? 'Sacándola…' : 'Sacarla de la cola',
+          disabled: estado.destrabando ? true : null,
+          onclick: () => destrabarCola(op.orden),
+        }),
+      ]) : null,
+    ].filter(Boolean));
+  }
+
+  /* Guarda de re-entrada como toda escritura de la app. Se confirma
+     porque es la única acción de la app que tira algo a la basura, y
+     aunque lo que tira sea una anotación y no un dato, eso hay que
+     leerlo antes de apretar. */
+  async function destrabarCola(orden) {
+    if (estado.destrabando) return;
+    const ok = window.confirm(
+      'Vas a sacar de la cola la operación que el servidor rechaza, para que puedan subir las que están detrás.\n\n'
+      + 'No se borra ninguna venta: lo que se pierde es el aviso al servidor. El evento va a quedar LOCAL y se carga entero desde su fila.\n\n¿Continuás?'
+    );
+    if (!ok) return;
+
+    estado.destrabando = true;
+    pintar();
+    await envio.destrabar(orden);
+    estado.destrabando = false;
+    await refrescar();
   }
 
   /* La invitación a instalar va en la vista inicial, arriba de todo:
@@ -147,6 +301,19 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
     ]);
   }
 
+  /* El evento abierto del sello, según la lista de la cuenta. Un
+     ESQUELETO no cuenta: la fila que aplicar.mjs crea cuando una venta
+     llega antes que su apertura tiene 'cerradoEn' en null igual que un
+     evento vivo, y se distingue por 'abiertoEn'. Es la misma regla que
+     aplica /api/eventos del otro lado. */
+  function abiertoEnElSello() {
+    if (enLaCuenta.estado !== 'ok') return null;
+    for (const e of enLaCuenta.eventos.values()) {
+      if (e.cerradoEn == null && e.abiertoEn != null) return e;
+    }
+    return null;
+  }
+
   /* Abrir un evento no es apretar un botón y listo: hay que declarar el
      efectivo y revisar el stock. Por eso lleva a su propia pantalla, en
      vez de resolverse con un campo suelto acá. */
@@ -162,18 +329,18 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
      Si ya está —porque este equipo lo abrió, o porque se unió antes y
      lo cerró— no hay nada que ofrecer. */
   function llamadaUnirse() {
-    if (enElSello.estado !== 'ok' || !enElSello.evento) return null;
-    if (lista.some((t) => t.id === enElSello.evento.id)) return null;
+    const remoto = abiertoEnElSello();
+    if (!remoto) return null;
+    if (lista.some((t) => t.id === remoto.id)) return null;
 
-    const remoto = enElSello.evento;
-    const desde = new Date(remoto.openedAt);
+    const desde = new Date(remoto.abiertoEn);
 
     return el('div', { class: 'tarjeta bloque' }, [
       el('p', { class: 'anulacion-titulo', text: 'El sello tiene un evento abierto' }),
       /* Dos líneas y no una: la hora la escribe el navegador y en
          castellano termina en punto («04:11 a. m.»), así que cualquier
          frase pegada atrás quedaba con dos puntos seguidos. */
-      el('p', { class: 'ayuda', text: `«${remoto.title ?? 'sin título'}» · desde las `
+      el('p', { class: 'ayuda', text: `«${remoto.titulo ?? 'sin título'}» · desde las `
         + desde.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) }),
       el('p', { class: 'ayuda', text: 'Unirse trae también el catálogo.' }),
 
@@ -222,17 +389,58 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
     });
   }
 
+  /* ------------------------------------------------------------
+     La lista, mezclada
+     ------------------------------------------------------------
+     Una fila por evento, venga de donde venga, y lo que está en los dos
+     lados aparece una sola vez (§11.3.e). Cada fila es
+     { id, turno, remoto }, con uno de los dos en null cuando solo está
+     de un lado.
+
+     El orden es cronológico y sale del lado que exista. Un esqueleto del
+     servidor —ventas que llegaron antes que la apertura de su evento—
+     no tiene fecha, y cae al final: es un estado transitorio que se
+     arregla cuando llegue la apertura, y ponerlo arriba de todo por no
+     tener con qué ordenarlo sería darle una importancia que no tiene.
+     ------------------------------------------------------------ */
+  function filasUnificadas() {
+    const remotos = enLaCuenta.estado === 'ok' ? enLaCuenta.eventos : null;
+    const filas = lista.map((t) => ({ id: t.id, turno: t, remoto: remotos?.get(t.id) ?? null }));
+
+    if (remotos) {
+      const locales = new Set(lista.map((t) => t.id));
+      for (const e of remotos.values()) {
+        if (!locales.has(e.id)) filas.push({ id: e.id, turno: null, remoto: e });
+      }
+    }
+
+    const cuando = (f) => f.turno?.openedAt ?? f.remoto?.abiertoEn ?? '';
+    return filas.sort((a, b) => cuando(b).localeCompare(cuando(a)));
+  }
+
   /* "Historial" y no "Eventos anteriores": el encabezado de la pantalla ya
      dice Eventos, y además acá puede aparecer uno todavía abierto —raro,
      pero la lista no lo excluye—, con lo cual "anteriores" mentiría. */
   function listaEventos() {
+    const filas = filasUnificadas();
+
+    if (filas.length === 0) {
+      return el('p', { class: 'vacio', text: 'Todavía no hay eventos. Abre el primero acá arriba.' });
+    }
+
+    const sinCuenta = enLaCuenta.estado === 'falla';
+
     return el('div', { class: 'tarjeta bloque' }, [
       el('div', { class: 'bloque-cabecera' }, [
         el('h3', { class: 'form-titulo', text: 'Historial' }),
-        el('span', { class: 'chip', text: `${lista.length} evento${lista.length === 1 ? '' : 's'}` }),
+        el('span', { class: 'chip', text: `${filas.length} evento${filas.length === 1 ? '' : 's'}` }),
       ]),
-      el('ul', { class: 'lista-eventos' }, lista.map(filaEvento)),
-    ]);
+      /* Sin respuesta del servidor no se etiqueta nada, y hay que
+         decirlo: una lista sin ningún LOCAL se lee como "está todo
+         arriba", que es justo lo que no se sabe. */
+      sinCuenta ? el('p', { class: 'ayuda', text: 'Sin conexión con la cuenta: esta lista es solo la de este equipo.' }) : null,
+      el('ul', { class: 'lista-eventos' }, filas.map(filaUnificada)),
+    ].filter(Boolean));
   }
 
   /* La fecha como bloque a la izquierda de cada fila.
@@ -256,7 +464,14 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
     ].filter(Boolean));
   }
 
-  function filaEvento(turno) {
+  function filaUnificada(fila) {
+    return fila.turno ? filaLocal(fila) : filaSoloCuenta(fila);
+  }
+
+  /* Un evento que está en este equipo. Se abre, como siempre. Lo nuevo
+     es el chip que dice si la cuenta lo conoce, y el botón para
+     cargarlo cuando no. */
+  function filaLocal({ turno, remoto }) {
     const d = new Date(turno.openedAt);
     const hora = d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
     const abierto = !turno.closedAt;
@@ -273,6 +488,13 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
       ? el('span', { class: 'dif-alerta', text: ` · caja ${dif > 0 ? '+' : ''}${formatearCLP(dif)}` })
       : null;
 
+    /* Las tres cosas que puede ser un evento de este equipo respecto de
+       la cuenta. Solo se decide cuando el servidor contestó: sin
+       respuesta, 'sabido' es false y no se etiqueta nada. */
+    const sabido = enLaCuenta.estado === 'ok';
+    const ajeno = historial.esDeOtraCuenta(turno, selloActual);
+    const local = sabido && !remoto && !ajeno;
+
     return el('li', { class: 'evento-item' }, [
       el('button', {
         class: 'evento-abrir',
@@ -284,6 +506,8 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
           el('span', { class: 'evento-cabeza' }, [
             el('span', { class: 'evento-titulo', text: turnos.tituloDe(turno) }),
             abierto ? el('span', { class: 'chip chip-abierto', text: 'Abierto' }) : null,
+            local ? el('span', { class: 'chip chip-local', text: 'LOCAL' }) : null,
+            ajeno ? el('span', { class: 'chip', text: 'Otra cuenta' }) : null,
           ].filter(Boolean)),
           el('span', { class: 'fila-sub' }, [
             el('span', { text: sub }),
@@ -297,6 +521,92 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
         el('span', { class: 'evento-monto', text: formatearCLP(breve.totalVendido) }),
         el('span', { class: 'venta-chevron', 'aria-hidden': 'true', text: '›' }),
       ]),
+      local ? accionCargar(turno) : null,
+      ajeno ? el('p', { class: 'evento-nota ayuda', text: 'Este evento es de otra cuenta: se carga desde un equipo del sello que lo hizo.' }) : null,
+    ].filter(Boolean));
+  }
+
+  /* El botón que hace de esta pantalla la de la cuenta. Antes esto era
+     un único "subir el historial" en Configuración, con su oferta y su
+     "ahora no"; ahora es una acción por fila (§11.3.e), que es la única
+     forma de contestar la pregunta que uno tiene delante: cuál falta. */
+  function accionCargar(turno) {
+    const subiendo = estado.subiendo === turno.id;
+    const fallo = estado.errorSubida?.id === turno.id ? estado.errorSubida.mensaje : null;
+
+    return el('div', { class: 'evento-nota' }, [
+      fallo ? el('p', { class: 'aviso-error', role: 'alert', text: fallo }) : null,
+      el('button', {
+        class: 'btn btn-sm',
+        text: subiendo ? 'Cargando…' : 'Cargar a la cuenta',
+        title: 'Sube este evento con sus ventas y su bitácora. Se puede repetir sin duplicar nada.',
+        disabled: subiendo || estado.subiendo != null ? true : null,
+        onclick: () => cargarALaCuenta(turno),
+      }),
+    ].filter(Boolean));
+  }
+
+  /* Guarda de re-entrada, y una sola carga por vez aunque sean filas
+     distintas: cada una drena la bandeja de salida antes de mandar, y
+     dos drenajes simultáneos subirían el mismo lote dos veces. */
+  async function cargarALaCuenta(turno) {
+    if (estado.subiendo) return;
+    estado.subiendo = turno.id;
+    estado.errorSubida = null;
+    estado.aviso = null;
+    pintar();
+
+    const r = await historial.subirEvento(turno.id);
+
+    estado.subiendo = null;
+    estado.errorSubida = r.ok ? null : { id: turno.id, mensaje: r.mensaje };
+    pintar();
+
+    /* Y se vuelve a preguntar: lo que hace desaparecer la etiqueta LOCAL
+       es que la cuenta lo tenga, no que la subida haya contestado que
+       sí. Son lo mismo, pero el que manda es el servidor. */
+    if (r.ok) await refrescar();
+  }
+
+  /* Un evento que está en la cuenta y no en este equipo.
+     ------------------------------------------------------------
+     NO se abre, y esa es la respuesta al hueco que la Fase 4c dejó
+     anotado: las ventas de un evento cerrado no bajan. Abrirlo mostraría
+     un detalle vacío —un arqueo sin una sola venta adentro— que es peor
+     que no abrirlo. Lo que sí se puede decir es lo que el servidor
+     sabe: cuándo fue, cuántas ventas y cuánto, que es exactamente lo
+     que uno viene a mirar de un evento que hizo otro equipo.
+
+     Sin chevron y sin hover: no es un botón, y no puede parecerlo. */
+  function filaSoloCuenta({ remoto }) {
+    const d = remoto.abiertoEn ? new Date(remoto.abiertoEn) : null;
+    const abierto = remoto.cerradoEn == null && remoto.abiertoEn != null;
+    const hora = d ? d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : null;
+
+    const sub = [
+      hora ? (abierto ? `Desde las ${hora}` : hora) : 'Sin registrar la apertura',
+      `${remoto.ventas} venta${remoto.ventas === 1 ? '' : 's'}`,
+    ].join(' · ');
+
+    return el('li', { class: 'evento-item' }, [
+      el('div', { class: 'evento-abrir evento-remoto' }, [
+        d ? bloqueFecha(d) : el('span', { class: 'evento-fecha evento-fecha-vacia', text: '—' }),
+        el('span', { class: 'evento-datos' }, [
+          el('span', { class: 'evento-cabeza' }, [
+            el('span', { class: 'evento-titulo', text: remoto.titulo || 'Evento sin título' }),
+            abierto ? el('span', { class: 'chip chip-abierto', text: 'Abierto' }) : null,
+            el('span', { class: 'chip', text: 'En la cuenta' }),
+          ].filter(Boolean)),
+          el('span', { class: 'fila-sub', text: sub }),
+        ]),
+        el('span', { class: 'evento-monto', text: formatearCLP(remoto.vendido) }),
+        /* El chevron va igual, invisible. No hay a dónde entrar, pero la
+           columna de montos tiene que caer donde cae en las otras filas:
+           un peso corrido siete pixeles arruina lo único que esta lista
+           deja hacer de un vistazo, que es comparar dos eventos. */
+        el('span', { class: 'venta-chevron chevron-hueco', 'aria-hidden': 'true', text: '›' }),
+      ]),
+      el('p', { class: 'evento-nota ayuda', text: 'Este equipo no tiene sus ventas: se ve el resumen de la cuenta, no el detalle.' }),
     ]);
   }
 
@@ -327,6 +637,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
     estado.error = null;
     estado.aviso = null;
     estado.comisionTexto = null;
+    estado.errorSubida = null;
   }
 
   /* ---------- Detalle de un evento (casi todo, solo lectura) ---------- */

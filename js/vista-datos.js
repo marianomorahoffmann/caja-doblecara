@@ -32,7 +32,6 @@ import * as diagnostico from './diagnostico.js';
 import * as instalar from './instalar.js';
 import * as sesion from './sesion.js';
 import * as envio from './envio.js';
-import * as historial from './historial.js';
 import * as catalogoRemoto from './catalogo-remoto.js';
 /* 'servidor' y no 'cuenta': acá 'cuenta' ya nombra a la sesión de este
    equipo, y son dos cosas distintas — el token que tengo yo contra lo
@@ -78,8 +77,6 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
   // porque ese nombre ya está tomado por el estado de la pantalla.
   let cuenta = null;
   let sinc = envio.verEstado();
-  // El historial local y si ya se ofreció subirlo.
-  let hist = { resumen: null, hecho: null, rechazado: false, subiendo: false, avance: null, mensaje: null };
   // La bajada del catálogo: solo mientras corre y lo que dejó dicho.
   let bajada = { corriendo: false, mensaje: null, conflictos: [] };
   /* Lo que el servidor sabe de la cuenta: sus equipos y lo que quedó
@@ -93,12 +90,6 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
     auto = await respaldoAuto.estado();
     cuenta = await sesion.actual();
     sinc = envio.verEstado();
-    hist = {
-      ...hist,
-      resumen: await historial.resumenLocal(),
-      hecho: await historial.yaSeImporto(),
-      rechazado: Boolean(await historial.fueRechazado()),
-    };
     pintar();
     /* Al final y sin bloquear lo demás: el diagnóstico y la consulta a
        la cuenta salen a la red, y todo lo anterior es local. Las dos a
@@ -205,91 +196,24 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
   /* ---------- Respaldo automático ---------- */
 
   /* ------------------------------------------------------------
-     El historial: subir a la cuenta lo que este equipo ya tenía
+     ACÁ NO ESTÁ "subir el historial", y no es un olvido
      ------------------------------------------------------------
-     Tres estados, y el del medio es el que importa.
+     Había un botón que subía el historial entero, con su oferta y su
+     "ahora no". Se fue en la Fase 4: la pantalla principal pasó a ser la
+     de la CUENTA, y ahí cada evento dice si llegó o no llegó y se carga
+     desde su propia fila (§11.3.e, js/vista-eventos.js). El lugar donde
+     se contesta "¿cuál falta?" es la lista de eventos, porque es la
+     única que puede señalar CUÁL.
 
-     Nunca se ofreció   → la oferta, con los números a la vista.
-     Se dijo que no     → el mismo botón, sin el bloque encima.
-     Ya se subió        → una línea que lo recuerda.
+     Tampoco quedó una frase que lo anuncie. Se probó con una —"este
+     equipo tiene N eventos más que la cuenta"— y estaba mal: comparar
+     los dos totales falla en cuanto hay un evento de otra cuenta
+     (§11.3.e), que cuenta de este lado y no del otro y nunca va a
+     subir. Un número que casi siempre acierta es peor que ninguno.
 
-     Que decir que no lo baje a botón en vez de hacerlo desaparecer es
-     deliberado: si no volviera nunca, un click equivocado dejaría a este
-     equipo sin poder subir su historial jamás. Y que no vuelva a
-     ofrecerse en grande evita el cartel que se aprende a ignorar.
-     ------------------------------------------------------------ */
-  function bloqueHistorial() {
-    if (!hist.resumen) return null;
-
-    if (hist.hecho) {
-      const cuando = new Date(hist.hecho.en).toLocaleDateString('es-CL');
-      return el('p', { class: 'ayuda', text: `Historial subido el ${cuando}: ${hist.hecho.eventos} evento(s) y ${hist.hecho.ventas} venta(s).` });
-    }
-
-    if (hist.resumen.eventos === 0) return null;
-
-    if (hist.subiendo) {
-      return el('p', { class: 'ayuda', text: hist.avance
-        ? `Subiendo el historial… ${hist.avance.hechos} de ${hist.avance.total}.`
-        : 'Subiendo el historial…' });
-    }
-
-    const boton = el('button', {
-      class: 'btn btn-primary', text: 'Subir el historial', onclick: subirHistorial,
-    });
-
-    // Ya dijo que no: queda el botón y nada más.
-    if (hist.rechazado) {
-      return el('div', {}, [
-        el('p', { class: 'ayuda', text: `Este equipo tiene ${hist.resumen.eventos} evento(s) que la cuenta no conoce.` }),
-        hist.mensaje ? el('p', { class: 'aviso-error', role: 'alert', text: hist.mensaje }) : null,
-        el('div', { class: 'form-acciones' }, [boton]),
-      ].filter(Boolean));
-    }
-
-    return el('div', { class: 'anulacion' }, [
-      el('p', { class: 'anulacion-titulo', text: 'Este equipo tiene eventos que la cuenta no conoce' }),
-      el('p', { class: 'ayuda', text: `${hist.resumen.eventos} evento(s), ${hist.resumen.ventas} venta(s) y ${hist.resumen.movimientos} movimiento(s), más el catálogo (${hist.resumen.bandas} banda(s), ${hist.resumen.productos} producto(s)).` }),
-      /* La advertencia va en gris y no en rojo. Subir el historial es
-         irreversible pero no destructivo: no borra ni pisa nada. El rojo
-         de esta app está reservado para lo que puede romper algo — la
-         restauración de un respaldo, ahí abajo, sí lo lleva. */
-      el('p', { class: 'ayuda', text: 'Quedan guardados en la cuenta del sello. Desde acá no se pueden bajar.' }),
-      hist.mensaje ? el('p', { class: 'aviso-error', role: 'alert', text: hist.mensaje }) : null,
-      el('div', { class: 'form-acciones' }, [
-        boton,
-        el('button', { class: 'btn', text: 'Ahora no', onclick: async () => {
-          await historial.rechazar();
-          hist = { ...hist, rechazado: true };
-          pintar();
-        } }),
-      ]),
-    ].filter(Boolean));
-  }
-
-  async function subirHistorial() {
-    // Guarda de re-entrada: dos clicks serían dos subidas simultáneas.
-    if (hist.subiendo) return;
-    hist = { ...hist, subiendo: true, mensaje: null, avance: null };
-    pintar();
-
-    const r = await historial.subir((avance) => { hist = { ...hist, avance }; pintar(); });
-
-    hist = {
-      ...hist,
-      subiendo: false,
-      mensaje: r.ok ? null : r.mensaje,
-      hecho: r.ok ? await historial.yaSeImporto() : null,
-    };
-    if (r.ok) {
-      estado.mensaje = {
-        tipo: 'ok',
-        texto: `Historial subido: ${r.resumen.eventos} evento(s) y ${r.resumen.ventas} venta(s).`
-          + (r.resumen.catalogo === 'ya-estaba' ? ' El catálogo ya lo había subido otro equipo.' : ''),
-      };
-    }
-    pintar();
-  }
+     Lo que sí queda, y alcanza: los dos bloques de conteos, el del
+     servidor y el de acá, uno debajo del otro. La comparación se hace
+     sola y no la calcula nadie.
 
   /* ------------------------------------------------------------
      Sincronización: la cuenta de este equipo y qué falta subir
@@ -340,7 +264,6 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
          contador no va a bajar solo. */
       sinc.ultimoError ? el('p', { class: 'aviso-error', role: 'alert', text: sinc.ultimoError }) : null,
 
-      bloqueHistorial(),
       bloqueCatalogoRemoto(),
       bloqueServidor(),
 
@@ -365,11 +288,12 @@ export function montarVistaDatos(contenedor, { registrarServiceWorker } = {}) {
   /* ------------------------------------------------------------
      Traer el catálogo del sello (Fase 3b)
      ------------------------------------------------------------
-     Un botón y nada más, sin oferta ni insistencia, al revés que el
-     historial de acá arriba. Son dos cosas distintas: subir el historial
-     se hace UNA vez en la vida del equipo y por eso se ofrece; traer el
-     catálogo se hace cuantas veces haga falta, y lo que se ofrece cada
-     vez se aprende a ignorar.
+     Un botón y nada más, sin oferta ni insistencia. Cargar eventos a la
+     cuenta y traer el catálogo son dos cosas distintas y por eso viven
+     en dos lugares distintos: aquello se hace de a un evento y desde su
+     propia fila, que es la única que puede decir cuál falta (Fase 4d);
+     esto se hace cuantas veces haga falta y sobre el catálogo entero, y
+     lo que se ofrece cada vez se aprende a ignorar.
 
      Que sea manual y no automático al arrancar es deliberado. La fusión
      pisa el stock local con el del servidor, y eso no puede pasar solo

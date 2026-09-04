@@ -101,9 +101,16 @@ export default async (peticion) => {
 
     for (const [i, op] of lote.entries()) {
       const motivo = revisar(op);
-      // Se dice CUÁL y POR QUÉ: un "lote inválido" a secas obliga a
-      // adivinar sobre 500 elementos.
-      if (motivo) return error(`La operación ${i} está mal: ${motivo}.`);
+      /* Se dice CUÁL y POR QUÉ: un "lote inválido" a secas obliga a
+         adivinar sobre 500 elementos.
+
+         Y el índice va también como CAMPO, no solo dentro de la frase.
+         Un 400 traba la cola de ese equipo para siempre —las
+         operaciones se aplican en orden— así que del otro lado hay que
+         poder señalar la que sobra y sacarla. Leer un número de un
+         texto en castellano funciona hasta el día que alguien mejora la
+         redacción. */
+      if (motivo) return error(`La operación ${i} está mal: ${motivo}.`, 400, { indice: i });
     }
 
     const sql = conectar();

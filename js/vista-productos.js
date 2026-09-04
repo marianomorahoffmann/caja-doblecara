@@ -33,9 +33,24 @@ import * as productos from './productos.js';
 import * as variantes from './variantes.js';
 import * as movimientos from './movimientos.js';
 import * as turnos from './turnos.js';
+/* La MISMA lista de la pantalla del evento. Se comparte y no se copia
+   porque es la misma cosa contada desde otro lado: cambian los textos
+   del encabezado y nada más (§11.3.d). Dos listas de movimientos
+   escritas aparte serían dos que algún día se ven distintas. */
+import { bloqueMovimientos } from './piezas-evento.js';
 
-/* conRegistro lo decide quien monta la vista: en la apertura va en false
-   (todavía no hay evento que auditar), en la fase de venta en true.
+/* conRegistro lo decide quien monta la vista: en la APERTURA va en false
+   —ahí se está montando el inventario de la noche, el catálogo entero
+   pasa por la pantalla y pedir un motivo por cada talla sería
+   insufrible— y en las otras dos en true.
+
+   Ojo con lo que ya NO significa. Hasta el §11.3.d quería decir "hay un
+   evento abierto", y por eso la pestaña Catálogo no registraba nada: el
+   martes a la tarde alguien corregía un stock y no quedaba rastro de
+   cuánto había antes. Ahora quiere decir "esto se anota", y si hay
+   evento o no lo decide otra cosa —el turno abierto—, que es lo que
+   define DÓNDE se lee esa línea: en la pantalla del evento, o en el
+   registro de la propia pestaña Catálogo (ver bloqueBitacora).
 
    El título también, y no es cosmético: adentro de un evento lo que se
    mira es el INVENTARIO de esta noche, y afuera el CATÁLOGO del sello,
@@ -87,6 +102,13 @@ export function montarVistaProductos(contenedor, {
     archivoAbierto: false,
   };
 
+  /* El registro de lo que se tocó FUERA de un evento, y los tonos con
+     que se pintan sus bandas. Solo lo carga la pestaña Catálogo: en la
+     fase de venta esas mismas líneas cuelgan del evento y se leen en su
+     pantalla (piezas-evento.js). */
+  let bitacora = [];
+  let tonos = new Map();
+
   // Catálogo completo en memoria: bandas con sus productos y variantes.
   let arbol = [];
 
@@ -106,6 +128,21 @@ export function montarVistaProductos(contenedor, {
     }
     arbol = await catalogo.arbol();
     if (conArchivo) estado.archivo = await catalogo.archivados();
+
+    /* La bitácora sin evento se lee acá y en ningún otro lado. La
+       condición es "se registra y no hay evento": con evento, esas
+       líneas van a parar a la pantalla de ese evento, y mostrarlas
+       también acá sería la misma lista en dos lugares — la forma más
+       segura de que algún día digan cosas distintas. */
+    if (conRegistro && !evento) {
+      bitacora = await movimientos.listarSinEvento();
+      /* Los tonos salen del catálogo de hoy, igual que en la pantalla
+         del evento: una banda que sigue existiendo se ve del mismo color
+         acá que en la caja, y una borrada se queda sin tono. */
+      tonos = bandas.tonosPorNombre(await bandas.listarBandas());
+    } else {
+      bitacora = [];
+    }
     pintar();
   }
 
@@ -155,6 +192,7 @@ export function montarVistaProductos(contenedor, {
         ? el('div', { class: 'lista-grupos' }, arbol.map(grupoBanda))
         : el('p', { class: 'vacio', text: 'Todavía no hay bandas. Agrega la primera acá arriba.' }),
       conArchivo ? bloqueArchivo() : null,
+      conRegistro && !evento ? bloqueBitacora() : null,
     ].filter(Boolean));
   }
 
@@ -164,9 +202,9 @@ export function montarVistaProductos(contenedor, {
     return el('div', { class: 'seccion-encabezado' }, [
       el('div', { class: 'detalle-titulo' }, [
         el('h2', { text: titulo }),
-        evento ? el('span', {
+        conRegistro ? el('span', {
           class: 'chip', text: 'Registrando cambios',
-          title: 'Con un evento abierto, cada cambio de stock o de precio queda anotado con su motivo.',
+          title: 'Cada cambio de stock, de precio o de nombre queda anotado con su motivo.',
         }) : null,
       ].filter(Boolean)),
     ]);
@@ -328,7 +366,7 @@ export function montarVistaProductos(contenedor, {
         tallas,
       ]),
       el('div', { class: 'fila-acciones' }, confirmando
-        ? confirmacionInline((motivo) => archivarProducto(banda, producto, motivo), { pedirMotivo: !!evento })
+        ? confirmacionInline((motivo) => archivarProducto(banda, producto, motivo), { pedirMotivo: conRegistro })
         : [
             conVisibilidad ? casillaVisible('productos', producto.id, { deshabilitada: bandaOculta }) : null,
             evento && oculto && !bandaOculta ? botonSumar('productos', producto.id) : null,
@@ -364,7 +402,7 @@ export function montarVistaProductos(contenedor, {
       tipo: a.borrador.type, obligatorio: !editando,
     });
     const selectorTipo = crearSelectorTipo(a.borrador.type, cantidades.cambiarTipo);
-    const campoMotivo = evento ? inputMotivo(a.borrador.motivo ?? '') : null;
+    const campoMotivo = conRegistro ? inputMotivo(a.borrador.motivo ?? '') : null;
 
     function enviar(ev) {
       ev.preventDefault();
@@ -646,7 +684,7 @@ export function montarVistaProductos(contenedor, {
     // pero se revalida acá: el 'required' del navegador es comodidad de
     // interfaz, no una garantía.
     const motivo = (datos.motivo ?? '').trim();
-    if (evento && !motivo) throw new Error('Falta el motivo del cambio.');
+    if (conRegistro && !motivo) throw new Error('Falta el motivo del cambio.');
 
     // La foto del "antes" se toma ANTES de escribir nada; después ya no
     // existe con qué comparar.
@@ -681,13 +719,16 @@ export function montarVistaProductos(contenedor, {
     /* La bitácora se escribe DESPUÉS de que el cambio quedó guardado. Si
        se escribiera antes y el guardado fallara, quedaría anotado un
        movimiento que nunca ocurrió — peor que no anotar nada. */
-    if (evento) {
+    if (conRegistro) {
+      // null cuando no hay evento: la línea queda colgada del catálogo
+      // del sello y no de una tocata (§11.3.d).
+      const shiftId = evento?.id ?? null;
       const despues = { name: datos.name.trim(), basePrice: Number(datos.basePrice), tallas: tallasDeGrilla(cantidades) };
       if (modo === 'editar') {
-        await movimientos.registrarEdicion({ shiftId: evento.id, antes, despues, bandName: banda.name, motivo });
+        await movimientos.registrarEdicion({ shiftId, antes, despues, bandName: banda.name, motivo });
       } else {
         await movimientos.registrarAlta({
-          shiftId: evento.id,
+          shiftId,
           producto: { name: despues.name, basePrice: despues.basePrice },
           bandName: banda.name,
           variantes: [...despues.tallas].map(([talla, stock]) => ({ talla, stock })),
@@ -761,9 +802,9 @@ export function montarVistaProductos(contenedor, {
        se escribe una talla. Antes acá iban los registros crudos, con
        .size en vez de .talla, y las dos funciones hermanas recibían
        formas distintas de lo mismo. */
-    const anotar = evento
+    const anotar = conRegistro
       ? movimientos.registrarBaja({
-          shiftId: evento.id, producto, bandName: banda.name,
+          shiftId: evento?.id ?? null, producto, bandName: banda.name,
           variantes: producto.variantes.map((v) => ({
             talla: variantes.etiquetaTalla(v.size),
             stock: v.stock,
@@ -776,6 +817,30 @@ export function montarVistaProductos(contenedor, {
       .then(() => productos.archivarProducto(producto.id))
       .then(() => { estado.confirmando = null; estado.error = null; return refrescar(); })
       .catch((err) => { estado.confirmando = null; estado.error = err.message; return refrescar(); });
+  }
+
+  /* ---------- El registro de lo que se tocó entre eventos ----------
+     La otra mitad del §11.3.d. Registrar siempre no sirve de nada si
+     esas líneas no se pueden leer en ningún lado, y por el índice de
+     IndexedDB no salen (ver db.movimientosSinTurno).
+
+     Va abajo de todo y después del archivo: es historia, y lo que se
+     viene a hacer a esta pantalla es cargar y corregir. Aparece sola
+     cuando hay algo que contar — con la lista vacía, bloqueMovimientos
+     dibuja una tarjeta que dice "no se tocó nada", y un cartel
+     permanente que casi siempre dice lo mismo no justifica el espacio.
+
+     Y no lleva botón de deshacer, a propósito: la decisión fue que la
+     reversibilidad sea REGISTRO y no un botón (§11.3.d). Volver atrás
+     es tipear el valor de antes, que está ahí escrito. */
+  function bloqueBitacora() {
+    if (bitacora.length === 0) return null;
+
+    return bloqueMovimientos(bitacora, {
+      tonos,
+      titulo: 'Registro de cambios',
+      ayuda: 'Lo que se tocó del catálogo fuera de un evento. No se edita ni se borra.',
+    });
   }
 
   /* ---------- Lo archivado, y el camino de vuelta ----------

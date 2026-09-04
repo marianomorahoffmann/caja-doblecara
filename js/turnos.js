@@ -24,6 +24,7 @@ import * as db from './db.js';
 import * as catalogo from './catalogo.js';
 import * as ajustes from './ajustes.js';
 import * as operaciones from './operaciones.js';
+import * as sesion from './sesion.js';
 // Alias porque 'ventas' es también el nombre natural de la variable local
 // con las ventas del turno, unas líneas más abajo.
 import * as dominioVentas from './ventas.js';
@@ -160,6 +161,18 @@ export async function abrirTurno({
 
   const turno = {
     id: db.crearId(),
+    /* De quién es este evento, estampado al nacer (§11.3.e). «Una vez
+       cargados pertenecen única y exclusivamente a esa cuenta» es una
+       frase con dientes recién cuando el evento sabe contestar de quién
+       es: sin esto, un respaldo .json restaurado en un equipo de otro
+       sello se podría subir allá, y las ventas de una tocata ajena
+       entrarían a una cuenta que no las vivió (§4.22).
+
+       Sin sesión queda en null, que es lo que tienen los eventos
+       anteriores a este cambio: «no se sabe», y eso se lee como «de
+       quien esté entrando ahora». Es la lectura correcta, porque son de
+       la época en que este equipo no pertenecía a nadie. */
+    selloId: await sesion.selloId(),
     openedAt: openedAt.toISOString(),
     closedAt: null,        // null = abierto
     title: title.trim() || tituloPorFecha(openedAt),

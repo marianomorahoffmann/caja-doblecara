@@ -55,16 +55,46 @@
    no subió nada" de "subió y todavía no hay ningún evento que mostrar",
    y con 'ultimaOperacion' al lado dice cuándo fue el último contacto —
    que es lo que uno quiere saber después de un evento con mala señal.
+
+   ------------------------------------------------------------
+   Y ESTA es la lista de eventos de la cuenta. No hay otra
+   ------------------------------------------------------------
+   La Fase 4c estaba escrita como «GET /api/eventos pasa a saber listar»,
+   con la advertencia de resolver antes una duda de forma: este endpoint
+   ya devolvía los últimos eventos con lo vendido. La duda se resolvió a
+   favor de no escribir la segunda lista.
+
+   Dos endpoints que contestan lo mismo son dos que algún día contestan
+   distinto, y es la tercera vez que este proyecto llega a esa
+   conclusión: el operador reusa este mismo endpoint en vez de tener el
+   suyo (Fase 2), y la exportación a CSV se eliminó cuando el informe ya
+   decía lo mismo. Lo único que la Fase 4 necesitaba era que la lista
+   llegara más lejos que diez (ver MAX_EVENTOS), y eso es un número, no
+   un endpoint.
+
+   /api/eventos se queda con la pregunta que sí es suya y que ninguna
+   lista contesta: «dame el evento abierto ENTERO para copiármelo» —el
+   efectivo inicial, la comisión, el orden de las bandas, la foto del
+   stock—, que es unirse (Fase 3c). Son dos preguntas distintas: una
+   lista para mirar y un evento para replicar.
    ============================================================ */
 
 import { conectar } from '../../servidor/base.mjs';
 import { autenticar, autenticarOperador } from '../../servidor/auth.mjs';
 import { json, error, exigirGet, fallaInterna } from '../../servidor/http.mjs';
 
-/* Los últimos diez y no todos. Es una lista que se mira, no un informe:
-   lo que se quiere saber es si están los de siempre y cómo viene el de
-   anoche. El histórico completo se lee en la app, que lo tiene entero. */
-const MAX_EVENTOS = 10;
+/* Cuántos eventos vuelven. Eran diez, con este argumento: «es una lista
+   que se mira, no un informe; el histórico completo se lee en la app,
+   que lo tiene entero». La Fase 4 invirtió justamente ese supuesto — la
+   app ya NO lo tiene entero, porque la pantalla principal pasó a ser la
+   de la cuenta y hay eventos que solo viven acá (§11.3.e). Con diez, un
+   sello con dos temporadas encima veía diez.
+
+   Doscientos no es un número pensado para paginar sino para no tener
+   que hacerlo: son unas cuantas temporadas de tocatas, cada fila pesa
+   seis campos, y el día que un sello los pase, lo que hará falta es una
+   pantalla que sepa pedir "más viejos" — no un límite más grande. */
+const MAX_EVENTOS = 200;
 
 /* Cada cuánto una mirada del operador cuenta como una VISITA nueva. El
    panel se refresca solo; sin esta ventana, tener un sello abierto media

@@ -1,34 +1,54 @@
 /* ============================================================
-   HISTORIAL.JS — Subir a la cuenta lo que este equipo ya tenía
+   HISTORIAL.JS — Cargar un evento a la cuenta
    ------------------------------------------------------------
    Un notebook que estuvo cobrando durante meses tiene adentro eventos
-   reales que el servidor no conoce. La primera vez que inicia sesión hay
-   que ofrecerle subirlos: recién ahí el servidor es un respaldo de
-   verdad (§4.21).
+   reales que el servidor no conoce. Esto es lo que los sube.
 
    ------------------------------------------------------------
-   Va con confirmación, y no automática al iniciar sesión
+   ES UNA TRANSICIÓN, no una función del producto (§11.2)
    ------------------------------------------------------------
-   Es la primera operación grande e irreversible del proyecto, y merece
-   que alguien lea cuántos eventos y cuántas ventas está por subir antes
-   de apretar. Lo que se sube no se puede bajar de la cuenta desde acá.
+   Existe para rescatar lo que se hizo antes de que hubiera cuenta.
+   Desde que la hay, un evento sube solo: la bandeja de salida escribe
+   su EVENTO_ABIERTO en la misma transacción que el evento (§4.5) y el
+   motor de envío la vacía sin que nadie apriete nada.
+
+   Lo que queda para este archivo es el pasado —los eventos anteriores
+   al login obligatorio— y el presente incómodo: un evento cuya
+   operación se perdió antes de que la bandeja existiera. Cuando no
+   queden equipos con historial sin subir, este archivo sobra. Vale
+   saberlo para no construirle encima.
 
    ------------------------------------------------------------
-   Y si dice que no, la oferta no se pierde ni insiste
+   DE A UN EVENTO, y no "subir todo" (§11.3.e)
    ------------------------------------------------------------
-   Decir que no la baja de "oferta" a "botón". Las dos alternativas
-   obvias son peores: si no volviera nunca, un click equivocado dejaría a
-   ese equipo sin poder subir su historial jamás; si volviera en cada
-   arranque, sería un cartel que se aprende a ignorar — y esta app ya
-   decidió que un cartel que casi siempre dice lo mismo no justifica el
-   espacio (ver el diagnóstico en CLAUDE.md).
+   Hubo un botón que subía el historial entero, con su oferta y su
+   "ahora no". Se partió en una acción por fila de la lista de eventos,
+   y el cambio no es de comodidad: la pantalla principal pasó a ser la
+   de la CUENTA, con lo local etiquetado LOCAL (js/vista-eventos.js).
+   Ahí cada evento dice si llegó o no llegó, y el que no llegó se sube
+   desde su propia fila. Un botón único que decía "subir todo" no podía
+   contestar la pregunta que uno tiene: ¿cuál falta?
+
+   ------------------------------------------------------------
+   Un evento no se sube a una cuenta que no es la suya
+   ------------------------------------------------------------
+   Desde 4b cada evento se estampa con su sello al nacer
+   (turnos.abrirTurno). Si este equipo está en otra cuenta, ese evento
+   NO sube: sería regalarle a un sello las ventas de otro. Es el caso
+   que llega por un respaldo .json restaurado en la máquina equivocada
+   (§4.22), y se contesta acá porque acá es donde se subiría.
+
+   Los eventos sin estampa —los de antes de este cambio— sí suben: "no
+   se sabe de quién es" se lee como "de quien esté entrando ahora", que
+   es la verdad de la época en que este equipo no pertenecía a nadie.
 
    ------------------------------------------------------------
    Reintentar es inocuo
    ------------------------------------------------------------
    Todo entra en el servidor con ON CONFLICT DO NOTHING, así que una
    subida cortada a mitad se retoma sin duplicar nada y sin pisar lo que
-   allá ya estuviera.
+   allá ya estuviera. Por eso el botón se puede apretar de nuevo sin
+   pensarlo dos veces.
    ============================================================ */
 
 import * as db from './db.js';
@@ -36,50 +56,44 @@ import * as red from './red.js';
 import * as sesion from './sesion.js';
 import * as envio from './envio.js';
 
-const CLAVE_HECHO    = 'historialImportado';
-const CLAVE_RECHAZO  = 'historialRechazado';
+/* El catálogo viaja UNA vez y el servidor decide si lo acepta: si el
+   sello ya tiene catálogo lo ignora, porque hay un solo stock físico y
+   dos equipos importándolo dejarían todo duplicado con el mismo nombre
+   y distinto id (§4.21). Esta clave recuerda que esa pregunta ya se
+   contestó, para no mandar el catálogo entero colgando de cada evento.
 
-/* Cuántos eventos van por petición, y cuántas ventas como mucho. Se
-   parte en varias por dos razones que apuntan al mismo lado: una función
-   serverless tiene un tamaño máximo de petición, y una barra que avanza
-   tranquiliza más que una que no se mueve durante dos minutos. */
-const MAX_EVENTOS_POR_ENVIO = 5;
-const MAX_VENTAS_POR_ENVIO  = 300;
+   'historialImportado' es la marca del botón viejo, el que subía todo
+   junto. Se sigue LEYENDO —y no se escribe nunca más— porque un equipo
+   que ya lo usó ya mandó su catálogo: sin esto volvería a mandarlo con
+   el primer evento que suba. */
+const CLAVE_CATALOGO = 'catalogoImportado';
+const CLAVE_HECHO_VIEJA = 'historialImportado';
+
+/* Hubo acá un resumenLocal() que contaba lo que hay en este equipo, para
+   que el panel de Configuración lo pusiera al lado de los números del
+   servidor. Se fue con el botón de "subir el historial": esos conteos ya
+   los da exportar.resumenDatos(), que es de quien son —lo que hay
+   guardado— y no de este archivo, que es el que sube. */
+
+async function catalogoYaResuelto() {
+  return Boolean(await db.leerConfig(CLAVE_CATALOGO))
+      || Boolean(await db.leerConfig(CLAVE_HECHO_VIEJA));
+}
 
 /* ------------------------------------------------------------
-   ¿Qué hay para subir?
+   ¿Este evento se puede cargar a la cuenta que está entrando?
+   ------------------------------------------------------------
+   Se pregunta desde la pantalla para poder DECIRLO en la fila, en vez
+   de que el botón exista y falle al apretarlo. La comprobación se
+   repite igual adentro de subirEvento: una guarda de interfaz es
+   comodidad, no una garantía.
    ------------------------------------------------------------ */
-
-export async function resumenLocal() {
-  const [eventos, ventas, movimientos, bandas, productos] = await Promise.all([
-    db.contar(db.STORES.TURNOS),
-    db.contar(db.STORES.VENTAS),
-    db.contar(db.STORES.MOVIMIENTOS),
-    db.contar(db.STORES.BANDAS),
-    db.contar(db.STORES.PRODUCTOS),
-  ]);
-  return { eventos, ventas, movimientos, bandas, productos };
-}
-
-export const yaSeImporto  = () => db.leerConfig(CLAVE_HECHO);
-export const fueRechazado = () => db.leerConfig(CLAVE_RECHAZO);
-
-// "Ahora no". Baja la oferta a botón; no la borra.
-export const rechazar = () => db.guardarConfig(CLAVE_RECHAZO, true);
-
-/* ¿Hay que ofrecerlo? Solo con sesión iniciada, con algo que subir, y si
-   no se hizo ya. Que el rechazo no entre en esta condición es a
-   propósito: quien dijo que no sigue viendo el botón, solo que sin el
-   bloque de confirmación encima. */
-export async function hayAlgoQueSubir() {
-  if (!(await sesion.hayToken())) return false;
-  if (await yaSeImporto()) return false;
-  const { eventos } = await resumenLocal();
-  return eventos > 0;
+export function esDeOtraCuenta(turno, selloActual) {
+  return Boolean(turno?.selloId && selloActual && turno.selloId !== selloActual);
 }
 
 /* ------------------------------------------------------------
-   Armar los bloques
+   Armar el bloque
    ------------------------------------------------------------
    Un evento viaja entero y solo: su turno, sus ventas con las líneas de
    cada una, y su bitácora. Es autosuficiente —cada línea lleva
@@ -99,129 +113,111 @@ async function armarEvento(turno) {
   };
 }
 
-// Agrupa los eventos en envíos que no se pasen de los dos topes.
-function repartir(bloques) {
-  const envios = [];
-  let actual = [];
-  let ventasAcumuladas = 0;
-
-  for (const bloque of bloques) {
-    const cuantas = bloque.ventas.length;
-    // Un evento enorme viaja solo: partirlo por dentro obligaría a que
-    // el servidor supiera juntarlo, y no tiene por qué.
-    const noEntra = actual.length >= MAX_EVENTOS_POR_ENVIO
-      || (actual.length > 0 && ventasAcumuladas + cuantas > MAX_VENTAS_POR_ENVIO);
-
-    if (noEntra) {
-      envios.push(actual);
-      actual = [];
-      ventasAcumuladas = 0;
-    }
-    actual.push(bloque);
-    ventasAcumuladas += cuantas;
-  }
-  if (actual.length > 0) envios.push(actual);
-  return envios;
-}
-
 /* ------------------------------------------------------------
-   Subir
+   Cargar UN evento
    ------------------------------------------------------------
-   alAvanzar({ hechos, total }) se llama después de cada envío, para que
-   la pantalla pueda mostrar por dónde va.
-
-   Devuelve { ok, resumen } o { ok: false, mensaje }. No lanza: esto se
-   dispara desde un botón y lo que hace falta es un texto para mostrar.
+   Devuelve { ok, resumen } o { ok: false, mensaje }. No lanza: esto lo
+   dispara un botón de una fila y lo que hace falta es un texto para
+   mostrar ahí mismo.
    ------------------------------------------------------------ */
-export async function subir(alAvanzar) {
-  const token = await sesion.token();
-  if (!token) return { ok: false, mensaje: 'Hay que iniciar sesión primero.' };
+export async function subirEvento(turnoId) {
+  const laLlave = await sesion.token();
+  if (!laLlave) return { ok: false, mensaje: 'Hay que iniciar sesión primero.' };
 
-  const turnos = await db.obtenerTodos(db.STORES.TURNOS);
-  if (turnos.length === 0) return { ok: false, mensaje: 'No hay eventos para subir.' };
+  const turno = await db.obtener(db.STORES.TURNOS, turnoId);
+  if (!turno) return { ok: false, mensaje: 'Ese evento ya no está en este equipo.' };
 
-  /* Del más viejo al más nuevo. No es obligatorio —cada evento es
-     independiente— pero si la subida se corta a mitad, lo que quedó
-     arriba es un prefijo de la historia y no un pedazo salteado. */
-  turnos.sort((a, b) => String(a.openedAt).localeCompare(String(b.openedAt)));
+  const selloActual = await sesion.selloId();
+  if (esDeOtraCuenta(turno, selloActual)) {
+    return {
+      ok: false,
+      mensaje: 'Este evento es de otra cuenta y no se puede cargar acá. '
+        + 'Se carga desde un equipo del sello que lo hizo.',
+    };
+  }
 
-  const bloques = await Promise.all(turnos.map(armarEvento));
-  const envios = repartir(bloques);
+  /* Antes de mandar nada, se vacía la bandeja de salida. El orden
+     importa y no es cosmético.
 
-  /* Antes de mandar el catálogo, se vacía la bandeja de salida. El
-     orden importa y no es cosmético.
-
-     Desde la Fase 3b un cambio de stock sube como DELTA ("+2"), y la
-     importación manda el stock ABSOLUTO ("hay 12"), que es la foto de
-     ahora e incluye ese +2. Si la foto llegara primero, el delta se
-     sumaría encima y quedarían 14. Al revés no: el delta se aplica
-     contra una variante que el servidor todavía no tiene, no encuentra
-     a quién sumarle, y la foto que llega después trae el número bueno.
+     Un cambio de stock sube como DELTA ("+2") y esta carga manda el
+     stock ABSOLUTO ("hay 12"), que es la foto de ahora e incluye ese
+     +2. Si la foto llegara primero, el delta se sumaría encima y
+     quedarían 14. Al revés no: el delta se aplica contra una variante
+     que el servidor todavía no tiene, no encuentra a quién sumarle, y
+     la foto que llega después trae el número bueno.
 
      Si el drenaje falla, se sigue igual. Casi siempre falla por lo mismo
-     que va a hacer fallar a la importación —no hay señal—, y trabar la
-     subida del historial por precaución sería cambiar un riesgo raro por
-     uno seguro. */
+     que va a hacer fallar a la carga —no hay señal—, y trabarla por
+     precaución sería cambiar un riesgo raro por uno seguro. */
   try {
     await envio.sincronizar();
   } catch {
-    // Sin señal no hay nada que drenar; la importación va a decirlo sola.
+    // Sin señal no hay nada que drenar; la carga va a decirlo sola.
   }
 
-  /* El catálogo va SOLO en el primer envío, y el servidor decide si lo
-     acepta: si el sello ya tiene catálogo lo ignora, porque hay un solo
-     stock físico y dos equipos importándolo dejarían todo duplicado con
-     el mismo nombre y distinto id (§4.21). */
-  const catalogo = {
+  /* El catálogo va colgado del PRIMER evento que cargue este equipo, y
+     de ninguno más. El servidor decide si lo acepta (ver arriba). */
+  const mandarCatalogo = !(await catalogoYaResuelto());
+  const catalogo = mandarCatalogo ? {
     bandas:    await db.obtenerTodos(db.STORES.BANDAS),
     productos: await db.obtenerTodos(db.STORES.PRODUCTOS),
     variantes: await db.obtenerTodos(db.STORES.VARIANTES),
-  };
+  } : null;
 
-  const total = { eventos: 0, ventas: 0, items: 0, movimientos: 0, catalogo: 'no-enviado' };
-
-  for (const [i, envio] of envios.entries()) {
-    let respuesta;
-    try {
-      respuesta = await red.pedir('/api/historial', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        // Los envíos siguientes no lo mandan: ya se resolvió en el primero.
-        body: JSON.stringify({ eventos: envio, ...(i === 0 ? { catalogo } : {}) }),
-        // Más generoso que el resto: acá viaja un evento entero con todas
-        // sus ventas, y del otro lado se insertan de una.
-        espera: 30_000,
-      });
-    } catch (err) {
-      return {
-        ok: false,
-        mensaje: red.esFalloDeRed(err)
-          ? `Se cortó la conexión. Subieron ${total.eventos} de ${turnos.length} evento(s); volvé a intentar y sigue desde ahí.`
-          : 'No se pudo subir el historial.',
-      };
-    }
-
-    const cuerpo = await respuesta.json().catch(() => null);
-    if (!respuesta.ok) {
-      return { ok: false, mensaje: cuerpo?.error ?? 'El servidor rechazó el historial.' };
-    }
-
-    total.eventos     += cuerpo.eventos ?? 0;
-    total.ventas      += cuerpo.ventas ?? 0;
-    total.items       += cuerpo.items ?? 0;
-    total.movimientos += cuerpo.movimientos ?? 0;
-    if (i === 0) total.catalogo = cuerpo.catalogo;
-
-    alAvanzar?.({ hechos: i + 1, total: envios.length });
+  let respuesta;
+  try {
+    respuesta = await red.pedir('/api/historial', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${laLlave}` },
+      body: JSON.stringify({
+        eventos: [await armarEvento(turno)],
+        ...(catalogo ? { catalogo } : {}),
+      }),
+      // Más generoso que el resto: acá viaja un evento entero con todas
+      // sus ventas, y del otro lado se insertan de una.
+      espera: 30_000,
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      mensaje: red.esFalloDeRed(err)
+        ? 'Sin conexión: el evento no se pudo cargar. Volvé a intentar con señal.'
+        : 'No se pudo cargar el evento.',
+    };
   }
 
-  /* Se anota recién al terminar todo. Si se anotara por envío, una
-     subida cortada a mitad quedaría marcada como hecha y la mitad que
-     faltaba no se subiría nunca. */
-  await db.guardarConfig(CLAVE_HECHO, {
-    en: new Date().toISOString(),
-    ...total,
-  });
+  /* Se consume el cuerpo siempre, aunque la respuesta sea un error: ver
+     la advertencia de red.js sobre el temporizador que no se cancela. */
+  const cuerpo = await respuesta.json().catch(() => null);
+  if (!respuesta.ok) {
+    return { ok: false, mensaje: cuerpo?.error ?? 'El servidor rechazó el evento.' };
+  }
 
-  return { ok: true, resumen: total };
+  if (mandarCatalogo && cuerpo?.catalogo && cuerpo.catalogo !== 'no-enviado') {
+    await db.guardarConfig(CLAVE_CATALOGO, { en: new Date().toISOString(), resultado: cuerpo.catalogo });
+  }
+
+  /* Y queda estampado: de acá en adelante este evento es de esta cuenta
+     y de ninguna otra (§11.3.e). Se escribe con db.guardar directo, sin
+     pasar por turnos.js, porque NO deja operación en la bandeja: el
+     sello no es un dato que el servidor tenga que recibir —allá sale del
+     token (§4.11)— sino la anotación de este equipo sobre a quién le
+     entregó el evento.
+
+     Solo si no tenía. Un evento ya estampado está resuelto, y pisarlo
+     sería justamente la puerta que la estampa cierra. */
+  if (!turno.selloId && selloActual) {
+    await db.guardar(db.STORES.TURNOS, { ...turno, selloId: selloActual });
+  }
+
+  return {
+    ok: true,
+    resumen: {
+      eventos: cuerpo?.eventos ?? 0,
+      ventas: cuerpo?.ventas ?? 0,
+      items: cuerpo?.items ?? 0,
+      movimientos: cuerpo?.movimientos ?? 0,
+      catalogo: cuerpo?.catalogo ?? 'no-enviado',
+    },
+  };
 }

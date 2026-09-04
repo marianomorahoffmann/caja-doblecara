@@ -143,11 +143,11 @@ Once endpoints, todos bajo la misma regla de enrutado de `netlify.toml`:
 | `GET /api/salud` | Sin token. Dice que existe, en qué contexto corre y si Postgres responde |
 | `POST /api/sesion` | Usuario y contraseña → un token propio de ese equipo (§4.8). Con límite de intentos: 10 fallos por usuario o 20 por IP en 15 minutos, y quince minutos de espera |
 | `POST /api/operaciones` | Con `Authorization: Bearer`. Recibe la cola de un equipo, y desde la Fase 3a la **aplica** a las tablas del estado (`servidor/aplicar.mjs`). Un lote vacío es válido: pide drenar lo que quedó pendiente |
-| `POST /api/historial` | Con `Authorization: Bearer`. La importación del estreno (§4.21): eventos pasados, sus ventas y —si es el primer equipo— el catálogo |
+| `POST /api/historial` | Con `Authorization: Bearer`. Carga a la cuenta un evento que el servidor no conoce (§4.21): el evento con sus ventas y su bitácora y —si es el primer equipo— el catálogo. Desde la Fase 4d se llama de a un evento, desde su fila de la lista |
 | `POST /api/latido` | Con `Authorization: Bearer`. Cada cinco minutos, cómo está un equipo: versión, espacio, cuánto le falta subir y cómo le fue al diagnóstico (§4.25). No necesitó migración: las columnas ya estaban en `sql/01` |
-| `GET /api/cuenta` | Con `Authorization: Bearer`. Solo lee: los equipos del sello con su último latido, lo que quedó guardado y los últimos eventos. El único con token que es GET, por eso mismo |
+| `GET /api/cuenta` | Con `Authorization: Bearer`. Solo lee: los equipos del sello con su último latido, lo que quedó guardado y **los eventos de la cuenta** (hasta 200), que desde la Fase 4c son los que lista la pantalla principal de la caja. El único con token que es GET, por eso mismo |
 | `GET /api/catalogo` | Con `Authorization: Bearer`. El catálogo del sello para un equipo que no lo tiene (Fase 3b). Baja un árbol completo o no baja: un producto cuya banda todavía es un esqueleto no viaja |
-| `GET /api/eventos` | Con `Authorization: Bearer`. El evento **abierto** del sello, entero, para unirse a él (Fase 3c). Uno cerrado no baja: lo que lo hace interesante son sus ventas, y esas no viajan |
+| `GET /api/eventos` | Con `Authorization: Bearer`. El evento **abierto** del sello, entero, para unirse a él (Fase 3c). Uno cerrado no baja: lo que lo hace interesante son sus ventas, y esas no viajan. No lista: para eso está `/api/cuenta`, y dos endpoints que contestan lo mismo algún día contestan distinto |
 | `POST /api/operador-sesion` | El login del rol que administra el servicio (§4.12). Otra tabla que la de los sellos, y su sesión **sí vence**: 30 días |
 | `GET /api/operador-sellos` | Con token de operador. La portada del panel: todos los sellos con sus equipos, sus operaciones y su último evento |
 | `POST /api/operador-equipo` | Con token de operador. Lo **único** que el operador escribe: el nombre de un equipo y su baja (§4.8). Cada cambio deja su fila en `acceso_operador` |

@@ -237,6 +237,55 @@ body {
 /* Un evento todavía abierto se marca: es el que está en curso. */
 .chip-abierto { border-color: var(--ok); color: var(--ok); }
 
+/* LOCAL: este evento está en el equipo y la cuenta no lo conoce
+   (SINCRONIZACION.md §11.3.e). Va en ambar, que en esta app quiere decir
+   "mirá esto", porque eso es exactamente lo que es: una deuda, no una
+   falla. En versalita porque es una etiqueta de estado y no un nombre —y
+   porque asi no se lee como una palabra mas del titulo que tiene al
+   lado. Los otros chips de la fila ("En la cuenta", "Otra cuenta") van
+   en el gris de siempre: informan, no piden nada. */
+.chip-local {
+  border-color: var(--warn);
+  color: var(--warn);
+  letter-spacing: 0.06em;
+  font-size: 0.72rem;
+}
+
+/* La fila de un evento que solo esta en la cuenta. Misma maqueta que la
+   que se abre, sin nada que sugiera que se puede apretar: no hay hover,
+   no hay chevron y el cursor no cambia. Sus ventas no bajan, asi que no
+   hay detalle que mostrar. */
+.evento-remoto { cursor: default; }
+.evento-remoto:hover { background: none; }
+/* Reserva el ancho del chevron sin dibujarlo: la columna de montos cae
+   donde cae en las filas que sí se abren. visibility y no display, que
+   es toda la diferencia. */
+.chevron-hueco { visibility: hidden; }
+.evento-fecha-vacia {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  justify-content: center;
+}
+
+/* Lo que cuelga debajo de una fila: el boton de cargar a la cuenta, o la
+   linea que explica por que esa fila no se puede cargar. Sangrado a la
+   altura del texto de la fila —el ancho del bloque de fecha mas su
+   separacion— para que se lea como parte de ese evento y no como algo
+   suelto entre dos. */
+.evento-nota {
+  margin: 0 0 var(--space-3);
+  padding-left: calc(3rem + var(--space-4));
+}
+.evento-nota .aviso-error { margin-bottom: var(--space-2); }
+
+/* La cola trabada: lo unico de la pantalla de eventos que no se arregla
+   solo. Comparte el borde ambar de .anulacion —es la misma clase de
+   aviso, algo que hay que mirar y decidir— pero sin su sangria, porque
+   no cuelga de ninguna fila: es de la pantalla entera. */
+.bloque-deuda {
+  border-left: 3px solid var(--warn);
+}
+
 /* ---------- Apertura y cierre ---------- */
 
 /* Aviso que pide atención sin ser un error: la advertencia de contar el

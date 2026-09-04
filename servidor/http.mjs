@@ -32,8 +32,16 @@ export const json = (cuerpo, estado = 200) =>
 
 /* Un error es SIEMPRE { error: "una frase" }, en castellano y para
    mostrar. Nada de códigos que después haya que traducir en el cliente:
-   el que sabe qué salió mal es el que está acá. */
-export const error = (mensaje, estado = 400) => json({ error: mensaje }, estado);
+   el que sabe qué salió mal es el que está acá.
+
+   'extra' agrega campos AL LADO de la frase, nunca en su lugar. Existe
+   por un caso concreto: un lote de operaciones rechazado tiene que poder
+   decir CUÁL de las quinientas está mal, porque del otro lado hay una
+   cola trabada y alguien tiene que poder destrabarla sin adivinar
+   (§11.3.a). La frase sigue siendo la respuesta; el campo es para el
+   código, y quien no lo lea ve exactamente lo de antes. */
+export const error = (mensaje, estado = 400, extra = null) =>
+  json({ error: mensaje, ...(extra ?? {}) }, estado);
 
 /* Solo POST. Un GET a estos endpoints sería un accidente —un link, un
    preload del navegador, un crawler— y ninguno de esos tiene que poder

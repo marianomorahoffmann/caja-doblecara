@@ -55,6 +55,20 @@ export async function token() {
   return (await actual())?.token ?? null;
 }
 
+/* De quién es este equipo, por id. Lo usa lo que tiene que ESTAMPAR un
+   dato local con su dueño (turnos.abrirTurno, eventos-remotos.unirse) y
+   lo que tiene que comprobar que un dato guardado hace meses pertenece a
+   la cuenta que está entrando ahora (historial.subirEvento, §11.3.e).
+
+   Ojo con lo que NO es: esto nunca viaja al servidor. Allá el sello sale
+   del token y de ningún otro lado (§4.11), así que mandarlo en el cuerpo
+   sería escribir la forma de la escalada esperando a que alguien algún
+   día se olvide de compararlo. Acá sirve para lo contrario: para que
+   este equipo se niegue a subir lo que no es suyo. */
+export async function selloId() {
+  return (await actual())?.sello?.id ?? null;
+}
+
 /* Iniciar sesión. Devuelve { ok } o { ok: false, mensaje }.
 
    No lanza: entrar mal es una cosa que pasa —una contraseña tipeada a

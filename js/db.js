@@ -416,6 +416,27 @@ export const ventasDeTurno       = (shiftId)  => buscarPorIndice(STORES.VENTAS, 
 export const itemsDeVenta        = (saleId)   => buscarPorIndice(STORES.ITEMS, 'saleId', saleId);
 export const movimientosDeTurno  = (shiftId)  => buscarPorIndice(STORES.MOVIMIENTOS, 'shiftId', shiftId);
 
+/* La bitacora de lo que se toco FUERA de un evento (SINCRONIZACION.md
+   §11.3.d). Desde que el registro se escribe siempre —tambien editando
+   el catalogo entre tocatas— esas lineas llevan shiftId en null.
+
+   Y va por recorrido y no por indice, que es lo unico interesante de
+   esta linea: un indice de IndexedDB SE SALTEA las filas cuya clave es
+   null, porque null no es una clave valida. O sea que
+   buscarPorIndice(..., 'shiftId', null) no devuelve nada y nunca podria:
+   la consulta que uno escribiria primero es la unica que no funciona.
+
+   Las alternativas eran peores. Guardar un shiftId de mentira —una
+   cadena centinela tipo 'sin-evento'— metería un id inventado en el
+   payload que sube al servidor, donde esa columna es un uuid con
+   foreign key. Y un indice aparte sobre un campo derivado seria un
+   campo mas que mantener sincronizado para acelerar una lista que tiene
+   decenas de filas, no millones. */
+export async function movimientosSinTurno() {
+  const todos = await obtenerTodos(STORES.MOVIMIENTOS);
+  return todos.filter((m) => m.shiftId == null);
+}
+
 /* ------------------------------------------------------------
    CONFIGURACION (clave/valor)
    ------------------------------------------------------------
