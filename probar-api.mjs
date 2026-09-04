@@ -1541,6 +1541,117 @@ try {
   comprobar('un desde que no es un numero da 400, no 500', desdeRaro.estado === 400);
 
 
+  /* --- Un evento entero, y el archivo ---------------------------- */
+  titulo('Traer un evento entero y archivarlo');
+
+  /* El hueco que dejó la Fase 4: la pantalla principal lista los eventos
+     de la cuenta, y los que hizo otro notebook no se podían abrir —ni su
+     detalle ni su informe— porque sus ventas no viajaban. Ahora sí, de a
+     un evento y por id. */
+  /* Se cierra primero: lo que uno se trae de un evento pasado es su
+     ARQUEO, y un evento abierto todavía no lo tiene. */
+  await llamar(operaciones, {
+    operaciones: [{
+      id: uuid(), tipo: 'EVENTO_CERRADO', shiftId: eventoDeDos,
+      payload: {
+        closedAt: new Date().toISOString(), countedCash: 120000, difference: 0,
+        closingStock: [{ variantId: varianteId, esperado: 4, contado: 4, diferencia: 0 }],
+      },
+      createdAt: new Date().toISOString(),
+    }],
+  }, { token: tokenA2 });
+
+  const eventoEntero = await llamar(eventosApi, null, { metodo: 'GET', token: tokenA, query: { id: eventoDeDos } });
+  comprobar('un evento pasado baja entero, con su arqueo',
+    eventoEntero.estado === 200 && eventoEntero.cuerpo?.evento?.id === eventoDeDos
+    && eventoEntero.cuerpo.evento.openingFloat === 30000
+    && eventoEntero.cuerpo.evento.cardFeePct === 2.95,
+    JSON.stringify(eventoEntero.cuerpo?.evento));
+
+  comprobar('y con sus ventas adentro, que es lo que faltaba',
+    (eventoEntero.cuerpo?.ventas ?? []).some((v) => v.id === ventaDeLaBarra),
+    JSON.stringify((eventoEntero.cuerpo?.ventas ?? []).map((v) => v.id)));
+
+  /* Las líneas viajan aparte y el cliente las junta por saleId, que es
+     como las guarda: dos almacenes, no uno anidado. */
+  const lineasDelEvento = eventoEntero.cuerpo?.items ?? [];
+  comprobar('las líneas vienen aparte, con su saleId y sus snapshots',
+    lineasDelEvento.some((i) => i.saleId === ventaDeLaBarra && i.productName === 'Polera' && i.quantity === 1),
+    JSON.stringify(lineasDelEvento));
+
+  comprobar('los campos del cierre también, cuando el evento está cerrado',
+    eventoEntero.cuerpo?.evento?.closedAt !== null && eventoEntero.cuerpo?.evento?.countedCash === 120000,
+    JSON.stringify({ closedAt: eventoEntero.cuerpo?.evento?.closedAt, contado: eventoEntero.cuerpo?.evento?.countedCash }));
+
+  /* Un evento que no existe y uno de otro sello contestan LO MISMO: el
+     §4.11 no distingue, porque distinguirlos sería contarle a un sello
+     qué ids existen en otro. */
+  const ajenoEntero = await llamar(eventosApi, null, { metodo: 'GET', token: tokenB, query: { id: eventoDeDos } });
+  comprobar('un evento de otro sello no baja (§4.11)', ajenoEntero.estado === 404,
+    JSON.stringify(ajenoEntero.cuerpo));
+
+  const inventado = await llamar(eventosApi, null, { metodo: 'GET', token: tokenA, query: { id: uuid() } });
+  comprobar('y uno que no existe contesta igual, con el mismo 404',
+    inventado.estado === 404 && inventado.cuerpo?.error === ajenoEntero.cuerpo?.error);
+
+  const idRaro = await llamar(eventosApi, null, { metodo: 'GET', token: tokenA, query: { id: 'ayer' } });
+  comprobar('un id que no es UUID da 400, no 500', idRaro.estado === 400);
+
+  /* --- Archivar (sql/09) --- */
+
+  const archivarEvento = (id, active) => llamar(operaciones, {
+    operaciones: [{
+      id: uuid(), tipo: 'EVENTO_ARCHIVADO', shiftId: id,
+      payload: { active }, createdAt: new Date().toISOString(),
+    }],
+  }, { token: tokenA });
+
+  const seArchiva = await archivarEvento(eventoDeDos, false);
+  comprobar('archivar un evento se acepta', seArchiva.estado === 200, JSON.stringify(seArchiva.cuerpo));
+
+  const [{ activoTras }] = await sql`
+    select activo as "activoTras" from evento where id = ${eventoDeDos}`;
+  comprobar('y el evento queda marcado, no borrado', activoTras === false, `activo=${activoTras}`);
+
+  const [{ ventasVivas }] = await sql`
+    select count(*)::int as "ventasVivas" from venta where evento_id = ${eventoDeDos}`;
+  comprobar('sus ventas siguen enteras: archivar no borra nada (§11.3.b)',
+    ventasVivas > 0, `quedan ${ventasVivas}`);
+
+  const cuentaConArchivo = await llamar(cuenta, {}, { metodo: 'GET', token: tokenA });
+  const filaDelArchivo = (cuentaConArchivo.cuerpo?.eventos ?? []).find((e) => e.id === eventoDeDos);
+  comprobar('la cuenta lo sigue mandando, marcado: esconderlo lo decide la pantalla',
+    filaDelArchivo !== undefined && filaDelArchivo.activo === false,
+    JSON.stringify(filaDelArchivo));
+
+  const otraFila = (cuentaConArchivo.cuerpo?.eventos ?? []).find((e) => e.id !== eventoDeDos);
+  comprobar('y los demás siguen activos', otraFila?.activo === true, JSON.stringify(otraFila));
+
+  const seRecupera = await archivarEvento(eventoDeDos, true);
+  const [{ activoVuelta }] = await sql`
+    select activo as "activoVuelta" from evento where id = ${eventoDeDos}`;
+  comprobar('recuperar es la misma operación con el booleano al revés',
+    seRecupera.estado === 200 && activoVuelta === true, `activo=${activoVuelta}`);
+
+  /* LA REGLA QUE MÁS IMPORTA de este tipo: archivar un evento que el
+     servidor NO tiene no lo crea. Todas las demás operaciones de evento
+     insertan el esqueleto para que una foreign key no tire abajo la
+     transacción; ésta no, porque crearlo haría aparecer en la lista de
+     todos los equipos justo el evento de prueba que alguien acaba de
+     sacar de la suya. */
+  const soloLocal = uuid();
+  const archivaFantasma = await archivarEvento(soloLocal, false);
+  const [{ fantasmas }] = await sql`
+    select count(*)::int as fantasmas from evento where id = ${soloLocal}`;
+  comprobar('archivar un evento que el servidor no tiene NO lo inventa',
+    archivaFantasma.estado === 200 && fantasmas === 0, `filas=${fantasmas}`);
+
+  const [{ trabadas5b }] = await sql`
+    select count(*)::int as "trabadas5b" from operacion
+     where sello_id = ${selloA.id} and aplicada_en is null`;
+  comprobar('y no deja nada trabado detrás', trabadas5b === 0, `quedan ${trabadas5b}`);
+
+
   /* --- El aislamiento (§4.11) ---------------------------------- */
   titulo('Aislamiento por sello (§4.11)');
 

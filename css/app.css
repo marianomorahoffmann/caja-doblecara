@@ -278,6 +278,21 @@ body {
 }
 .evento-nota .aviso-error { margin-bottom: var(--space-2); }
 
+/* La tira de acciones de una fila: cargar a la cuenta, traerla a este
+   equipo, archivarla. Una sola linea y siempre en el mismo lugar, con la
+   misma sangria que la nota: cuando cada accion traia su propio bloque,
+   la fila cambiaba de forma segun lo que se pudiera hacer con ella y no
+   habia donde mirar. */
+.evento-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding-left: calc(3rem + var(--space-4));
+}
+/* Adentro de la nota ya hay sangria: no se paga dos veces. */
+.evento-nota .evento-acciones { margin: 0; padding-left: 0; }
+
 /* La cola trabada: lo unico de la pantalla de eventos que no se arregla
    solo. Comparte el borde ambar de .anulacion —es la misma clase de
    aviso, algo que hay que mirar y decidir— pero sin su sangria, porque
@@ -925,6 +940,12 @@ body {
   padding-left: var(--space-3);
 }
 .bloque-archivo .producto-nombre { font-weight: 500; }
+
+/* El archivo de EVENTOS reusa la misma seccion, con su lista propia. Las
+   filas van apagadas: estan fuera de la lista principal a proposito, y
+   verlas con el mismo peso que las vivas invitaria a confundirlas. */
+.bloque-archivo .lista-eventos { margin-top: var(--space-3); }
+.bloque-archivo .evento-titulo { color: var(--text-muted); }
 
 /* ---------- Grilla de carga de tallas ---------- */
 

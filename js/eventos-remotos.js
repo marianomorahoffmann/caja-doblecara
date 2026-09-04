@@ -32,6 +32,26 @@
    nuevo, que es inofensivo y sirve para refrescar lo que se sumó.
 
    ------------------------------------------------------------
+   Y traerse un evento PASADO, que es otra cosa
+   ------------------------------------------------------------
+   Unirse es para el evento en curso. traerEvento() es para uno que ya
+   pasó y que este equipo no vivió: lo hizo otro notebook, aparece en la
+   lista de la cuenta con lo que vendió, y hasta acá no se podía abrir
+   —ni ver su detalle ni sacar su informe en PDF— porque sus ventas no
+   viajaban.
+
+   Ahora viajan (GET /api/eventos?id=). Y con eso, un evento traído es
+   indistinguible de uno hecho acá: se abre, se lee y se imprime igual.
+
+   **LO QUE NO HACE, y es lo importante: no toca el stock.** Las ventas
+   que bajan ya están descontadas del stock que el servidor tiene, y ese
+   es el stock que este equipo se copió al bajar el catálogo. Aplicarlas
+   otra vez descontaría dos veces lo mismo. Es la misma regla que hace
+   que js/refresco.js no vuelva a aplicar lo que quedó debajo de su
+   cursor: un absoluto y los deltas que lo produjeron no se suman, se
+   eligen.
+
+   ------------------------------------------------------------
    Guardar el evento NO deja operación en la bandeja
    ------------------------------------------------------------
    Igual que la fusión del catálogo: esto no es una decisión de este
@@ -145,6 +165,73 @@ export async function unirse() {
   await db.guardar(db.STORES.TURNOS, turno);
 
   return { ok: true, turno, catalogo: catalogo.resumen };
+}
+
+
+/* ------------------------------------------------------------
+   Traer UN evento pasado
+   ------------------------------------------------------------
+   Devuelve { ok, turno, ventas, items, movimientos } o
+   { ok: false, mensaje }. No lanza: esto lo dispara un botón de una fila
+   y lo que hace falta es un texto para mostrar ahí mismo.
+   ------------------------------------------------------------ */
+export async function traerEvento(id) {
+  const laLlave = await sesion.token();
+  if (!laLlave) return { ok: false, mensaje: 'Hay que iniciar sesión primero.' };
+
+  let respuesta;
+  try {
+    respuesta = await red.pedir(`/api/eventos?id=${encodeURIComponent(id)}`, {
+      headers: { authorization: `Bearer ${laLlave}` },
+      // Más generoso que el resto: baja un evento entero con todas sus
+      // ventas y sus líneas, igual que la carga que va en el otro sentido.
+      espera: 30_000,
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      mensaje: red.esFalloDeRed(err)
+        ? 'Sin conexión: no se pudo traer el evento.'
+        : 'No se pudo traer el evento.',
+    };
+  }
+
+  /* Se consume el cuerpo siempre, aunque la respuesta sea un error: ver
+     la advertencia de red.js sobre el temporizador que no se cancela. */
+  const cuerpo = await respuesta.json().catch(() => null);
+
+  if (!respuesta.ok) {
+    return { ok: false, mensaje: cuerpo?.error ?? 'El servidor no pudo dar el evento.' };
+  }
+  if (!cuerpo?.evento?.id) {
+    return { ok: false, mensaje: 'El servidor contestó algo que no es un evento.' };
+  }
+
+  const ventas = Array.isArray(cuerpo.ventas) ? cuerpo.ventas : [];
+  const items = Array.isArray(cuerpo.items) ? cuerpo.items : [];
+  const movimientos = Array.isArray(cuerpo.movimientos) ? cuerpo.movimientos : [];
+
+  /* El evento con lo de acá por debajo, por lo mismo que al unirse: casi
+     siempre no hay nada de acá y esto es una copia, pero volver a
+     traerlo —para ver lo que la otra caja sumó después— no puede
+     borrarle a este equipo un campo que el servidor todavía no tenga. */
+  const turno = fundirEvento(await db.obtener(db.STORES.TURNOS, cuerpo.evento.id), cuerpo.evento);
+  turno.selloId = await sesion.selloId();
+
+  /* Todo junto o nada. Un evento a medias —la cabecera sí, las ventas
+     no— se abriría mostrando un arqueo que vendió cero, que es
+     exactamente lo que esta función vino a arreglar.
+
+     Y NO va db.aplicarBajada ni ningún delta: acá no se mueve stock (ver
+     la cabecera). Es un escribirLote pelado. */
+  await db.escribirLote([
+    { store: db.STORES.TURNOS,      guardar: [turno] },
+    { store: db.STORES.VENTAS,      guardar: ventas },
+    { store: db.STORES.ITEMS,       guardar: items },
+    { store: db.STORES.MOVIMIENTOS, guardar: movimientos },
+  ].filter((x) => x.guardar.length > 0));
+
+  return { ok: true, turno, ventas: ventas.length, items: items.length, movimientos: movimientos.length };
 }
 
 

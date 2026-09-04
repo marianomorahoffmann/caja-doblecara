@@ -26,13 +26,14 @@ Punto de venta (POS) offline para vender merch en eventos del Colectivo Doblecar
 > cinco decisiones de arriba; con la 5, **dos personas cobrando de la
 > misma caja**. Lo que sigue es la Fase 6, el pulido.
 >
-> **⚠️ HAY CUATRO COSAS HECHAS Y SIN PUBLICAR, y salen juntas:** la `4a`
-> —vaciar una talla dejó de borrarla—, el ajuste del conteo del cierre
-> (§10, pregunta 10), la Fase 4 entera y la Fase 5 entera. **Ninguna trae
-> SQL**: `sql/01` a `sql/08` ya están corridos en producción y no hay
-> ninguno esperando, así que publicar el sitio es todo lo que hay que
-> hacer. La `4a` tenía que viajar en la publicación de la Fase 3 y llegó
-> un día tarde; lo que costó está medido en el encabezado del §6.
+> **⚠️ HAY UN `sql/09` ESPERANDO.** La Fase 4 y la Fase 5 se publicaron
+> sin ningún SQL, pero lo que vino después de mirarlas en producción sí
+> trae uno: `alter table evento add column activo` (archivar eventos).
+> **Hay que correrlo en Neon ANTES de publicar el sitio**, en las dos
+> ramas. Sin esa columna, la operación `EVENTO_ARCHIVADO` hace rebotar
+> la sentencia y —como se aplican en orden— traba la cola del sello
+> entero. Es el mismo error de orden que costó caro con la `4a`, esta
+> vez anotado antes.
 
 > **Se está construyendo la sincronización multidispositivo: ver
 > `SINCRONIZACION.md`.** Es el acuerdo de qué se va a construir y por qué (25
@@ -523,12 +524,44 @@ en las dos aparece una sola vez.
   hay una deuda. Va en ámbar, que en esta app quiere decir «mirá esto»,
   y lleva su botón *Cargar a la cuenta*. Que además sirva para rescatar
   los eventos anteriores a la cuenta es un uso más, y ese sí se termina.
-- **Un evento que solo está en la cuenta se ve y NO se abre.** Sus
-  ventas no bajan —son cientos de filas y bajarlas es otro problema—,
-  así que un detalle vacío, un arqueo sin una sola venta adentro, sería
-  peor que no abrirlo. La fila muestra lo que el servidor sí sabe:
-  cuándo fue, cuántas ventas y cuánto. Sin chevron y sin hover: no es un
-  botón y no puede parecerlo.
+- **Un evento que solo está en la cuenta SE TRAE, y recién ahí se
+  abre.** Durante un tiempo esa fila no se abría y punto: sus ventas no
+  bajaban, y un arqueo sin una sola venta adentro era peor que no
+  abrirlo. Eso dejó de ser aceptable en cuanto la lista pasó a ser la de
+  la cuenta — el informe de la noche que hizo la otra caja es
+  exactamente lo que uno se lleva a la casa a hacer las cuentas.
+  - **Baja de a UN evento, el que se pide** (`GET /api/eventos?id=`),
+    con sus ventas, sus líneas y su bitácora. No hay «traeme todo el
+    historial»: eso sería descargar temporadas enteras para mirar una
+    noche.
+  - **Traerlo NO mueve stock.** Esas ventas ya están descontadas del
+    stock que el servidor tiene, que es el que este equipo se copió al
+    bajar el catálogo. Aplicarlas otra vez descontaría dos veces lo
+    mismo. Es la misma regla por la que `refresco.js` no vuelve a
+    aplicar lo que quedó debajo de su cursor.
+  - **Y una vez traído es indistinguible de uno hecho acá**: se abre, se
+    lee, se imprime. Mientras no se trae, la fila muestra lo que el
+    servidor sí sabe —cuándo fue, cuántas ventas y cuánto— sin chevron:
+    todavía no es un botón y no puede parecerlo.
+- **Un evento se puede ARCHIVAR, que no es borrar** (`Shift.active`,
+  `evento.activo`, `sql/09`). Sale de la lista y queda en la sección
+  plegada del final, con su botón de *Recuperar*; el evento, sus ventas
+  y su bitácora siguen enteros.
+  - **Es el mismo mecanismo que las bandas y los productos**, hasta en
+    el nombre del campo. No hizo falta inventar nada: `active` es un
+    campo más de la fila, y lo que no lo tiene cuenta como activo.
+  - **Lo destapó la Fase 4.** Con la lista local, un evento de prueba
+    molestaba en un equipo; desde que la lista es la de la cuenta,
+    molesta en todos. Por eso archivar **sube**: hacerlo acá y que
+    siguiera apareciendo en el notebook de al lado no resolvería nada.
+  - **Archivar un evento que el servidor no tiene NO lo inventa.** Es la
+    única operación de evento que no crea el esqueleto, y es deliberado:
+    crearlo haría aparecer en la lista de todos justo el evento de
+    prueba que alguien acaba de sacar de la suya.
+  - **Un evento ABIERTO no se archiva.** La app entra a la caja por
+    `turnos.turnoAbierto()`, que mira la base y no esta lista, así que
+    un evento abierto y escondido seguiría siendo el evento en curso —
+    la caja cobrando adentro de algo que no está en ninguna pantalla.
 - **Sin respuesta del servidor no se etiqueta nada, y se dice.** Una
   lista sin ningún LOCAL se lee como «está todo arriba», que es justo lo
   que no se sabe cuando no hay señal.
@@ -1458,6 +1491,7 @@ servidor-local.mjs      la app + la API en esta máquina, sin publicar nada
 hash-clave.mjs          crea la cuenta de un sello sin que la clave viaje
 servidor/               código del servidor que comparten varias funciones
 sql/                    el esquema de Postgres. Se corre a mano, numerado
+                        (⚠️ el 09 está sin correr en producción)
 ```
 
 ## Convenciones

@@ -446,6 +446,19 @@ async function aplicar(operaciones, hasta) {
         break;
       }
 
+      /* Archivar y recuperar (sql/09). Un evento que este equipo no
+         tiene no se crea: archivar no es una razón para copiarse un
+         evento, y menos uno que alguien acaba de sacar de la lista. */
+      case TIPOS.EVENTO_ARCHIVADO: {
+        const t = await turno(op.shiftId);
+        if (!t) break;
+        const activo = p.active !== false;
+        if ((t.active !== false) === activo) break;   // ya estaba así
+        turnos.set(t.id, { ...t, active: activo });
+        tocadas += 1;
+        break;
+      }
+
       /* No escribe nada: es un aviso, no un hecho (§4.18). Se guarda en
          memoria para que la pantalla de cierre pueda decir quién está
          contando la caja. */

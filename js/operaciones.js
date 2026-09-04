@@ -279,6 +279,22 @@ export const deCierreEnCurso = (turno) => crear({
   payload: { en: new Date().toISOString() },
 });
 
+/* Archivar un evento, o recuperarlo (turnos.archivarTurno, sql/09).
+
+   Viaja un booleano y no dos tipos de operación, por la misma regla que
+   hizo que archivar una banda no fuera un tipo aparte: para el servidor
+   las dos direcciones son la misma sentencia sobre el mismo campo.
+
+   Y viaja, aunque el evento sea de este equipo y de nadie más: desde la
+   Fase 4 la lista es la de la CUENTA, así que un evento archivado en un
+   notebook tiene que desaparecer de la lista de los otros. Si el evento
+   no está allá, el servidor no lo inventa — ver servidor/aplicar.mjs. */
+export const deArchivadoDeEvento = (turno) => crear({
+  tipo: TIPOS.EVENTO_ARCHIVADO,
+  shiftId: turno.id,
+  payload: { active: turno.active !== false },
+});
+
 /* La corrección de la comisión (turnos.fijarComisionTarjeta). Es una
    reparación y no el camino normal, pero tiene que subir igual: cambia
    lo que el informe le descuenta a cada banda, y un servidor con el

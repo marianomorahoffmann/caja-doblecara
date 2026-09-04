@@ -61,6 +61,17 @@ export const TIPOS = {
      equipos. Un tipo nuevo sale más barato que un canal nuevo. */
   EVENTO_CERRANDO:  'EVENTO_CERRANDO',
 
+  /* Sacar un evento de la lista, y traerlo de vuelta (sql/09). Es la
+     baja lógica que ya tienen las bandas y los productos, aplicada a un
+     evento: no borra nada — el evento, sus ventas y su bitácora siguen
+     enteros del otro lado.
+
+     Tiene que viajar porque el problema que resuelve es de la CUENTA y
+     no de un equipo: desde la Fase 4 la pantalla principal lista los
+     eventos del sello, así que un evento de prueba subido se ve en
+     todos los notebooks y archivarlo en uno solo no serviría de nada. */
+  EVENTO_ARCHIVADO: 'EVENTO_ARCHIVADO',
+
   /* Y el catálogo (Fase 3b). Tres y no ocho, por la misma regla que
      colapsó los cinco movimientos en uno: crear una banda y renombrarla
      son el mismo trabajo del otro lado —un upsert por id— y archivarla

@@ -242,8 +242,23 @@ export const obtenerTurno = (id) => db.obtener(STORE, id);
    donde se declara el efectivo y se fotografía el stock. */
 export async function turnoAbierto() {
   const turnos = await db.obtenerTodos(STORE);
-  return turnos.find((t) => t.closedAt == null) ?? null;
+  return turnos.find(estaAbierto) ?? null;
 }
+
+/* Un evento está EN CURSO si no se cerró y además se abrió. La segunda
+   mitad parece de más y no lo es: desde que un evento de la cuenta se
+   puede traer a este equipo (eventos-remotos.traerEvento), lo que baja
+   puede ser un ESQUELETO — la fila que el servidor crea cuando una venta
+   llega antes que la apertura de su evento, con todo en null, incluido
+   'cerrado_en'.
+
+   Sin este filtro, traerse un esqueleto convertiría a la app en una caja
+   vendiendo adentro de un evento que nunca se abrió: sin efectivo
+   inicial, sin foto del stock y sin arqueo posible. Es exactamente el
+   filtro que /api/eventos aplica del otro lado ('abierto_en is not
+   null'), y por la misma razón. */
+export const estaAbierto = (turno) =>
+  Boolean(turno) && turno.closedAt == null && turno.openedAt != null;
 
 /* Cierra el evento: guarda el efectivo contado y el conteo del inventario,
    con sus diferencias.
@@ -450,6 +465,55 @@ export async function sumarAlEvento(id, { bandId = null, productId = null } = {}
     operaciones.paraLote([operaciones.deVisiblesDeEvento(actualizado)]),
   ]);
   return actualizado;
+}
+
+/* ------------------------------------------------------------
+   Archivar un evento (y recuperarlo)
+   ------------------------------------------------------------
+   Lo saca de la lista principal y lo deja en la sección plegada del
+   final. NO BORRA NADA: el evento, sus ventas y su bitácora siguen
+   enteros, y Recuperar lo devuelve tal cual estaba.
+
+   Es la misma baja lógica de las bandas y los productos —'active' es un
+   campo más de la fila— y por eso comparte hasta el nombre del campo. Un
+   evento sin el campo cuenta como activo, igual que allá: los que ya
+   están en la base son de antes de esto y no hay nada que migrar.
+
+   Existe por lo que la Fase 4 destapó: la lista dejó de ser la de este
+   notebook y pasó a ser la de la CUENTA, así que los eventos de prueba
+   —los que uno abre para ver si algo anda— aparecen en la pantalla de
+   todos los equipos y no había forma de sacarlos.
+
+   Por eso sube (§4.5): archivarlo acá y que siguiera apareciendo en el
+   notebook de al lado no resolvería nada.
+
+   Un evento ABIERTO no se archiva. No es una regla nueva sino la misma
+   de siempre dicha en otro lado: la app entra a la caja por
+   turnoAbierto(), que busca en la base y no en la lista, así que un
+   evento abierto y escondido seguiría siendo el evento en curso — la
+   caja cobrando adentro de algo que no está en ninguna pantalla. */
+export async function archivarTurno(id, activo = false) {
+  const turno = await db.obtener(STORE, id);
+  if (!turno) throw new Error('El evento ya no existe.');
+  if (estaAbierto(turno) && !activo) {
+    throw new Error('Este evento está abierto: ciérralo antes de archivarlo.');
+  }
+
+  const actualizado = { ...turno, active: activo };
+
+  // El dato y su operación, en la misma transacción (§4.5).
+  await db.escribirLote([
+    { store: STORE, guardar: [actualizado] },
+    operaciones.paraLote([operaciones.deArchivadoDeEvento(actualizado)]),
+  ]);
+  return actualizado;
+}
+
+/* Si este evento sigue en la lista principal. Se compara contra false y
+   no contra true, igual que bandas.estaActiva: lo que no tiene el campo
+   es de antes de que existiera, y eso cuenta como activo. */
+export function estaActivo(turno) {
+  return turno?.active !== false;
 }
 
 /* Avisa que ESTE equipo empezó a contar la caja (§4.18).

@@ -11,8 +11,26 @@
        equipo— y lo que está en las dos se muestra una sola vez.
      · Lo que este equipo tiene y la cuenta no conoce dice **LOCAL**, y
        se carga desde su propia fila.
-     · Lo que está en la cuenta y no acá se ve, con lo que vendió, pero
-       no se abre: sus ventas no bajan (ver filaSoloCuenta).
+     · Lo que está en la cuenta y no acá se ve con lo que vendió, y se
+       TRAE con un botón (ver filaSoloCuenta). Hasta que sus ventas
+       bajaron, esa fila no se podía abrir: un arqueo sin una sola venta
+       adentro es peor que no abrirlo. Ahora bajan de a un evento, el
+       que se pide, y una vez traído es indistinguible de uno hecho acá:
+       se abre, se lee y se imprime igual.
+
+   ------------------------------------------------------------
+   Y se pueden ARCHIVAR, que no es borrar
+   ------------------------------------------------------------
+   Lo que la Fase 4 destapó: cuando la lista era la de este notebook, un
+   evento de prueba molestaba en un equipo. Desde que es la de la
+   cuenta, molesta en todos y no había forma de sacarlo.
+
+   Archivar lo saca de esta lista y lo deja en la sección plegada del
+   final, con su botón de Recuperar. Es exactamente el mismo mecanismo
+   que ya tienen las bandas y los productos —'active' es un campo más de
+   la fila— y por eso se ve igual: nada se borra, y el §11.3.b sigue en
+   pie. Sube como cualquier otra escritura, porque el evento archivado
+   tiene que desaparecer también de la lista del equipo de al lado.
 
    La etiqueta LOCAL es PERMANENTE, no un residuo de la importación. Un
    evento hecho sin señal es LOCAL hasta que sube, y esa es la forma en
@@ -60,6 +78,7 @@ import * as eventosRemotos from './eventos-remotos.js';
 import * as historial from './historial.js';
 import * as sesion from './sesion.js';
 import * as envio from './envio.js';
+import * as refresco from './refresco.js';
 /* 'servidor' y no 'cuenta': acá 'cuenta' nombraría dos cosas a la vez
    —la sesión de este equipo y lo que sabe el servidor— y son distintas.
    Es el mismo alias que usa vista-datos.js. */
@@ -85,6 +104,15 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
     // re-entrada de esa acción: una por vez, y la fila lo dice.
     subiendo: null,
     errorSubida: null,  // { id, mensaje } — se muestra en la fila que falló
+    /* El evento de la cuenta que se está trayendo, por id. Es la guarda
+       de re-entrada de esa acción, y es la simétrica de 'subiendo': una
+       fila sube y otra baja, nunca las dos a la vez. */
+    trayendo: null,
+    errorTraer: null,   // { id, mensaje }
+    // El archivo, plegado como en la pestaña Catálogo: una sección
+    // abierta por defecto sería la lista dos veces.
+    archivoAbierto: false,
+    archivando: null,   // id del evento que se está archivando o recuperando
     destrabando: false,
   };
 
@@ -149,6 +177,24 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
 
     // Y si la cola está trabada, o dejó de estarlo (ver bloqueDeCola).
     if (JSON.stringify(sinc.bloqueo ?? null) !== JSON.stringify(antes.bloqueo ?? null)) pintar();
+  });
+
+  /* Y lo que hicieron los otros equipos (js/refresco.js). Esta lista lo
+     necesita tanto como la caja, y por un caso concreto: alguien archiva
+     un evento de prueba en un notebook y en el de al lado tiene que
+     desaparecer. Sin esto los datos bajaban igual —el evento quedaba
+     archivado en la base— y la pantalla seguía mostrándolo hasta que
+     alguien saliera y volviera.
+
+     Mismas tres guardas que en vista-caja.js: solo si cambió algo, solo
+     si esta pantalla se está mirando, y nunca con el foco puesto en un
+     campo — acá lo que se pierde es el porcentaje de comisión a medio
+     tipear. */
+  refresco.alCambiar(() => {
+    if (refresco.verEstado().aplicadas === 0 || contenedor.hidden) return;
+    const foco = document.activeElement;
+    if (foco && foco.tagName === 'INPUT' && contenedor.contains(foco)) return;
+    refrescar().catch((err) => console.warn('No se pudo refrescar los eventos:', err));
   });
 
   async function refrescar() {
@@ -218,12 +264,129 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
       el('div', { class: 'seccion-encabezado' }, [
         el('h2', { text: 'Eventos' }),
       ]),
+      /* El aviso vivía solo en el detalle, donde lo usa la comisión.
+         Ahora también hay una acción que se dispara desde la LISTA
+         —traer un evento de la cuenta— y su resultado no se puede
+         contar en una pantalla que no se está mirando. */
+      estado.aviso ? el('p', { class: 'ayuda ayuda-ok', role: 'status', text: estado.aviso }) : null,
       bloqueDeCola(),
       llamadaInstalar(),
       llamadaUnirse(),
       llamadaApertura(),
       listaEventos(),
+      bloqueArchivo(),
     ];
+  }
+
+  /* ---------- Lo archivado, y el camino de vuelta ----------
+     La misma pieza que la pestaña Catálogo, con la misma forma a
+     propósito: quien archivó una banda ya sabe dónde buscarla. Sin nada
+     archivado no hay bloque — una sección vacía permanente es ruido en
+     la pantalla que uno abre para empezar a vender. */
+  function bloqueArchivo() {
+    const filas = filasUnificadas().filter(archivada);
+    if (filas.length === 0) return null;
+
+    const lista = el('ul', { class: 'lista-eventos' }, filas.map(filaArchivada));
+    lista.hidden = !estado.archivoAbierto;
+
+    return el('section', { class: 'tarjeta bloque bloque-archivo' }, [
+      el('h3', { class: 'form-titulo', text: 'Archivados' }),
+      el('button', {
+        class: 'enlace-toggle', type: 'button',
+        'aria-expanded': String(estado.archivoAbierto),
+        text: estado.archivoAbierto
+          ? 'Ocultar lo archivado'
+          : `Ver lo archivado (${filas.length})`,
+        onclick: () => { estado.archivoAbierto = !estado.archivoAbierto; pintar(); },
+      }),
+      lista,
+    ]);
+  }
+
+  /* Una fila archivada no se abre, ni siquiera si este equipo tiene sus
+     ventas. No es una limitación técnica: está archivado, o sea que
+     alguien decidió que no está en la lista. Lo que hay es el camino de
+     vuelta, y después se abre como cualquiera. */
+  function filaArchivada(fila) {
+    const { turno, remoto } = fila;
+    const cuando = turno?.openedAt ?? remoto?.abiertoEn ?? null;
+    const d = cuando ? new Date(cuando) : null;
+    const titulo = turno ? turnos.tituloDe(turno) : (remoto?.titulo || 'Evento sin título');
+    const monto = turno
+      ? (breves.get(turno.id)?.totalVendido ?? 0)
+      : (remoto?.vendido ?? 0);
+
+    const id = turno?.id ?? remoto.id;
+    const enCurso = estado.archivando === id;
+
+    return el('li', { class: 'evento-item' }, [
+      el('div', { class: 'evento-abrir evento-remoto' }, [
+        d ? bloqueFecha(d) : el('span', { class: 'evento-fecha evento-fecha-vacia', text: '—' }),
+        el('span', { class: 'evento-datos' }, [
+          el('span', { class: 'evento-cabeza' }, [
+            el('span', { class: 'evento-titulo', text: titulo }),
+          ]),
+        ]),
+        el('span', { class: 'evento-monto', text: formatearCLP(monto) }),
+        el('button', {
+          class: 'btn btn-sm',
+          text: enCurso ? '…' : 'Recuperar',
+          disabled: estado.archivando != null ? true : null,
+          onclick: () => archivar(fila, true),
+        }),
+      ]),
+    ]);
+  }
+
+  /* Archivar y recuperar son la misma acción con el booleano al revés, y
+     por eso una sola función: dos serían dos guardas de re-entrada, dos
+     manejos de error y dos lugares donde arreglar lo mismo.
+
+     Se confirma al archivar y no al recuperar. Recuperar deshace;
+     archivar es lo que hace desaparecer algo de la pantalla de TODOS los
+     equipos, y eso hay que leerlo antes de apretar — aunque no se pierda
+     nada. */
+  async function archivar(fila, activo) {
+    if (estado.archivando) return;
+
+    const { turno, remoto } = fila;
+    const id = turno?.id ?? remoto?.id;
+    if (!id) return;
+
+    if (!activo && !window.confirm(
+      `Vas a archivar «${turno ? turnos.tituloDe(turno) : (remoto?.titulo || 'este evento')}».
+
+Sale de la lista en TODOS los equipos del sello y queda abajo, en Archivados, con su botón de Recuperar. No se borra nada: sus ventas y su bitácora siguen enteras.
+
+¿Continuás?`
+    )) return;
+
+    estado.archivando = id;
+    estado.error = null;
+    estado.aviso = null;
+    pintar();
+
+    try {
+      /* Si el evento NO está en este equipo —una fila que solo existe en
+         la cuenta— hay que traerlo antes de poder archivarlo: lo que se
+         archiva es un Shift, y acá no hay ninguno. Es un rodeo y no un
+         truco: el evento queda guardado, que es lo que uno quiere de algo
+         que va a poder recuperar. */
+      if (!turno) {
+        const bajado = await eventosRemotos.traerEvento(id);
+        if (!bajado.ok) throw new Error(bajado.mensaje);
+      }
+      await turnos.archivarTurno(id, activo);
+      estado.aviso = activo
+        ? 'El evento vuelve a la lista.'
+        : 'Archivado. Está abajo de todo, en Archivados.';
+    } catch (err) {
+      estado.error = err.message;
+    } finally {
+      estado.archivando = null;
+      await refrescar();
+    }
   }
 
   /* ------------------------------------------------------------
@@ -448,14 +611,33 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
     return filas.sort((a, b) => cuando(b).localeCompare(cuando(a)));
   }
 
+  /* ¿Esta fila está archivada?
+     ------------------------------------------------------------
+     Manda lo LOCAL cuando este equipo tiene el evento, y no el servidor.
+     Es la única cosa de esta pantalla donde la réplica gana, y tiene un
+     motivo chico y concreto: entre que alguien aprieta Recuperar y que
+     el servidor se entera pasan unos segundos, y durante esos segundos
+     el evento tiene que estar donde la persona acaba de ponerlo. Los dos
+     lados convergen solos —la operación sube y baja como cualquier
+     otra— así que la diferencia dura lo que dura una pasada. */
+  const archivada = ({ turno, remoto }) =>
+    (turno ? !turnos.estaActivo(turno) : remoto?.activo === false);
+
   /* "Historial" y no "Eventos anteriores": el encabezado de la pantalla ya
      dice Eventos, y además acá puede aparecer uno todavía abierto —raro,
      pero la lista no lo excluye—, con lo cual "anteriores" mentiría. */
   function listaEventos() {
-    const filas = filasUnificadas();
+    const todas = filasUnificadas();
+    const filas = todas.filter((f) => !archivada(f));
 
     if (filas.length === 0) {
-      return el('p', { class: 'vacio', text: 'Todavía no hay eventos. Abre el primero acá arriba.' });
+      /* "Todavía no hay eventos" es mentira cuando lo que pasa es que
+         están todos archivados, y la sección de abajo lo desmiente en el
+         mismo golpe de vista. */
+      const guardados = todas.length - filas.length;
+      return el('p', { class: 'vacio', text: guardados > 0
+        ? `No hay eventos en la lista. ${guardados === 1 ? 'Hay uno archivado' : `Hay ${guardados} archivados`} más abajo.`
+        : 'Todavía no hay eventos. Abre el primero acá arriba.' });
     }
 
     const sinCuenta = enLaCuenta.estado === 'falla';
@@ -504,7 +686,10 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
   function filaLocal({ turno, remoto }) {
     const d = new Date(turno.openedAt);
     const hora = d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
-    const abierto = !turno.closedAt;
+    // Con la misma regla del dominio, que no es "no se cerró" sino "no se
+    // cerró y se abrió": un esqueleto traído de la cuenta tiene las dos
+    // fechas en null (ver turnos.estaAbierto).
+    const abierto = turnos.estaAbierto(turno);
 
     const breve = breves.get(turno.id) ?? { totalVendido: 0, nVentas: 0 };
     const sub = `${abierto ? `Desde las ${hora}` : hora} · ${breve.nVentas} venta${breve.nVentas === 1 ? '' : 's'}`;
@@ -551,9 +736,42 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
         el('span', { class: 'evento-monto', text: formatearCLP(breve.totalVendido) }),
         el('span', { class: 'venta-chevron', 'aria-hidden': 'true', text: '›' }),
       ]),
-      local ? accionCargar(turno) : null,
       ajeno ? el('p', { class: 'evento-nota ayuda', text: 'Este evento es de otra cuenta: se carga desde un equipo del sello que lo hizo.' }) : null,
+      /* Una sola tira de acciones por fila, siempre en el mismo lugar y
+         con Archivar siempre al final. Cuando cada acción tenía su
+         propio bloque, la fila cambiaba de forma según lo que se pudiera
+         hacer con ella y no había dónde mirar. */
+      tira([
+        local ? accionCargar(turno) : null,
+        botonArchivar(turno, abierto),
+      ]),
     ].filter(Boolean));
+  }
+
+  /* La tira de acciones de una fila, o nada si no hay ninguna. Devolver
+     null cuando está vacía es lo que evita el renglón en blanco debajo
+     de un evento con el que no se puede hacer nada. */
+  function tira(acciones) {
+    const hay = acciones.filter(Boolean);
+    return hay.length ? el('div', { class: 'evento-acciones' }, hay) : null;
+  }
+
+  /* Archivar no aparece en un evento ABIERTO, y no por prolijidad: la app
+     entra a la caja por turnos.turnoAbierto(), que mira la base y no esta
+     lista, así que un evento abierto y escondido seguiría siendo el
+     evento en curso — la caja cobrando adentro de algo que no está en
+     ninguna pantalla. El dominio también lo rechaza; acá no se muestra,
+     que es mejor que un botón que siempre falla. */
+  function botonArchivar(turno, abierto) {
+    if (abierto) return null;
+    const enCurso = estado.archivando === turno.id;
+    return el('button', {
+      class: 'btn btn-sm',
+      text: enCurso ? 'Archivando…' : 'Archivar',
+      title: 'Lo saca de la lista en todos los equipos. No borra nada: queda en Archivados.',
+      disabled: estado.archivando != null ? true : null,
+      onclick: () => archivar({ turno }, false),
+    });
   }
 
   /* El botón que hace de esta pantalla la de la cuenta. Antes esto era
@@ -636,8 +854,70 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir, alUni
            deja hacer de un vistazo, que es comparar dos eventos. */
         el('span', { class: 'venta-chevron chevron-hueco', 'aria-hidden': 'true', text: '›' }),
       ]),
-      el('p', { class: 'evento-nota ayuda', text: 'Este equipo no tiene sus ventas: se ve el resumen de la cuenta, no el detalle.' }),
+      accionTraer(remoto),
     ]);
+  }
+
+  /* Traer a este equipo un evento que hizo otro notebook.
+     ------------------------------------------------------------
+     La fila de al lado dice qué falta y este botón lo resuelve, así que
+     el texto explica QUÉ pasa al apretarlo y no qué pasa si no se
+     aprieta — la ausencia del detalle ya se ve sola: no hay chevron.
+
+     Es la única acción de esta pantalla que baja datos, y no cuesta
+     advertencias: no pisa nada de acá (este equipo no tiene ese evento),
+     no mueve stock y se puede repetir. */
+  function accionTraer(remoto) {
+    const trayendo = estado.trayendo === remoto.id;
+    const fallo = estado.errorTraer?.id === remoto.id ? estado.errorTraer.mensaje : null;
+    const abierto = remoto.cerradoEn == null && remoto.abiertoEn != null;
+
+    return el('div', { class: 'evento-nota' }, [
+      el('p', { class: 'ayuda', text: 'Este equipo no tiene sus ventas: se ve el resumen de la cuenta, no el detalle.' }),
+      fallo ? el('p', { class: 'aviso-error', role: 'alert', text: fallo }) : null,
+      el('div', { class: 'evento-acciones' }, [
+        el('button', {
+          class: 'btn btn-sm',
+          text: trayendo ? 'Trayendo…' : 'Traer a este equipo',
+          title: 'Baja este evento con sus ventas y su bitácora, para poder abrirlo e imprimir su informe.',
+          disabled: trayendo || estado.trayendo != null ? true : null,
+          onclick: () => traerDeLaCuenta(remoto),
+        }),
+        /* Archivar uno que ni siquiera está acá es el caso que más se va
+           a usar: los eventos de prueba que subió otro equipo. */
+        abierto ? null : el('button', {
+          class: 'btn btn-sm',
+          text: estado.archivando === remoto.id ? 'Archivando…' : 'Archivar',
+          title: 'Lo saca de la lista en todos los equipos. No borra nada: queda en Archivados.',
+          disabled: estado.archivando != null ? true : null,
+          onclick: () => archivar({ remoto }, false),
+        }),
+      ].filter(Boolean)),
+    ].filter(Boolean));
+  }
+
+  /* Guarda de re-entrada, como toda acción asincrónica de esta app. Sin
+     confirmación: no hay nada que perder —acá no está ese evento— y lo
+     único que pasa es que la lista deja de tener un hueco. */
+  async function traerDeLaCuenta(remoto) {
+    if (estado.trayendo) return;
+    estado.trayendo = remoto.id;
+    estado.errorTraer = null;
+    estado.aviso = null;
+    pintar();
+
+    const r = await eventosRemotos.traerEvento(remoto.id);
+
+    estado.trayendo = null;
+    estado.errorTraer = r.ok ? null : { id: remoto.id, mensaje: r.mensaje };
+    if (r.ok) {
+      estado.aviso = `Se trajo «${turnos.tituloDe(r.turno)}» con ${r.ventas} venta${r.ventas === 1 ? '' : 's'}. Ya se puede abrir.`;
+    }
+    pintar();
+
+    // Y se recarga: la fila deja de ser "En la cuenta" y pasa a ser una
+    // fila normal, con su chevron y su informe.
+    if (r.ok) await refrescar();
   }
 
   function imprimirInforme(turno) {

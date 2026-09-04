@@ -154,7 +154,7 @@ export default async (peticion) => {
          cosas distintas. Esto es "cuánto se vendió", la columna del
          boceto del §4.25, y nada más que eso. */
       sql`
-        select e.id, e.titulo, e.abierto_en, e.cerrado_en,
+        select e.id, e.titulo, e.abierto_en, e.cerrado_en, e.activo,
                (count(v.id) filter (where v.anulada_en is null))::int as ventas,
                (coalesce(sum(v.total) filter (where v.anulada_en is null), 0))::int as vendido
           from evento e
@@ -203,6 +203,14 @@ export default async (peticion) => {
         cerradoEn: e.cerrado_en,
         ventas: e.ventas,
         vendido: e.vendido,
+        /* Los archivados SE MANDAN igual, marcados (sql/09). Filtrarlos
+           acá sería más corto y estaría mal por dos razones: el que los
+           archivó tiene que poder verlos para recuperarlos, y este mismo
+           endpoint lo lee el panel del operador, que administra el
+           servicio y no puede tener una lista de eventos con agujeros
+           que no sabe que tiene. Quien decide qué esconder es la
+           pantalla. */
+        activo: e.activo !== false,
       })),
     });
   } catch (err) {

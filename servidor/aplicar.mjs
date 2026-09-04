@@ -238,6 +238,29 @@ function sentenciasPara(sql, sello, fila) {
     case TIPOS.EVENTO_CERRANDO:
       return [];
 
+    /* Archivar y recuperar (sql/09). Es la baja lógica de las bandas y
+       los productos aplicada a un evento: 'activo' es un campo más de
+       la fila, así que las dos direcciones son la misma sentencia.
+
+       SIN el esqueleto, y es lo único interesante de este caso. Todas
+       las demás operaciones de evento lo insertan primero para que una
+       foreign key no tire abajo la transacción; ésta no toca ninguna
+       clave ajena, y crearlo sería peor que inútil: un evento de prueba
+       que vive SOLO en un notebook, archivado ahí, aparecería en la
+       cuenta como una fila sin título ni fecha — o sea, la app inventaría
+       en la lista de todos justo el evento que alguien acaba de sacar de
+       la suya.
+
+       Sin la fila, el update no encuentra nada y no pasa nada, que es
+       exactamente lo correcto. */
+    case TIPOS.EVENTO_ARCHIVADO: {
+      if (!evento) return [];
+      return [
+        sql`update evento set activo = ${p.active !== false}
+             where id = ${evento} and sello_id = ${sello}`,
+      ];
+    }
+
     /* ---------- Lo que se vendió ---------- */
 
     case TIPOS.VENTA: {

@@ -20,17 +20,21 @@
 | Fase 4a · Nada se borra | **hecha**, SIN PUBLICAR — llegó un día tarde, ver abajo |
 | §10 pregunta 10 · El conteo del cierre sube | **hecha**, SIN PUBLICAR — apareció auditando el código contra este documento |
 | **Fase 4 · La cuenta es la dueña** (4b a 4f) | **hecha**, SIN PUBLICAR — es el §11 |
-| **Fase 5 · Dos cajas en el mismo evento** (5a a 5g) | **hecha**, SIN PUBLICAR — sin SQL |
+| **Fase 5 · Dos cajas en el mismo evento** (5a a 5g) | **hecha** y publicada, sin SQL |
+| Traer un evento de la cuenta, y archivar eventos | **hecho**, SIN PUBLICAR — **⚠️ trae `sql/09`** |
 | Fase 6 · Pulido | sin empezar |
 
-> **El SQL está todo corrido, y ni la Fase 4 ni la 5 traen ninguno.**
-> `sql/01` a `sql/08` en producción, y no hay ninguno esperando. Lo que
-> quedó sin publicar es **código**, y sale todo junto: la Fase 4a, el
-> ajuste del conteo del cierre, la Fase 4 entera y la Fase 5 entera.
+> **⚠️ `sql/09` ESTÁ SIN CORRER.** `sql/01` a `sql/08` están en
+> producción; el 09 —`evento.activo`, para archivar eventos— hay que
+> correrlo **antes** de publicar el código que lo usa, en las dos ramas.
+> Sin la columna, la operación `EVENTO_ARCHIVADO` hace rebotar su
+> sentencia, y como el log se aplica en orden eso traba la cola del
+> sello entero (§5.1). Es exactamente la clase de orden que costó caro
+> con la `4a`.
 >
-> Que la 5 no necesitara esquema no es suerte: `operacion` tiene el
-> `seq`, el `device_id` y el índice por `(sello_id, seq)` desde `sql/01`,
-> escritos para esto (§5.1).
+> Hasta la Fase 5 no había hecho falta ninguno, y no era suerte:
+> `operacion` tiene el `seq`, el `device_id` y el índice por
+> `(sello_id, seq)` desde `sql/01`, escritos para esto.
 
 > ### ⚠️ La 4a llegó un día tarde, y conviene saber qué pasó
 >
@@ -2082,6 +2086,27 @@ Cosas que este documento cambia y que van a sorprender si no se anotan.
 
 **Ya aplicadas**
 
+- **Un evento de la cuenta se puede TRAER a un equipo.**
+  `GET /api/eventos?id=<uuid>` devuelve uno entero —arqueo, ventas con
+  sus líneas y bitácora— y `eventos-remotos.traerEvento` lo guarda. Lo
+  pedía la Fase 4: la pantalla principal lista los eventos del sello, y
+  los que hizo otro notebook no se podían abrir ni imprimir. **No mueve
+  stock**: esas ventas ya están descontadas del stock que bajó con el
+  catálogo.
+  - Y trajo una consecuencia que no era obvia: lo que baja puede ser un
+    **esqueleto**, así que `turnos.turnoAbierto()` pasó a exigir
+    `openedAt` además de `closedAt` en null — el mismo filtro que
+    `/api/eventos` aplica del otro lado. Sin eso, traerse un esqueleto
+    convertía a la app en una caja vendiendo dentro de un evento que
+    nunca se abrió.
+- **Un evento se archiva, y eso NO contradice el §11.3.b.** `sql/09`
+  agrega `evento.activo` y el cliente estrena `Shift.active`: es la
+  misma baja lógica de las bandas y los productos, con su sección
+  plegada y su *Recuperar*. Nada se borra. Sube como `EVENTO_ARCHIVADO`
+  porque el problema es de la cuenta —un evento de prueba subido se ve
+  en todos los equipos— y es la única operación de evento que **no**
+  crea el esqueleto: crearlo haría aparecer en la lista de todos justo
+  lo que alguien acaba de sacar de la suya.
 - **`registrarVenta` ya no lanza por stock, y `Sale` tiene dos campos
   más.** Devuelve `{ ok, venta }` o `{ ok: false, faltantes }` (§4.16), y
   guarda `deviceId` — qué equipo la registró (§4.17)— junto con el
