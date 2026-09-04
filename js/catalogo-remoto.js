@@ -55,6 +55,14 @@
    ante el mismo fallo sigue igual: allá lo que se manda entra con ON
    CONFLICT DO NOTHING y no pisa nada; acá se sobrescribe.
 
+   Y son DOS colas, no una. Que la de acá esté vacía dice que este
+   equipo ya contó lo que hizo; no dice que del otro lado esté aplicado.
+   Por eso, antes de pedir el catálogo, se le pide al servidor que drene
+   lo suyo (envio.drenarEnElServidor). Mirar una sola de las dos era
+   suficiente hasta que se comprobó que no: con operaciones sin aplicar,
+   /api/catalogo entrega el estado viejo y esta función lo escribe
+   encima del de acá.
+
    ------------------------------------------------------------
    3. Lo que se escribe NO deja operación en la bandeja
    ------------------------------------------------------------
@@ -112,6 +120,30 @@ export async function bajar() {
         + 'pisaría lo que se hizo acá. Volvé a intentar con señal.',
     };
   }
+
+  /* Y AHORA LA OTRA MITAD: que el servidor haya aplicado lo suyo.
+     ------------------------------------------------------------
+     La condición del punto 2 miraba una sola de las dos colas. Que la
+     bandeja de acá esté vacía significa que este equipo ya contó lo que
+     hizo; no significa que del otro lado esté materializado — ni lo de
+     este equipo ni lo de los otros. Aplicar el log puede quedar a medias
+     sin que nada falle (servidor/aplicar.mjs: una sentencia que rebota
+     no tumba la subida, y una cola más larga que el techo de pasadas
+     espera a la próxima).
+
+     Con las tablas atrasadas, /api/catalogo entrega un stock viejo, y
+     esta función lo escribe encima del de acá. El sintoma sería unidades
+     que retroceden solas, sin ningún error.
+
+     El sincronizar() de arriba no lo cubre: con la bandeja vacía no
+     manda ninguna petición, así que no hay nada que dispare el drenaje
+     del otro lado — y la bandeja vacía es justamente la única forma de
+     llegar hasta acá.
+
+     Si falla, se sigue: casi siempre falla porque no hay señal, y
+     entonces la bajada de abajo va a fallar sola y con un mensaje que
+     habla de lo que la persona estaba haciendo. */
+  await envio.drenarEnElServidor();
 
   let respuesta;
   try {

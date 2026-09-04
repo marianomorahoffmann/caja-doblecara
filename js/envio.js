@@ -240,6 +240,57 @@ async function explicarRechazo(respuesta, lote) {
 }
 
 /* ------------------------------------------------------------
+   Pedirle al SERVIDOR que drene lo suyo
+   ------------------------------------------------------------
+   Un lote vacío es la forma de decir "no tengo nada nuevo, pero aplicá
+   lo que te quedó pendiente". El endpoint lo sabe atender desde la Fase
+   3a, y hasta acá no lo usaba nadie: la capacidad estaba construida y
+   sin conectar.
+
+   Hace falta en un solo lugar, y es el que más duele. Del otro lado,
+   aplicar el log puede quedar a medias sin que nada falle: si una
+   sentencia rebota, la subida igual contesta que sí —son dos promesas
+   de tamaños distintos (ver servidor/aplicar.mjs)— y si la cola es más
+   larga que el techo de pasadas, lo que sobra espera a la próxima. En
+   los dos casos las tablas del estado quedan atrasadas respecto del
+   log, y el catálogo que entrega /api/catalogo es viejo.
+
+   Ahí está el problema: bajar el catálogo PISA el stock local. Un
+   equipo con la bandeja vacía cree que está al día, baja, y se lleva
+   unidades de antes de la última venta del otro equipo — en silencio,
+   que es la única forma en que esta app no puede equivocarse.
+
+   Y no alcanzaba con sincronizar(): con la bandeja vacía no manda
+   ninguna petición, así que no hay nada que dispare el drenaje del otro
+   lado. Justo el caso en que hace falta.
+
+   No se llama desde el reloj. Preguntarlo cada quince segundos sería
+   una petición permanente para que casi siempre conteste cero; esto se
+   pide cuando alguien va a bajar el catálogo, que es cuando importa.
+   ------------------------------------------------------------ */
+export async function drenarEnElServidor() {
+  const laLlave = await sesion.token();
+  if (!laLlave) return { ok: false };
+
+  try {
+    const respuesta = await red.pedir('/api/operaciones', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${laLlave}` },
+      body: JSON.stringify({ operaciones: [] }),
+      // Del otro lado puede haber cientos de operaciones esperando.
+      espera: 30_000,
+    });
+    const cuerpo = await respuesta.json().catch(() => null);
+    return { ok: respuesta.ok, aplicadas: cuerpo?.aplicadas ?? 0 };
+  } catch {
+    /* Sin señal no hay nada que pedir, y quien llama va a fallar solo
+       en su propia petición un renglón más abajo, con un mensaje que
+       habla de lo que la persona estaba haciendo. */
+    return { ok: false };
+  }
+}
+
+/* ------------------------------------------------------------
    Destrabar la cola
    ------------------------------------------------------------
    Saca de la bandeja la operación que el servidor no acepta, para que
