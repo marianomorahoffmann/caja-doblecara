@@ -223,10 +223,16 @@ export async function abrirTurno({
 }
 
 /* Todos los eventos, del más reciente al más viejo. Es lo que se lista en
-   la primera pantalla para poder revisar un evento pasado. */
+   la primera pantalla para poder revisar un evento pasado.
+
+   Un ESQUELETO —la fila que llega con 'openedAt' en null, ver
+   estaAbierto()— no tiene con qué ordenarse: cae al final, con la misma
+   regla que ya usa filasUnificadas() en vista-eventos.js para los
+   esqueletos remotos. Sin este resguardo, un solo evento así rompía el
+   sort entero y tumbaba la pantalla completa. */
 export async function listarTurnos() {
   const turnos = await db.obtenerTodos(STORE);
-  return turnos.sort((a, b) => b.openedAt.localeCompare(a.openedAt));
+  return turnos.sort((a, b) => (b.openedAt ?? '').localeCompare(a.openedAt ?? ''));
 }
 
 export const obtenerTurno = (id) => db.obtener(STORE, id);
