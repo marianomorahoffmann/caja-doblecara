@@ -1,25 +1,4 @@
-/* ============================================================
-   ESTILOS DEL PANEL DEL OPERADOR
-   ------------------------------------------------------------
-   Consume css/tokens.css, igual que la app. Ningún color literal vive
-   acá: lo que identifica a esta marca está en un solo archivo y este es
-   otro consumidor suyo.
-
-   NO carga css/app.css, y eso es lo único que se duplica a propósito.
-   app.css está escrito para la pantalla donde se cobra —una notebook,
-   con el catálogo y el carrito lado a lado— y esto se lee en un
-   teléfono, con una mano, mientras pasa una banda. Heredar esa maqueta
-   para después pelearla con overrides costaría más líneas que las
-   quince que se repiten acá, y ataría el panel a una hoja que va a
-   seguir cambiando por razones que no lo incluyen.
-
-   Lo que no se puede duplicar es el significado de los colores, y no se
-   duplica: el verde, el ámbar y el gris salen de --ok, --warn y
-   --border-soft, los mismos que usa la caja.
-
-   Mobile first: los estilos base son los del teléfono, que es el caso
-   real. Lo de más abajo del @media es el extra de una pantalla grande.
-   ============================================================ */
+/* PANEL.CSS — el panel del operador, pensado para un teléfono. */
 
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -42,8 +21,6 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
-/* El lockup viene blanco sobre transparente: se apoya directo en el
-   negro, sin fondo ni recorte. */
 .logo { display: block; height: auto; max-width: 150px; }
 
 .bajada {
@@ -54,8 +31,7 @@ body {
 
 .contenido {
   padding: var(--space-4);
-  /* Una columna angosta incluso en un monitor: esto es una lista de
-     tarjetas, y una fila de 1400 px de ancho no se lee, se barre. */
+
   max-width: 640px;
   margin: 0 auto;
 }
@@ -74,9 +50,6 @@ body {
 
 /* ---------- Botones ---------- */
 
-/* El relleno de un botón es el mismo color que --border, así que un
-   borde --border lo haría desaparecer sobre cualquier panel de ese
-   tono: un botón tiene que leerse como botón sobre cualquier fondo. */
 .btn {
   min-height: var(--touch);
   padding: var(--space-2) var(--space-4);
@@ -131,8 +104,7 @@ body {
   color: var(--text);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-sm);
-  /* 16px o más: por debajo de eso, iOS hace zoom al enfocar un campo y
-     deja la página corrida al costado. */
+
   font: inherit;
   font-size: 1rem;
 }
@@ -167,8 +139,6 @@ body {
   overflow: hidden;
 }
 
-/* Toda la fila es el botón. En un teléfono, un objetivo del ancho de la
-   pantalla se acierta sin mirar; un triangulito de 20 px, no. */
 .sello-cabecera {
   position: relative;
   display: block;
@@ -245,24 +215,6 @@ body {
   padding: var(--space-2) 0;
 }
 
-.punto {
-  flex: 0 0 auto;
-  width: 8px;
-  height: 8px;
-  margin-top: 0.5em;
-  border-radius: var(--radius-full);
-}
-
-/* Los mismos tres tokens que la caja: lo que no puede diferir entre los
-   dos paneles es qué quiere decir cada color. */
-.punto-ok      { background: var(--ok); }
-.punto-alerta  { background: var(--warn); }
-/* Gris —y no verde— para el que nunca latió: no dijo que está bien, no
-   dijo nada. */
-.punto-apagado { background: var(--border-soft); }
-
-/* min-width: 0 es lo que deja que el nombre largo de un equipo se corte
-   en vez de estirar la fila y sacar el botón fuera de la pantalla. */
 .equipo-cuerpo { flex: 1 1 auto; min-width: 0; }
 
 .equipo-titulo {
@@ -272,8 +224,6 @@ body {
   gap: var(--space-2);
 }
 
-/* El campo ocupa la fila entera del título: es el mismo lugar donde
-   estaba el nombre, así que se edita donde se lee. */
 .campo-nombre { min-height: 36px; font-size: 1rem; }
 
 .equipo-acciones {
@@ -290,9 +240,6 @@ body {
   gap: var(--space-2);
 }
 
-/* Rojo en el borde y en el texto, no de relleno. La saturación plena
-   quiere decir "mírame" en este proyecto, y un botón rojo macizo en una
-   lista de cuatro equipos grita antes de que pase nada. */
 .btn-peligro {
   color: var(--error);
   border-color: var(--error);
@@ -320,8 +267,6 @@ body {
   border-radius: var(--radius-sm);
 }
 
-/* Monoespaciada, como todos los números de este proyecto: los dígitos de
-   una tipografía de texto a tamaño chico se confunden entre sí. */
 .conteo-num {
   font-family: var(--font-mono);
   font-size: 1.125rem;

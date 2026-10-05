@@ -4,11 +4,6 @@ Punto de venta para vender merch en las tocatas del Colectivo Doblecara.
 Una PWA de archivos estáticos (HTML, CSS y JS, sin build ni framework) más
 una API chica en Netlify Functions sobre Postgres (Neon).
 
-> **En transición.** Se está simplificando la sincronización según
-> `PLAN.md`. Este archivo describe cómo **queda** la app. Mientras el plan
-> no esté terminado, el código todavía tiene piezas que acá ya no aparecen
-> (el plan las lista). Al terminarlo se borran `PLAN.md` y este aviso.
-
 ## El modelo
 
 **La cuenta del sello es dueña de los datos. Cada notebook guarda una copia
@@ -32,8 +27,11 @@ de la cuenta y una cola de lo que todavía no subió.**
       reintenta en la próxima pasada. Nunca se pisa algo sin subir.
 
    El encabezado muestra un solo indicador: «Al día», «Sin señal · 3 sin
-   subir» o, en rojo, el mensaje del servidor si rechazó una operación (eso
-   es un bug que hay que arreglar, no algo que resuelve quien vende).
+   subir» o, en rojo, «Error al sincronizar» si el servidor rechazó algo
+   (eso es un bug que hay que arreglar, no algo que resuelve quien vende).
+   Si la copia nueva trae un evento abierto o cerrado por otro equipo, la
+   app cambia de pantalla sola; si no, refresca la que se está mirando
+   (esperando a que nadie esté tipeando).
 2. **Iniciar sesión.** Usuario y clave → token del equipo → sincronizar. El
    equipo queda con el catálogo y todos los eventos.
 3. **Abrir un evento.** Solo si la cuenta no tiene uno abierto. Se declaran
@@ -57,7 +55,9 @@ de la cuenta y una cola de lo que todavía no subió.**
    con su detalle y su informe PDF. Un evento cerrado se puede **eliminar**
    (con confirmación): se borra del servidor con sus ventas y su bitácora,
    y **no toca el stock**; si quedó mal, se corrige en el catálogo.
-10. **Cerrar sesión.** Solo con la cola vacía. Borra la copia local.
+10. **Cerrar sesión.** Solo con la cola vacía (salvo un equipo dado de
+    baja, cuya cola ya no puede subir: avisa que se pierde). Borra la copia
+    local.
 
 **Casos raros que se aceptan sin código:** dos equipos sin señal que abren
 cada uno su evento terminan con dos eventos (se elimina el que sobra). Un
@@ -86,8 +86,7 @@ equipo mucho rato sin señal ve stock viejo; manda lo que está en la mesa.
    de historia («antes era…», fases, números de sección): eso vive en git.
 10. **El texto en pantalla dice qué está pasando** («3 sin subir»), no cómo
     funciona la app. Se quedan las advertencias antes de algo irreversible.
-11. **La documentación es este archivo** (y `PLAN.md` mientras exista).
-    Commits cortos.
+11. **La documentación es este archivo.** Commits cortos.
 
 ## Modelo de datos
 
@@ -130,11 +129,18 @@ primeras vienen de la tienda (`../pagina_merch`), pero no hay dependencia.
 
 ## El servidor
 
+- `GET /api/estado` devuelve la cuenta entera con la forma de los almacenes
+  del cliente. Antes aplica lo pendiente del log; si algo queda sin aplicar
+  contesta 503, para que ningún equipo reemplace su copia con una foto que
+  no incluye ventas ya subidas.
 - `servidor/aplicar.mjs` aplica las operaciones a las tablas en orden de
   `seq`. Aplicar dos veces da lo mismo que una: los inserts van por id con
   `ON CONFLICT DO NOTHING`, y el stock solo se mueve por las líneas que la
-  sentencia acaba de insertar. Una operación de tipo desconocido se marca
+  sentencia acaba de insertar. Una operación de tipo desconocido (o vieja,
+  como EVENTO_CERRANDO y EVENTO_ARCHIVADO de versiones anteriores) se marca
   como aplicada para no trabar la cola.
+- Las filas vacías que crea una operación que llega antes que su
+  contenedor (un «esqueleto») no bajan a los equipos.
 - El sello sale **siempre del token**, nunca del cuerpo. Un token de caja no
   vence; la sesión del operador vence a los 30 días.
 - Los tipos de operación viven en `js/tipos-de-operacion.js`, que no importa
@@ -187,10 +193,17 @@ js/vista-*.js            login, eventos, apertura, caja, ventas, productos,
                          cierre, datos (Configuración)
 js/app.js                arranque y router
 panel/                   el panel del operador
-netlify/functions/       la API: salud, sesion, operaciones, estado,
-                         cuenta (panel), operador-*
+netlify/functions/       la API, un archivo por ruta: salud, sesion,
+                         operaciones, estado, cuenta y operador-* (las dos
+                         últimas, solo para el panel)
 servidor/                código compartido por las funciones
 sql/                     el esquema, numerado, se corre a mano
+servidor-local.mjs       la app + la API en esta máquina
+probar-api.mjs           pruebas de los endpoints contra la base del .env
+probar-base.mjs          ¿sirve la cadena? ¿está el esquema?
+dev-sello.mjs            crea/borra el sello de prueba zz-dev
+hash-clave.mjs           crea la cuenta de un sello o del operador
+publicar.py              arma publicar/ (lo corre Netlify)
 ```
 
 ## Desarrollo
@@ -209,24 +222,47 @@ node servidor-local.mjs      # la app + la API en http://localhost:8080, contra 
 - `node probar-api.mjs` corre los endpoints contra la base del `.env`
   (crea y borra sellos de prueba: usar `dev`). `node probar-base.mjs`
   prueba la conexión.
+- **Para entrar a la app local:** `node dev-sello.mjs` crea el sello
+  `zz-dev` y deja usuario y clave en `.dev-sello.json` (ignorado por git).
+- **Una segunda caja** se simula con un script de Node que habla con
+  `servidor-local.mjs` como otro dispositivo (login, `/api/estado`,
+  `/api/operaciones`).
+- `window.confirm` bloquea la automatización del navegador: al probar,
+  reemplazarlo antes con `window.confirm = () => true`.
 
 ## Publicar
 
 - **Cada push a `main` publica** (Netlify corre `publicar.py`, que copia lo
   necesario a `publicar/` y verifica el `PRECACHE`). El `git push` lo corre
   el usuario.
-- **Si cambió un archivo del `PRECACHE`, subir `CACHE_VERSION` en `sw.js`.**
-  Los equipos ven «Hay una versión nueva» y actualizan a mano (no hay
-  `skipWaiting`, para no cambiar de versión a mitad de una tocata).
+- **`CACHE_VERSION` se calcula sola** (hash del contenido, en `publicar.py`
+  y en `servidor-local.mjs`). Lo único a mano: un archivo nuevo de la app
+  va en el `PRECACHE` de `sw.js`. Los equipos ven «Hay una versión nueva» y
+  actualizan a mano (no hay `skipWaiting`, para no cambiar de versión a
+  mitad de una tocata).
 - **SQL antes que código.** Los archivos de `sql/` se corren a mano en el
   editor de Neon, en orden, **en las dos ramas** (producción y `dev`), antes
   de publicar el código que los usa. Son idempotentes.
 - **Verificar:** `curl -s https://cajadoblecara.netlify.app/api/salud`
   (dice entorno, deploy y si la base responde) y
   `curl -s https://cajadoblecara.netlify.app/sw.js | grep CACHE_VERSION`.
+- **Equipos sin actualizar** siguen subiendo ventas normalmente
+  (`/api/operaciones` acepta sus tipos viejos); lo que llamaban a endpoints
+  que ya no existen simplemente falla en silencio hasta que actualizan.
 - **Crear una cuenta:** `node hash-clave.mjs` en una terminal real; da el
   `insert` para pegar en Neon. La clave no sale de esa máquina.
 - `DATABASE_URL` tiene un valor por contexto (producción y `dev`) y tiene
   que ser la cadena *pooled*.
 - **Un equipo se estrena con señal y no el día del evento**: sin haber
   iniciado sesión nunca, no arranca offline.
+
+## Para después
+
+- **Movimientos de efectivo.** Comprar hielo o pagarle a alguien hoy aparece
+  al cerrar como una diferencia sin explicación. Un registro con monto,
+  dirección y motivo, y el arqueo lo muestra desglosado.
+- **Precio desde la caja.** Tocar el precio de un producto en la caja y
+  elegir «solo esta venta» (cambia la línea del carrito) o «el resto del
+  evento» (cambia el catálogo y deja su línea en la bitácora). Para una
+  promo, la línea del carrito deja editar el unitario o el total. Falta
+  decidir si el descuento puede ir sobre el total del carrito.

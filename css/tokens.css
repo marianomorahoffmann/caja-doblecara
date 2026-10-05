@@ -1,147 +1,60 @@
-/* ============================================================
-   TOKENS DE DISEÑO — Colectivo Doblecara
-   ------------------------------------------------------------
-   Todo el color, espaciado y tipografia del sistema vive aca,
-   como "custom properties" de CSS (variables). Ningun otro
-   archivo escribe un color literal: siempre var(--nombre).
+/* TOKENS.CSS — todos los colores y medidas de la app. Ningún otro archivo
+   escribe un color literal.
 
-   La paleta replica la de la tienda (pagina_merch), para que
-   caja y tienda se vean como el mismo producto:
-     - fondo #0a0a0a  (el --background de app/globals.css)
-     - texto #fafafa  (el --foreground)
-     - escala de grises neutros
-     - el acento es BLANCO, no un color
-
-   Esa ultima decision es la clave de la identidad: la marca es
-   monocroma (el sello es negro puro o blanco puro), asi que el
-   acento nunca es un color.
-
-   La regla del color, entonces, no es "solo estados" sino:
-   TONO para IDENTIFICAR, SATURACION para ALERTAR. Una sola familia
-   recibe tono propio —las bandas—, a media saturacion, y no compite
-   con el verde/ambar/rojo plenos que siguen queriendo decir "mirame".
-   Si los medios de pago y los tipos de producto tambien tuvieran
-   color, la caja seria un arcoiris y "color = banda" dejaria de
-   significar nada.
-   ============================================================ */
+   Monocroma (como la tienda): el acento es blanco. Verde, ámbar y rojo
+   plenos son estado y nada más; las versiones -dim son direcciones (alta,
+   baja). Solo las bandas tienen tono propio (--banda-1..6), y los primeros
+   cuatro son los más lejanos entre sí: una tocata tiene tres o cuatro. Los
+   --papel-* son la paleta invertida del informe impreso. */
 
 :root {
-  /* ---- Superficies (de mas oscuro a mas claro) ----
-     Los grises corresponden a la escala "neutral" que usa la
-     tienda via Tailwind, para que los tonos calcen exactamente. */
-  --bg:          #0a0a0a;  /* fondo de la pagina */
-  --surface:     #171717;  /* tarjetas            (neutral-900) */
-  --surface-alt: #262626;  /* elementos internos  (neutral-800) */
-  --border:      #262626;  /* (neutral-800) */
-  --border-soft: #404040;  /* bordes de mas contraste (neutral-700) */
+
+  --bg:          #0a0a0a;
+  --surface:     #171717;
+  --surface-alt: #262626;
+  --border:      #262626;
+  --border-soft: #404040;
 
   /* ---- Texto ---- */
-  --text:        #fafafa;  /* principal */
-  --text-muted:  #a3a3a3;  /* secundario (neutral-400) */
-  --text-faint:  #737373;  /* terciario  (neutral-500) */
+  --text:        #fafafa;
+  --text-muted:  #a3a3a3;
+  --text-faint:  #737373;
 
-  /* ---- Acento: blanco sobre negro ----
-     Igual que los filtros activos de la tienda (bg-white text-black). */
   --accent:       #fafafa;
   --accent-hover: #ffffff;
-  --accent-text:  #0a0a0a;  /* texto que va encima del acento */
+  --accent-text:  #0a0a0a;
 
-  /* ---- Estados semanticos ----
-     Los colores plenos del sistema: los unicos que gritan. */
   --ok:    #4ade80;
   --warn:  #fbbf24;
   --error: #f87171;
 
-  /* Version atenuada de dos de ellos, para chips que solo indican
-     DIRECCION y no son una alarma: entro stock (ALTA) o salio (BAJA)
-     en la bitacora. Con el verde y el rojo plenos, cada alta parecia
-     un exito y cada baja un problema; a esta saturacion se leen como
-     lo que son, un signo mas y un signo menos. */
   --ok-dim:    #6ea882;
   --error-dim: #c98080;
 
-  /* ---- Tonos de banda ----
-     Identidad, no estado: sirven para encontrar una banda sin leer.
+  --banda-1: #6BC7B8;
+  --banda-2: #D685BB;
+  --banda-3: #B6CB76;
+  --banda-4: #81A6DA;
+  --banda-5: #D8A879;
+  --banda-6: #B390D5;
 
-     Usan el circulo ENTERO, no un arco. La primera version se encerro
-     entre 185° y 330° para no acercarse a los estados, y salieron seis
-     frios separados por ~29°: el indigo, el violeta y el magenta se
-     confundian entre si, que es justo lo que un color de identidad no
-     puede hacer. Lo que de verdad separa un tono de banda de una
-     alarma no es el angulo sino la SATURACION: estos viven al 45-55%,
-     y el verde, el ambar y el rojo de estado son plenos.
-
-     Asi que la unica restriccion son tres zonas prohibidas, de ±15°
-     alrededor de cada estado (0° rojo, 43° ambar, 142° verde), donde
-     ni siquiera apagado conviene meterse. Con el resto libre, la
-     separacion minima sube de 29° a 45°.
-
-     El ORDEN tampoco es casual: los tonos se reparten por orden de
-     creacion de la banda (ver bandas.js), y una tocata tipica tiene
-     tres o cuatro. Por eso los primeros cuatro son los que estan mas
-     lejos entre si —turquesa, magenta, lima, azul, a 115° o mas—, y
-     los dos ultimos rellenan los huecos. Si alguna vez tocan siete
-     bandas, la septima repite el primero: ahi conviene agregar un
-     token antes que aceptar el choque. */
-  --banda-1: #6BC7B8;  /* turquesa  (170°) */
-  --banda-2: #D685BB;  /* magenta   (320°) */
-  --banda-3: #B6CB76;  /* lima      ( 75°) */
-  --banda-4: #81A6DA;  /* azul      (215°) */
-  --banda-5: #D8A879;  /* durazno   ( 30°) */
-  --banda-6: #B390D5;  /* violeta   (270°) */
-
-  /* Color del texto/icono que va ENCIMA de cada color de estado.
-     Los tres de arriba son claros, asi que sobre verde y ambar el
-     contenido va casi negro (tiñendolo levemente del mismo tono,
-     que se ve mas integrado que un negro puro). El rojo es el mas
-     oscuro de los tres, asi que ahi el contenido va blanco.
-
-     Existen como token porque la regla del proyecto es que ningun
-     archivo fuera de este escriba un color literal — si mañana la
-     paleta de estados cambia, se cambia aca y nada mas. */
   --on-ok:    #041b0f;
   --on-warn:  #2b1a00;
   --on-error: #ffffff;
 
-  /* ---- Tipografia ----
-     La tienda usa Geist. Geist no viene instalada en Windows y una
-     PWA offline no puede descargar fuentes, asi que uso una cadena
-     de grotescas neutras ya presentes en el sistema, que es lo mas
-     cercano. Si consigues los .woff2 de Geist, se agregan con
-     @font-face y se ponen primeras en esta lista: es el unico
-     cambio necesario. */
   --font-ui: "Segoe UI Variable Display", "Segoe UI", Inter, system-ui,
              -apple-system, "Helvetica Neue", Arial, sans-serif;
 
-  /* Monoespaciada para montos: todos los digitos miden lo mismo,
-     asi las cifras quedan alineadas en columna y no "bailan"
-     al actualizarse. Critico en una pantalla de caja. La usan los
-     precios, los totales, las horas y los conteos de stock. */
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
 
-  /* ---- Informe en papel (impresion / PDF) ----
-     El unico lugar del proyecto que INVIERTE la paleta a proposito.
-     La app es negra porque es una caja en un evento con poca luz; un
-     informe para imprimir y mandar es lo contrario: negro sobre blanco.
-     Gasta menos tinta, se lee en cualquier visor, y se ve mas serio.
-     Sigue siendo la marca —el sello es negro puro sobre blanco puro—,
-     asi que la inversion no la traiciona, la usa del otro lado.
+  --papel-bg:      #ffffff;
+  --papel-text:    #0a0a0a;
+  --papel-muted:   #525252;
+  --papel-faint:   #737373;
+  --papel-linea:   #e5e5e5;
+  --papel-borde:   #0a0a0a;
+  --papel-alerta:  #b91c1c;
 
-     Los estados se OSCURECEN respecto de los de pantalla: el rojo
-     #f87171 esta pensado para brillar sobre negro, y sobre papel blanco
-     se lava hasta casi no verse. En un informe, un numero en rojo tiene
-     que gritar tanto como en la caja. */
-  --papel-bg:      #ffffff;  /* la hoja */
-  --papel-text:    #0a0a0a;  /* texto principal (el mismo negro de la marca) */
-  --papel-muted:   #525252;  /* etiquetas y secundario */
-  --papel-faint:   #737373;  /* pie, metadatos */
-  --papel-linea:   #e5e5e5;  /* separadores suaves */
-  --papel-borde:   #0a0a0a;  /* lineas fuertes (bajo titulos, totales) */
-  --papel-alerta:  #b91c1c;  /* rojo oscuro: una diferencia que no cuadra */
-
-  /* ---- Escala de espaciado ----
-     Una escala fija en vez de numeros arbitrarios mantiene el
-     ritmo visual consistente en toda la interfaz. */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -149,22 +62,13 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
 
-  /* ---- Radios ----
-     La tienda usa rounded-xl (12px) en las tarjetas de producto
-     y rounded-full en los filtros. Replicamos ambos. */
   --radius:      12px;
   --radius-sm:   8px;
   --radius-full: 999px;
 
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
 
-  /* ---- Zona tactil minima ----
-     44px es el minimo para que un dedo acierte sin precision.
-     En caja, con gente apurada y poca luz, esto pesa mas que la
-     estetica. */
   --touch: 44px;
 
-  /* Transicion estandar. La tienda usa transition-colors en todo
-     lo interactivo; mantenemos el mismo gesto. */
   --t: 150ms ease;
 }

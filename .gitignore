@@ -26,3 +26,6 @@ node_modules/
 # este archivo — ahí la variable la pone Netlify.
 .env
 .env.*
+
+# Credenciales del sello de prueba (dev-sello.mjs)
+.dev-sello.json

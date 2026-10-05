@@ -1,30 +1,8 @@
-/* ============================================================
-   INFORME.CSS — La hoja imprimible del evento (PDF)
-   ------------------------------------------------------------
-   El informe se muestra primero como VISTA PREVIA a pantalla completa:
-   la app queda detrás, oscurecida, y adelante aparecen las hojas —cada
-   una del tamaño de una página A4, con sus márgenes, en blanco y con
-   una sombra— tal como van a salir en el PDF. Una barra arriba ofrece
-   "Guardar como PDF" (que dispara la impresión del navegador) y cerrar.
+/* INFORME.CSS — el informe imprimible. En pantalla se ve como vista previa
+   de hojas A4; al imprimir se esconde todo menos las hojas. */
 
-   Por eso este archivo tiene dos capas:
-     - Estilos de pantalla: el telón, la barra, y las hojas como páginas.
-     - @media print: saca el telón y la barra, y deja cada hoja como una
-       página real del PDF (una por destinatario, con salto entre medio).
-
-   Los colores del papel salen de los tokens --papel-* (ver tokens.css):
-   es el único lugar del proyecto que invierte la paleta a propósito, y
-   como todo lo demás, no escribe un color literal.
-   ============================================================ */
-
-/* Oculto por defecto: el informe solo existe cuando se abre la preview. */
 #informe-print { display: none; }
 
-/* ------------------------------------------------------------
-   VISTA PREVIA EN PANTALLA
-   ------------------------------------------------------------ */
-
-/* Con la preview abierta, el fondo no scrollea: se scrollea el informe. */
 html.informe-abierto { overflow: hidden; }
 
 html.informe-abierto #informe-print {
@@ -33,11 +11,9 @@ html.informe-abierto #informe-print {
   inset: 0;
   z-index: 1000;
   overflow-y: auto;
-  background: var(--bg);   /* el telón oscuro de la app, detrás de las hojas */
+  background: var(--bg);
 }
 
-/* Barra fija arriba: título de la preview y las acciones. Los botones son
-   los de la app (.btn), porque esta barra es interfaz, no papel. */
 .informe-barra {
   position: sticky;
   top: 0;
@@ -53,26 +29,14 @@ html.informe-abierto #informe-print {
 .informe-barra-titulo { color: var(--text-muted); font-size: 0.9rem; }
 .informe-barra-acciones { display: flex; gap: var(--space-2); }
 
-/* Contenedor que centra las hojas y les deja aire arriba, abajo y a los
-   lados dentro del telón. */
 .informe {
   margin: 0 auto;
   padding: var(--space-5) var(--space-4);
 }
 
-/* ------------------------------------------------------------
-   LA HOJA — una página de papel (vale para pantalla y para el PDF)
-   ------------------------------------------------------------
-   Tamaño A4 con márgenes internos amplios. Que la hoja tenga una altura
-   mínima de página completa es lo que hace que se vea y se sienta como un
-   documento: una banda con dos ítems ocupa igual una hoja entera, con su
-   encabezado arriba y espacio en blanco debajo, en vez de un bloque
-   apretado contra el borde. */
 .informe-hoja {
   box-sizing: border-box;
-  /* A4 real cuando la pantalla da (el notebook de la caja); en algo más
-     angosto se achica a lo disponible en vez de recortarse y obligar a
-     scroll horizontal. La impresión ignora esto (usa su propia página). */
+
   width: min(210mm, 100%);
   min-height: 297mm;
   margin: 0 auto var(--space-5);
@@ -85,9 +49,6 @@ html.informe-abierto #informe-print {
   box-shadow: 0 2px 14px rgba(0, 0, 0, 0.55);
 }
 
-/* ---- Encabezado de cada hoja ----
-   Se repite en cada página a propósito: la hoja que le llega a una banda
-   tiene que decir de qué evento es sin depender de las otras. */
 .informe-cabecera {
   border-bottom: 2px solid var(--papel-borde);
   padding-bottom: 14px;
@@ -142,13 +103,9 @@ html.informe-abierto #informe-print {
 }
 
 /* ---- Secciones ---- */
-/* Se evita partirlas: el arqueo o los medios de pago cortados a la mitad
-   por un salto de página se leen mal. */
+
 .informe-seccion { margin-bottom: 28px; break-inside: avoid; }
-/* Salvo la del registro de ventas, que es MÁS ALTA QUE UNA PÁGINA. Ahí
-   "no partir" es imposible de cumplir: el navegador la empuja a una hoja
-   nueva (dejando la anterior casi en blanco) y la parte igual. Lo que no
-   se debe partir es cada venta, y de eso ya se encarga .informe-venta. */
+
 .informe-seccion-larga { break-inside: auto; }
 .informe-seccion-titulo {
   font-size: 11px;
@@ -196,20 +153,14 @@ html.informe-abierto #informe-print {
   padding: 7px 0;
   border-bottom: 1px solid var(--papel-linea);
 }
-/* El icono del producto, en la celda de su nombre. Va un poco más chico
-   que en pantalla: el cuerpo de la tabla es de 12,5px y a 16px el dibujo
-   pesaba más que el nombre. El color lo hereda del texto, que en papel
-   es negro. */
+
 .informe-tabla .icono-tipo {
   width: 13px;
   height: 13px;
   vertical-align: -2px;
   margin-right: 6px;
 }
-/* El renglón que abre cada banda dentro de una tabla. No es un dato:
-   es un rótulo, así que va sin línea abajo y pegado a sus filas. En la
-   hoja de inventario evita repetir el nombre de la banda cuarenta
-   veces, que es lo que pasaría con una columna. */
+
 .informe-grupo td {
   padding: 14px 0 4px;
   border-bottom: none;
@@ -261,8 +212,7 @@ html.informe-abierto #informe-print {
   color: var(--papel-muted);
   padding: 3px 0 0 22px;
 }
-/* Una venta anulada se tacha para que se lea de un vistazo, pero sigue
-   ahí: el registro muestra que existió y se anuló, no la esconde. */
+
 .informe-venta-anulada .informe-venta-total { text-decoration: line-through; }
 .informe-venta-chip {
   font-size: 9px;
@@ -280,8 +230,7 @@ html.informe-abierto #informe-print {
   color: var(--papel-muted);
   margin: 10px 0 0;
 }
-/* El único color del informe: una diferencia que no cuadra. Igual que en
-   pantalla, si algo aparece coloreado es porque hay que mirarlo. */
+
 .informe-alerta { color: var(--papel-alerta); }
 
 /* ---- Pie del documento (va dentro de la última hoja) ---- */
@@ -295,35 +244,20 @@ html.informe-abierto #informe-print {
   margin-top: 30px;
 }
 
-/* ------------------------------------------------------------
-   IMPRESIÓN — cada hoja pasa a ser una página real del PDF
-   ------------------------------------------------------------ */
 @media print {
-  /* Márgenes de la página física; el padding de pantalla de la hoja se
-     anula abajo y lo reemplaza este margen, para no duplicarlo. */
+
   @page { margin: 16mm; }
 
   html.informe-abierto { overflow: visible; }
 
-  /* El fondo negro de la app tiene que irse: body sigue pintando su
-     var(--bg) detrás de todo, y como la hoja ya no ocupa la página entera
-     (min-height:0, abajo), ese negro aparecía como un bloque de tinta
-     rellenando lo que sobra de cada página. En papel el fondo es el papel. */
   html.informe-abierto,
   html.informe-abierto body {
     background: var(--papel-bg);
     min-height: 0;
   }
 
-  /* Solo se imprime el informe: la app entera se esconde. */
   html.informe-abierto body > *:not(#informe-print) { display: none !important; }
 
-  /* El contenedor deja de ser un telón flotante y vuelve al flujo normal.
-     El selector repite html.informe-abierto porque tiene que GANARLE al de
-     pantalla, y @media no suma especificidad: con solo #informe-print, el
-     position:fixed + overflow:auto de arriba seguía ganando y el navegador
-     imprimía únicamente lo que entraba en la ventana — una sola página, sin
-     importar cuántas hojas tuviera el informe. */
   html.informe-abierto #informe-print {
     position: static;
     inset: auto;
@@ -333,8 +267,6 @@ html.informe-abierto #informe-print {
   .informe-barra { display: none; }
   .informe { width: auto; max-width: none; margin: 0; padding: 0; }
 
-  /* La hoja pierde el tamaño y la sombra de pantalla: en papel su tamaño
-     lo da la página, y cada una arranca en una hoja nueva. */
   .informe-hoja {
     width: auto;
     min-height: 0;
@@ -343,12 +275,9 @@ html.informe-abierto #informe-print {
     box-shadow: none;
     break-after: page;
   }
-  /* La última no fuerza un salto que dejaría una página en blanco al final. */
+
   .informe-hoja:last-of-type { break-after: auto; }
 
-  /* Imprimir los colores tal cual: por defecto el navegador aclara u omite
-     fondos y colores para ahorrar tinta, y acá el negro de los títulos y
-     el rojo de una diferencia son parte del mensaje. */
   #informe-print,
   #informe-print * {
     -webkit-print-color-adjust: exact;

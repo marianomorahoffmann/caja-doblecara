@@ -1,13 +1,5 @@
-/* ============================================================
-   ESTILOS DE LA APLICACION
-   Consume las variables definidas en tokens.css via var(--nombre).
-   Ningun color literal vive en este archivo: si necesitas uno nuevo,
-   se agrega alla como token y se usa aca.
-   ============================================================ */
+/* APP.CSS — los estilos de la app. Consume css/tokens.css. */
 
-/* Reset minimo. border-box hace que padding y border se cuenten
-   DENTRO del ancho declarado, que es como uno intuitivamente
-   espera que funcione. */
 *, *::before, *::after { box-sizing: border-box; }
 
 body {
@@ -16,8 +8,7 @@ body {
   color: var(--text);
   font-family: var(--font-ui);
   line-height: 1.5;
-  /* En una PWA instalada no hay barra de direcciones, asi que la app
-     ocupa toda la ventana. min-height evita que el fondo se corte. */
+
   min-height: 100vh;
 }
 
@@ -32,12 +23,8 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
-/* El lockup es ancho, así que la bajada va debajo y no al lado. */
 .brand { display: flex; flex-direction: column; gap: var(--space-1); }
 
-/* El <h1> solo contiene la imagen: sin margen ni tamaño de fuente propio.
-   El arte viene blanco sobre transparente, así que se apoya directo en el
-   negro, sin fondo ni recorte. */
 .brand-titulo { margin: 0; }
 .brand-logo { display: block; width: 180px; height: auto; }
 
@@ -53,8 +40,6 @@ body {
   border-top: 1px solid var(--border);
 }
 
-/* Atenuado: es una firma de cierre, no un elemento que pida atención.
-   Se aviva un poco al pasar el mouse. */
 .footer-logo {
   width: 96px;
   height: auto;
@@ -67,7 +52,23 @@ body {
 
 .header-acciones { display: flex; align-items: center; gap: var(--space-2); }
 
-/* Botón de icono (el engranaje). Cuadrado y con zona táctil cómoda. */
+/* El indicador de sincronización: texto chico, apagado cuando todo está
+   bien; ámbar sin señal o con cosas sin subir; rojo si algo no se arregla
+   solo. Se aprieta para ver el detalle en Configuración. */
+.estado-sinc {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-full);
+  background: none;
+  font: inherit;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.estado-ok       { color: var(--text-faint); }
+.estado-atencion { color: var(--warn); border-color: var(--warn); }
+.estado-error    { color: var(--error); border-color: var(--error); }
+
 .btn-icono {
   display: grid;
   place-items: center;
@@ -93,15 +94,11 @@ body {
 
 /* ---------- Franjas de aviso ---------- */
 
-/* Aparecen arriba de todo y solo cuando pasa algo. La de actualizacion va
-   en ambar y no en blanco a proposito: segun la regla del proyecto, el
-   color significa "mirame". Esto no es urgente como un error, pero si
-   requiere una decision del usuario. */
 .banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;               /* en pantallas angostas el boton baja solo */
+  flex-wrap: wrap;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-5);
   background: var(--surface-alt);
@@ -110,11 +107,6 @@ body {
 
 .banner-text { font-size: 0.9rem; }
 
-/* Un problema de verdad: el rojo pleno, que es lo unico que lo dice.
-   Desde que no hay semaforo permanente en el encabezado, esta franja es
-   el unico lugar donde un error se anuncia, asi que no puede ser mas
-   discreta que el aviso de version nueva que tiene al lado: el borde va
-   mas grueso y el texto toma el color. */
 .banner-alerta {
   border-bottom: 2px solid var(--error);
   color: var(--error);
@@ -123,16 +115,12 @@ body {
 
 /* ---------- Navegacion ---------- */
 
-/* Navegacion con "pills", el mismo gesto que los filtros de la tienda:
-   inactivo = borde gris y texto apagado; activo = relleno blanco,
-   texto negro. Es la unica pieza de la interfaz que se invierte,
-   y por eso lee de inmediato. */
 .app-nav {
   display: flex;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-5);
   border-bottom: 1px solid var(--border);
-  overflow-x: auto;  /* si no caben, se deslizan en vez de romper el layout */
+  overflow-x: auto;
 }
 
 .nav-btn {
@@ -167,8 +155,6 @@ body {
   border-color: var(--border);
 }
 
-/* Empuja "Cerrar evento" al extremo opuesto de las pestañas: es una
-   acción de otra naturaleza, no una pestaña más. */
 .nav-espaciador { flex: 1; }
 .nav-cerrar { white-space: nowrap; }
 
@@ -179,10 +165,6 @@ body {
 .evento-item { border-bottom: 1px solid var(--border); }
 .evento-item:last-child { border-bottom: none; }
 
-/* La fila entera abre el detalle del evento.
-   El margen negativo es para que el fondo del hover llegue hasta el borde
-   de la tarjeta: con el relleno por dentro, la franja iluminada quedaba
-   flotando con un canal oscuro a los costados. */
 .evento-abrir {
   width: calc(100% + var(--space-4));
   display: flex;
@@ -199,12 +181,10 @@ body {
   cursor: pointer;
   transition: background-color var(--t);
 }
-/* La fila entera se enciende, no solo su título: el objetivo del click es
-   la fila, y iluminar una palabra de adentro no lo dice. */
+
 .evento-abrir:hover { background: var(--surface-alt); }
 .evento-abrir:hover .venta-chevron { color: var(--text); }
 
-/* El calendario de la izquierda: día grande, mes chico debajo. */
 .evento-fecha {
   flex: 0 0 auto;
   display: flex;
@@ -229,82 +209,13 @@ body {
 .evento-datos { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .evento-cabeza { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .evento-titulo { font-weight: 600; }
-/* El total del evento, contra el chevron y centrado en el alto de la fila.
-   Mono para que las cifras de eventos distintos queden alineadas en
-   columna, que es lo que deja comparar dos eventos de un vistazo. */
+
 .evento-monto { font-family: var(--font-mono); font-weight: 600; white-space: nowrap; }
 
-/* Un evento todavía abierto se marca: es el que está en curso. */
 .chip-abierto { border-color: var(--ok); color: var(--ok); }
-
-/* LOCAL: este evento está en el equipo y la cuenta no lo conoce
-   (SINCRONIZACION.md §11.3.e). Va en ambar, que en esta app quiere decir
-   "mirá esto", porque eso es exactamente lo que es: una deuda, no una
-   falla. En versalita porque es una etiqueta de estado y no un nombre —y
-   porque asi no se lee como una palabra mas del titulo que tiene al
-   lado. Los otros chips de la fila ("En la cuenta", "Otra cuenta") van
-   en el gris de siempre: informan, no piden nada. */
-.chip-local {
-  border-color: var(--warn);
-  color: var(--warn);
-  letter-spacing: 0.06em;
-  font-size: 0.72rem;
-}
-
-/* La fila de un evento que solo esta en la cuenta. Misma maqueta que la
-   que se abre, sin nada que sugiera que se puede apretar: no hay hover,
-   no hay chevron y el cursor no cambia. Sus ventas no bajan, asi que no
-   hay detalle que mostrar. */
-.evento-remoto { cursor: default; }
-.evento-remoto:hover { background: none; }
-/* Reserva el ancho del chevron sin dibujarlo: la columna de montos cae
-   donde cae en las filas que sí se abren. visibility y no display, que
-   es toda la diferencia. */
-.chevron-hueco { visibility: hidden; }
-.evento-fecha-vacia {
-  color: var(--text-faint);
-  font-family: var(--font-mono);
-  justify-content: center;
-}
-
-/* Lo que cuelga debajo de una fila: el boton de cargar a la cuenta, o la
-   linea que explica por que esa fila no se puede cargar. Sangrado a la
-   altura del texto de la fila —el ancho del bloque de fecha mas su
-   separacion— para que se lea como parte de ese evento y no como algo
-   suelto entre dos. */
-.evento-nota {
-  margin: 0 0 var(--space-3);
-  padding-left: calc(3rem + var(--space-4));
-}
-.evento-nota .aviso-error { margin-bottom: var(--space-2); }
-
-/* La tira de acciones de una fila: cargar a la cuenta, traerla a este
-   equipo, archivarla. Una sola linea y siempre en el mismo lugar, con la
-   misma sangria que la nota: cuando cada accion traia su propio bloque,
-   la fila cambiaba de forma segun lo que se pudiera hacer con ella y no
-   habia donde mirar. */
-.evento-acciones {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: 0 0 var(--space-3);
-  padding-left: calc(3rem + var(--space-4));
-}
-/* Adentro de la nota ya hay sangria: no se paga dos veces. */
-.evento-nota .evento-acciones { margin: 0; padding-left: 0; }
-
-/* La cola trabada: lo unico de la pantalla de eventos que no se arregla
-   solo. Comparte el borde ambar de .anulacion —es la misma clase de
-   aviso, algo que hay que mirar y decidir— pero sin su sangria, porque
-   no cuelga de ninguna fila: es de la pantalla entera. */
-.bloque-deuda {
-  border-left: 3px solid var(--warn);
-}
 
 /* ---------- Apertura y cierre ---------- */
 
-/* Aviso que pide atención sin ser un error: la advertencia de contar el
-   stock, o la de que el conteo es a ciegas. Ámbar = "léeme". */
 .aviso-atencion {
   margin-bottom: var(--space-4);
   padding: var(--space-3) var(--space-4);
@@ -315,33 +226,6 @@ body {
   line-height: 1.5;
 }
 
-/* Hace rato que este equipo no habla con el servidor (Fase 5). Vive en
-   la pantalla de venta, arriba de todo. Es la misma familia que
-   .aviso-atencion —ámbar, "léeme"— y no un error: no hay nada roto y
-   se puede vender igual; lo que pasa es que el stock que se está
-   mirando puede estar viejo. */
-.aviso-silencio {
-  margin-bottom: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border-left: 3px solid var(--warn);
-  background: var(--surface-alt);
-  border-radius: var(--radius-sm);
-  font-size: 0.85rem;
-  line-height: 1.5;
-}
-
-/* La lista de lo que falta antes de cerrar (§4.18). Sin viñetas de
-   navegador: la sangría y el punto los pone el bloque, que ya está
-   marcado en ámbar. */
-.lista-avisos {
-  margin: var(--space-2) 0 0;
-  padding-left: var(--space-4);
-  font-size: 0.85rem;
-  line-height: 1.6;
-  color: var(--text-muted);
-}
-
-/* Pie con la acción principal de la fase. */
 .apertura-pie {
   display: flex;
   flex-direction: column;
@@ -356,11 +240,6 @@ body {
   font-weight: 600;
 }
 
-/* El resumen de lo que se está por congelar. El borde de atención es el
-   mismo que usa el aviso del stock heredado: es el último momento para
-   mirar los dos números. */
-/* Doble clase a propósito: .tarjeta define su borde más abajo en este
-   archivo, así que con una sola clase le ganaba por orden. */
 .tarjeta.apertura-confirmar { border-left: 3px solid var(--warn); }
 .apertura-confirmar-linea { margin: 0 0 var(--space-1); font-size: 1.02rem; line-height: 1.5; }
 
@@ -376,13 +255,7 @@ body {
   border-bottom: 1px solid var(--border);
   padding-bottom: var(--space-2);
 }
-/* El nombre y sus casillas, en la MISMA fila.
-   Apilados —nombre arriba, casillas abajo— cada producto ocupaba cuatro
-   renglones para pedir un número, la tarjeta quedaba vacía en sus tres
-   cuartas partes de la derecha, y contar veinte productos era una
-   pantalla y media de scroll. En fila, cada producto es un renglón y las
-   casillas caen todas en la misma columna, que además es lo que permite
-   ir bajando sin buscar dónde escribir. */
+
 .conteo-producto {
   display: flex;
   align-items: center;
@@ -395,15 +268,7 @@ body {
 .conteo-producto:last-child { border-bottom: none; }
 .conteo-producto-nombre { font-weight: 600; font-size: 0.92rem; min-width: 0; }
 
-/* Las etiquetas de talla se van arriba de su casilla solo cuando el
-   producto tiene más de una: para "Única" el renglón sobra. */
 .conteo-producto .grilla-tallas { justify-content: flex-end; }
-
-/* ---------- Lo que no va a este evento ----------
-   Se apaga en vez de desaparecer: en la apertura se está montando la
-   caja, y ver lo que se está dejando fuera es la mitad de la decisión.
-   Los botones NO se apagan —hay que poder volver a marcarlo—, así que
-   el apagado va sobre los datos y no sobre la fila entera. */
 
 .grupo-banda.esta-oculto .grupo-titulo,
 .grupo-banda.esta-oculto .producto-datos,
@@ -424,12 +289,6 @@ body {
 .toggle-visible input:disabled { cursor: default; }
 .toggle-visible:has(input:disabled) { opacity: 0.4; cursor: default; }
 
-/* ---------- Inventario: una fila por talla ----------
-   La misma fila sirve para las dos listas que muestran stock: los
-   descuadres del cierre y el inventario completo del evento. Se llamaba
-   .descuadre cuando era solo lo primero; el nombre dejó de ser cierto
-   cuando la lista completa —donde casi todo cuadra— empezó a usarla. */
-
 .lista-stock { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
 .fila-stock {
   display: flex;
@@ -446,8 +305,6 @@ body {
 .fila-stock-num { font-family: var(--font-mono); color: var(--text-muted); white-space: nowrap; }
 .fila-stock-dif { font-family: var(--font-mono); font-weight: 700; white-space: nowrap; }
 
-/* Falta mercadería (negativo) es lo preocupante; que sobre es raro pero
-   no es una pérdida, así que se marca distinto. */
 .dif-sobra { color: var(--ok); }
 
 /* ---------- Movimientos del evento (bitácora) ---------- */
@@ -465,41 +322,23 @@ body {
 }
 .movimiento:last-child { border-bottom: none; }
 
-/* La hora en monoespaciada para que la columna quede alineada al leer
-   la lista de arriba abajo, que es como se busca "cuándo pasó esto". */
 .movimiento-hora { font-family: var(--font-mono); color: var(--text-muted); white-space: nowrap; }
 .movimiento-datos { flex: 1; min-width: 140px; display: flex; flex-direction: column; }
 .movimiento-nombre { font-weight: 500; }
 .movimiento-cambio { font-family: var(--font-mono); white-space: nowrap; }
 
-/* El motivo es texto libre y puede ser largo: se le da su propia línea
-   completa cuando no entra, en vez de recortarlo. Recortar justamente el
-   campo que explica el movimiento sería perder lo único que no se puede
-   deducir del resto de la fila. */
 .movimiento-motivo {
   color: var(--text-muted);
   font-style: italic;
   flex-basis: 100%;
 }
 
-/* El tipo de movimiento. Solo se colorean los dos que mueven unidades, y
-   con los tonos atenuados: una alta y una baja son una dirección, no una
-   alarma. Con el verde y el rojo plenos, cada alta parecía un éxito y
-   cada baja un problema. STOCK, PRECIO y NOMBRE quedan sin color.
-
-   Van con la doble clase porque .chip —que define el gris de todos los
-   chips— está más abajo en este archivo: con una sola clase le ganaba
-   por orden, y por eso la BAJA nunca se vio del color que decía tener. */
 .chip-mov { font-family: var(--font-ui); letter-spacing: 0.02em; }
 .chip.chip-mov-alta { color: var(--ok-dim); border-color: var(--ok-dim); }
 .chip.chip-mov-baja { color: var(--error-dim); border-color: var(--error-dim); }
 
 /* ---------- Iconos de tipo de producto ---------- */
 
-/* Trazo y no relleno: así el icono toma el color del texto que lo rodea
-   —gris en una lista, blanco en la caja, negro en el informe— sin que
-   haya que declarar un color por cada lugar. El trazo no escala con el
-   tamaño, así que a 16px se mantiene fino y legible. */
 .icono-tipo {
   width: 16px;
   height: 16px;
@@ -511,9 +350,6 @@ body {
   stroke-linejoin: round;
 }
 
-/* Los ocho tipos en fila, uno prendido. Se elige tocando el dibujo que
-   después se va a ver en la caja, así no hay que aprenderse ninguna
-   equivalencia entre una palabra y una figura. */
 .selector-tipo { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .tipo-opcion {
   display: flex;
@@ -533,18 +369,11 @@ body {
 .tipo-opcion .icono-tipo { width: 22px; height: 22px; }
 .tipo-etiqueta { font-size: 0.72rem; }
 .tipo-opcion:hover { color: var(--text); border-color: var(--text-faint); }
-/* El elegido va en el acento (blanco), como todo lo activo de la app. */
+
 .tipo-opcion.elegida { color: var(--accent); border-color: var(--accent); }
 
 /* ---------- Tono de banda ---------- */
 
-/* Estas clases solo ELIGEN el tono; qué se pinta con él —un borde, un
-   título, un nombre en una tabla— lo decide cada bloque leyendo
-   var(--tono). Así el color se pide una vez, en el nodo que representa a
-   la banda, y baja por herencia a todo lo suyo.
-
-   El reparto de tonos lo hace bandas.tonosPorNombre(), por orden de
-   creación: ver el porqué allá. */
 .tono-1 { --tono: var(--banda-1); }
 .tono-2 { --tono: var(--banda-2); }
 .tono-3 { --tono: var(--banda-3); }
@@ -552,19 +381,9 @@ body {
 .tono-5 { --tono: var(--banda-5); }
 .tono-6 { --tono: var(--banda-6); }
 
-/* El nombre de una banda donde aparece suelto: una fila de tabla, la
-   línea de un movimiento. Sin tono (una banda borrada) hereda el color
-   que le toque, que es como se veía antes.
-
-   El segundo selector no es redundante: en la bitácora el nombre es
-   además un .fila-sub, que define su propio color más abajo en este
-   archivo y con una sola clase le ganaría por orden. Con las dos
-   clases el tono manda donde tiene que mandar. */
 .banda-nombre,
 .fila-sub.banda-nombre { color: var(--tono, inherit); }
 
-/* Motivo pedido al confirmar un borrado: va en la misma fila que los
-   botones, así que necesita un ancho propio para no empujarlos. */
 .confirmar-motivo { min-width: 160px; max-width: 220px; }
 .campo-motivo { margin-top: var(--space-3); }
 
@@ -589,7 +408,7 @@ body {
 .check:last-child { border-bottom: none; }
 
 .check-icon {
-  flex-shrink: 0;   /* que el icono nunca se aplaste si el texto es largo */
+  flex-shrink: 0;
   width: 20px;
   height: 20px;
   display: grid;
@@ -600,31 +419,19 @@ body {
   margin-top: 2px;
 }
 
-/* Los pares fondo/texto salen de tokens.css. El de 'pending' se queda
-   en grises: mientras el chequeo corre todavia no hay nada que señalar,
-   y encender un color antes de saber el resultado seria mentir. */
 .check[data-state="ok"]      .check-icon { background: var(--ok);          color: var(--on-ok); }
 .check[data-state="warn"]    .check-icon { background: var(--warn);        color: var(--on-warn); }
 .check[data-state="error"]   .check-icon { background: var(--error);       color: var(--on-error); }
 .check[data-state="pending"] .check-icon { background: var(--surface-alt); color: var(--text-muted); }
 
-.check-body { flex: 1; }  /* ocupa todo el espacio sobrante */
+.check-body { flex: 1; }
 .check-title { font-size: 0.92rem; font-weight: 500; }
 .check-detail { font-size: 0.82rem; color: var(--text-muted); }
 
-/* Un chequeo en curso se atenua entero, para que a simple vista se
-   distinga lo que ya se sabe de lo que todavia se esta averiguando. */
 .check[data-state="pending"] { opacity: 0.55; }
 
 /* ---------- Botones ---------- */
 
-/* El borde es --border-soft y no --border a proposito. El relleno del
-   boton es --surface-alt, que resulta ser el MISMO color que --border:
-   sobre una tarjeta oscura se lee igual, pero apoyado en un panel de ese
-   tono —el formulario de anulacion, por ejemplo— el boton desaparecia
-   entero y quedaba como texto suelto. Un boton tiene que leerse como
-   boton sobre cualquier fondo, asi que el borde no puede depender de lo
-   que haya detras. */
 .btn {
   min-height: var(--touch);
   padding: 0 var(--space-5);
@@ -642,16 +449,12 @@ body {
 
 .btn:disabled { opacity: 0.5; cursor: default; }
 
-/* Variante compacta, para botones que viven dentro de una barra y no
-   son el objetivo tactil principal de la pantalla. */
 .btn-sm {
   min-height: 32px;
   padding: 0 var(--space-4);
   font-size: 0.85rem;
 }
 
-/* Boton principal invertido: blanco sobre negro. Mismo criterio que
-   la pill activa — lo mas importante de la pantalla es lo unico claro. */
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
@@ -665,13 +468,6 @@ body {
 
 /* ---------- Foco visible ---------- */
 
-/* Un solo anillo de foco para TODO lo interactivo. Antes solo lo tenian
-   los inputs, y los botones se quedaban con el del navegador: dos focos
-   distintos en la misma pantalla.
-
-   :focus-visible y no :focus — el navegador lo enciende cuando se navega
-   con teclado y lo apaga al hacer click, que es justo lo que se quiere:
-   la caja se usa con el mouse y el anillo ahi solo estorbaria. */
 :where(button, [href], input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -680,9 +476,6 @@ body {
 
 /* ---------- Vistas ---------- */
 
-/* Defensa: el atributo 'hidden' debe ganarle a cualquier display que
-   una clase le ponga a un contenedor. Sin esto, una vista "oculta"
-   por el router podria seguir visible si algun estilo la pisa. */
 [hidden] { display: none !important; }
 
 /* ---------- Encabezado de sección ---------- */
@@ -690,10 +483,6 @@ body {
 .seccion-encabezado { margin-bottom: var(--space-5); }
 .seccion-encabezado h2 { margin: 0 0 var(--space-1); font-size: 1.5rem; }
 
-/* Volver es un <button> porque navega dentro de la app (no hay URL a la
-   que apuntar), pero tiene que LEERSE como un enlace: si conserva el
-   aspecto de botón compite visualmente con la acción real de la
-   pantalla, que es la que está más abajo. */
 .enlace-volver {
   display: inline-block;
   margin-bottom: var(--space-3);
@@ -708,8 +497,6 @@ body {
 }
 .enlace-volver:hover { color: var(--text); }
 
-/* El chip "Abierto" va al lado de la fecha, no debajo: sin flex, el h2
-   ocupa toda la línea y lo empuja a un renglón propio. */
 .detalle-titulo {
   display: flex;
   align-items: center;
@@ -721,7 +508,6 @@ body {
 
 /* ---------- Tarjeta contenedora ---------- */
 
-/* Reutilizable: mismo fondo y borde que .card, para formularios y bloques. */
 .tarjeta {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -735,8 +521,6 @@ body {
 .form { margin-bottom: var(--space-5); }
 .form-titulo { margin: 0 0 var(--space-4); font-size: 1.1rem; font-weight: 600; }
 
-/* Las filas de campos se acomodan solas: en pantalla ancha van lado a
-   lado, y si no caben, bajan (flex-wrap). Sin media queries. */
 .form-fila {
   display: flex;
   flex-wrap: wrap;
@@ -744,14 +528,10 @@ body {
   align-items: flex-end;
 }
 
-/* Una fila de campos pegada al borde derecho, para cuando lo que se
-   edita son los montos que están justo arriba (la comisión del evento):
-   así la casilla cae en la misma columna que las cifras. */
 .form-fila-derecha { justify-content: flex-end; }
 
 .campo { display: flex; flex-direction: column; gap: var(--space-2); }
-/* El campo que "crece" se come el espacio sobrante de la fila (el nombre
-   del producto), mientras los numericos se quedan angostos. */
+
 .campo-crece { flex: 1; min-width: 200px; }
 
 .campo label { font-size: 0.85rem; color: var(--text-muted); }
@@ -768,19 +548,10 @@ body {
 
 .input::placeholder { color: var(--text-faint); }
 
-/* El anillo lo pone la regla compartida de foco; acá el campo además
-   enciende su propio borde, que es lo que lo distingue de los que
-   quedaron atrás. */
 .input:focus-visible { border-color: var(--accent); }
 
-/* Un precio o una cantidad no necesitan ancho; fijarlo evita que un
-   campo de cuatro digitos ocupe media pantalla. */
 .input-num { width: 7rem; }
 
-/* La excepción: cuando el campo ES el asunto de la pantalla (el efectivo
-   contado del cierre). Mono y grande, del porte de los montos que la app
-   muestra en sus totales, para que se lea como el número que es y no
-   como un dato más de un formulario. */
 .input-destacado {
   width: 10rem;
   min-height: 56px;
@@ -790,14 +561,9 @@ body {
 
 .form-acciones { display: flex; gap: var(--space-3); margin-top: var(--space-4); }
 
-/* .form-fila no trae margen propio porque casi siempre va PRIMERA en su
-   formulario. Cuando no lo es —un campo debajo de un texto de ayuda o de
-   un cálculo— hace falta el aire, o queda cosida a lo de arriba. */
 .form-fila:not(:first-child) { margin-top: var(--space-4); }
 .form-fila + .ayuda { margin-top: var(--space-4); }
 
-/* Aviso de error de validacion, dentro del formulario. Rojo = "mírame",
-   igual que en el diagnostico. */
 .aviso-error {
   margin: var(--space-3) 0 0;
   padding: var(--space-2) var(--space-3);
@@ -810,8 +576,6 @@ body {
 
 /* ---------- Botón peligro ---------- */
 
-/* Para el "Sí" de una eliminacion. Rojo por la misma razon de siempre:
-   una accion irreversible es exactamente lo que hay que mirar. */
 .btn-peligro {
   background: transparent;
   border-color: var(--error);
@@ -827,9 +591,6 @@ body {
 .fila-sub { font-size: 0.82rem; color: var(--text-muted); }
 .fila-acciones { display: flex; align-items: center; gap: var(--space-2); }
 
-/* Chip para un dato al margen: el conteo de ventas, la etiqueta "Abierto",
-   el tipo de un movimiento. Contorno y sin relleno: es informacion, no una
-   accion, asi que no compite con los botones. */
 .chip {
   padding: var(--space-1) var(--space-3);
   border: 1px solid var(--border-soft);
@@ -841,35 +602,26 @@ body {
 
 .confirmar-texto { font-size: 0.85rem; color: var(--text-muted); }
 
-/* Precio en monoespaciada: los dígitos se alinean en columna y se leen
-   parejos, que es lo que importa cuando hay que cobrar rápido. */
 .precio {
   font-family: var(--font-mono);
   font-size: 0.9rem;
   color: var(--text);
 }
 
-/* Texto de ayuda breve dentro de un formulario. */
 .ayuda { margin: 0; font-size: 0.8rem; color: var(--text-faint); }
 
-/* Botón para revelar el formulario de "agregar producto" dentro de una
-   banda. Discreto (contorno punteado) para que no compita con los datos. */
 .btn-agregar {
   border-style: dashed;
   color: var(--text-muted);
   background: none;
 }
 
-/* En la fila de "agregar banda", el botón se alinea abajo con los inputs. */
 .campo-boton { justify-content: flex-end; }
 
 /* ---------- Inventario: grupos por banda ---------- */
 
 .lista-grupos { display: flex; flex-direction: column; gap: var(--space-4); }
 
-/* Cada banda es un bloque con sus productos adentro. El borde izquierdo
-   lleva su tono: es lo que se busca de reojo en la caja, y una franja
-   vertical se encuentra más rápido que un nombre. */
 .grupo-banda {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -907,14 +659,11 @@ body {
 }
 
 .producto-datos { display: flex; flex-direction: column; gap: var(--space-2); }
-/* El icono se alinea al centro y el resto a la línea de base: alineado a
-   la base, un dibujo cuadrado parece hundido. */
+
 .producto-cabeza { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
 .producto-cabeza .icono-tipo { align-self: center; }
 .producto-nombre { font-weight: 600; margin-right: var(--space-1); }
 
-/* Chips de talla: la talla y su stock juntos (ej. "M 12"). Compactos,
-   para que una fila de tallas se lea de un vistazo. */
 .tallas-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .talla-chip {
   padding: 2px var(--space-2);
@@ -925,32 +674,22 @@ body {
   color: var(--text-muted);
   white-space: nowrap;
 }
-/* Talla sin stock: ámbar = "mírame, hay que reponer". */
+
 .talla-chip.agotado { border-color: var(--warn); color: var(--warn); }
 
 /* ---------- Lo archivado ---------- */
 
-/* Reusa la lista de productos entera: es la misma fila con otro botón.
-   Lo único propio es el tono, que acá va en el borde de la fila y no en
-   un texto: el nombre de arriba puede ser el de un producto, y el color
-   identifica a su banda. Es el mismo borde de .grupo-banda, que es
-   justamente de donde salió lo que está en esta lista. */
 .bloque-archivo .lista-productos > li {
   border-left: 3px solid var(--tono, var(--border));
   padding-left: var(--space-3);
 }
 .bloque-archivo .producto-nombre { font-weight: 500; }
 
-/* El archivo de EVENTOS reusa la misma seccion, con su lista propia. Las
-   filas van apagadas: estan fuera de la lista principal a proposito, y
-   verlas con el mismo peso que las vivas invitaria a confundirlas. */
 .bloque-archivo .lista-eventos { margin-top: var(--space-3); }
 .bloque-archivo .evento-titulo { color: var(--text-muted); }
 
 /* ---------- Grilla de carga de tallas ---------- */
 
-/* Una casilla por talla, en fila; si no caben, bajan. Cada casilla es
-   angosta porque solo lleva una cantidad. */
 .grilla-tallas { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .grilla-talla { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
 .grilla-talla-label { font-size: 0.75rem; color: var(--text-muted); }
@@ -968,8 +707,6 @@ body {
 }
 .qty:focus-visible { border-color: var(--accent); }
 
-/* Un formulario que aparece en línea (editar/agregar) se separa apenas
-   de lo de arriba. */
 .form-inline { margin-top: var(--space-3); }
 .form-producto { margin-top: var(--space-4); }
 
@@ -991,15 +728,9 @@ body {
   border-radius: var(--radius);
 }
 
-/* ============================================================
-   PANTALLA DE CAJA — catálogo + carrito (js/vista-caja.js)
-   ============================================================ */
-
-/* Dos columnas: catálogo y carrito. En pantalla angosta se apilan. */
 .caja-layout { display: flex; gap: var(--space-5); align-items: flex-start; }
 .caja-catalogo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
 
-/* El carrito acompaña al hacer scroll del catálogo (en pantallas altas). */
 .caja-carrito {
   flex: 0 0 340px;
   position: sticky;
@@ -1018,11 +749,9 @@ body {
 /* ---------- Catálogo de venta ---------- */
 
 .producto-venta { padding: var(--space-3) 0; }
-/* Más aire entre botones: en una caja apurada, evita tocar el de al lado. */
+
 .tallas-venta { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-3); }
 
-/* Botón-talla: se toca para sumar al carrito. Bien grande para acertar
-   rápido y sin precisión. La talla arriba, el stock abajo en chico. */
 .chip-venta {
   display: flex;
   flex-direction: column;
@@ -1044,25 +773,13 @@ body {
 .chip-talla { font-weight: 600; font-size: 1.25rem; line-height: 1.1; }
 .chip-stock { font-size: 0.8rem; color: var(--text-faint); font-family: var(--font-mono); }
 
-/* En el carrito ya: se marca con el acento (blanco), como todo lo activo. */
 .chip-venta.en-carrito { border-color: var(--accent); }
 
-/* Sin stock: atenuado, pero VIVO. Hasta el §4.16 estaba apagado del
-   todo con cursor: not-allowed, y ese era el punto: no había nada que
-   hacer con él. Ahora sí lo hay —se puede vender igual y contarlo al
-   cerrar— así que se ve como lo que es: la app dice que no quedan, y
-   eso es un dato, no una puerta cerrada.
-
-   La opacidad baja de 0.4 a 0.6 por lo mismo: 0.4 es el gris de algo
-   inerte, y esto responde. */
 .chip-venta.agotado {
   opacity: 0.6;
 }
 .chip-venta.agotado .chip-stock { color: var(--warn); }
 
-/* Y en la venta hay más de las que la app cuenta. Ámbar entero y el
-   borde marcado: es exactamente lo que va a preguntar el cobro, así
-   que tiene que verse desde antes de apretar. */
 .chip-venta.excedido {
   opacity: 1;
   border-color: var(--warn);
@@ -1086,22 +803,16 @@ body {
 .carrito-linea-nombre { font-size: 0.9rem; }
 .carrito-linea-sub { font-size: 0.78rem; color: var(--text-muted); }
 
-/* Una línea que pide más de lo que la app cuenta (§4.16). El renglón
-   chico cambia de contenido —deja de decir el precio y dice cuántas
-   cuenta la app— así que también cambia de color: si dijera lo mismo en
-   gris, se leería como un dato más de la línea. */
 .carrito-linea.linea-excedida { border-bottom-color: var(--warn); }
 .carrito-linea-alerta { color: var(--warn); }
 .carrito-linea-monto { font-family: var(--font-mono); white-space: nowrap; }
 
-/* Botón de quitar la línea entera. */
 .carrito-quitar {
   background: none; border: none; color: var(--text-faint);
   font-size: 1.2rem; line-height: 1; cursor: pointer; padding: 0 var(--space-1);
 }
 .carrito-quitar:hover { color: var(--error); }
 
-/* Stepper − n + para la cantidad. */
 .stepper { display: flex; align-items: center; gap: var(--space-2); }
 .stepper .btn { min-width: 32px; min-height: 32px; padding: 0; }
 .stepper-num { min-width: 1.5rem; text-align: center; font-family: var(--font-mono); }
@@ -1117,7 +828,6 @@ body {
 }
 .carrito-total-monto { font-family: var(--font-mono); font-size: 1.4rem; font-weight: 700; }
 
-/* Medios de pago: tres botones tipo toggle; el activo se invierte. */
 .pagos { display: flex; gap: var(--space-2); margin-bottom: var(--space-3); }
 .pago { flex: 1; }
 .pago-activo {
@@ -1126,11 +836,6 @@ body {
   color: var(--accent-text);
 }
 
-/* Fila de monto: la etiqueta a la izquierda, el campo a la derecha.
-   La comparten el pago mixto y el "Recibí" del vuelto porque son el mismo
-   gesto —poner un número al lado de su nombre—, y cuando cada uno tenía
-   su maqueta el campo del vuelto quedaba suelto abajo a la izquierda
-   mientras los del pago mixto se alineaban en columna. */
 .fila-monto {
   display: flex;
   align-items: center;
@@ -1141,19 +846,16 @@ body {
 .fila-monto > span { font-size: 0.9rem; }
 .fila-monto .input-num { width: 8rem; }
 
-/* Vuelto (solo efectivo). */
 .vuelto { margin-bottom: var(--space-3); }
 .vuelto-resultado {
   display: flex; justify-content: space-between; align-items: baseline;
   margin-top: var(--space-2); font-size: 0.9rem;
 }
 .vuelto-monto { font-family: var(--font-mono); font-size: 1.1rem; }
-.vuelto-negativo { color: var(--warn); }   /* recibió menos que el total */
+.vuelto-negativo { color: var(--warn); }
 
 .btn-cobrar { width: 100%; min-height: 52px; font-size: 1.05rem; font-weight: 600; }
 
-/* Enlace-botón para alternar entre pago simple y dividido. Discreto:
-   es una opción secundaria, no compite con los medios de pago. */
 .enlace-toggle {
   display: inline-block;
   margin: var(--space-1) 0 var(--space-3);
@@ -1172,7 +874,6 @@ body {
 
 .mixto { margin-bottom: var(--space-3); }
 
-/* Estado del reparto: total a la izquierda, cuánto falta a la derecha. */
 .mixto-estado {
   display: flex;
   justify-content: space-between;
@@ -1181,10 +882,9 @@ body {
   font-size: 0.9rem;
 }
 .mixto-falta { font-family: var(--font-mono); color: var(--text-muted); }
-.mixto-ok    { color: var(--ok); }      /* cuadra: los montos suman el total */
-.mixto-sobra { color: var(--warn); }    /* se asignó de más */
+.mixto-ok    { color: var(--ok); }
+.mixto-sobra { color: var(--warn); }
 
-/* Aviso post-venta (confirmación o error). */
 .banner-caja {
   display: flex;
   align-items: center;
@@ -1195,9 +895,7 @@ body {
   margin-bottom: var(--space-4);
   background: var(--surface-alt);
 }
-/* El texto se queda con el espacio sobrante, así el botón de acción —si
-   lo hay— y la × quedan juntos a la derecha en vez de repartirse la
-   fila. */
+
 .banner-caja > span { flex: 1; }
 .banner-ok    { border-left: 3px solid var(--ok); }
 .banner-error { border-left: 3px solid var(--error); }
@@ -1206,12 +904,6 @@ body {
   font-size: 1.3rem; line-height: 1; cursor: pointer;
 }
 
-/* ============================================================
-   BLOQUES DE UN EVENTO (js/piezas-evento.js)
-   Los comparten la pantalla de Ventas, la de Cierre y el detalle
-   de un evento pasado.
-   ============================================================ */
-
 .bloque { margin-bottom: var(--space-4); }
 .bloque-cabecera {
   display: flex; align-items: center; justify-content: space-between;
@@ -1219,7 +911,6 @@ body {
 }
 .bloque-cabecera .form-titulo { margin: 0; }
 
-/* Monto grande destacado (lo vendido en el turno). */
 .total-destacado {
   display: flex; justify-content: space-between; align-items: baseline;
   margin: var(--space-4) 0;
@@ -1228,7 +919,6 @@ body {
 }
 .total-destacado-monto { font-family: var(--font-mono); font-size: 1.6rem; font-weight: 700; }
 
-/* Tabla de medios de pago: cobrado / devuelto / neto. */
 .tabla-medios { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
 .tabla-medios th {
   text-align: left; font-weight: 500; color: var(--text-muted);
@@ -1240,11 +930,6 @@ body {
 .tabla-medios th.num { text-align: right; }
 .fuerte { font-weight: 600; }
 
-/* Líneas de un cálculo (inicial + cobrado − devuelto = esperado).
-   Es para MOSTRAR un resultado, y por eso manda el número al extremo
-   opuesto de la tarjeta. Para PEDIR un dato va 'campo' (etiqueta arriba,
-   casilla abajo) o '.fila-monto' si la columna es angosta: acá la
-   etiqueta y su casilla terminaban a media pantalla una de otra. */
 .linea-calculo {
   display: flex; justify-content: space-between; align-items: center;
   gap: var(--space-3);
@@ -1258,7 +943,6 @@ body {
   font-size: 1.02rem;
 }
 
-/* Diferencia de caja: verde si cuadra, ámbar si no. */
 .dif-ok     { color: var(--ok); }
 .dif-alerta { color: var(--warn); }
 
@@ -1268,7 +952,6 @@ body {
 
 .lista-ventas { list-style: none; margin: 0; padding: 0; }
 
-/* Cada venta es un ítem que puede desplegar su detalle debajo. */
 .venta-item {
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--border);
@@ -1280,8 +963,6 @@ body {
   gap: var(--space-3); flex-wrap: wrap;
 }
 
-/* La zona de datos es un botón que abre/cierra el detalle. Transparente,
-   para que se lea como una fila y no como un botón. */
 .venta-toggle {
   flex: 1; min-width: 0;
   display: flex; align-items: center; gap: var(--space-3);
@@ -1293,10 +974,7 @@ body {
   transition: background-color var(--t);
 }
 .venta-chevron { color: var(--text-faint); font-size: 1.1rem; line-height: 1; }
-/* Se enciende la fila entera, igual que en la lista de eventos: iluminar
-   solo el chevron obliga a descubrir que la fila se abre. El botón de
-   anular queda afuera del área encendida, que es correcto: no es parte
-   de lo que este click hace. */
+
 .venta-toggle:hover { background: var(--surface-alt); }
 .venta-toggle:hover .venta-chevron { color: var(--text); }
 
@@ -1305,21 +983,12 @@ body {
 .venta-hora { font-family: var(--font-mono); font-size: 0.82rem; color: var(--text-muted); }
 .venta-monto { font-size: 1rem; }
 
-/* Una venta anulada se atenúa: sigue en la lista (el informe la necesita)
-   pero ya no cuenta. */
 .venta-item.anulada { opacity: 0.55; }
 .venta-item.anulada .venta-monto { text-decoration: line-through; }
 .chip-anulada { border-color: var(--warn); color: var(--warn); }
 
-/* Qué equipo registró la venta (§4.17). Va con los medios de pago, en
-   el renglón chico, y más apagado todavía: es contexto y no
-   protagonista. NUNCA con color propio — en esta app solo las bandas
-   tienen tono, y un equipo con color le quitaría el significado a eso. */
-.venta-equipo { color: var(--text-faint); }
-
 /* ---------- Detalle de una venta (qué se vendió) ---------- */
 
-/* Indentado bajo la fila, alineado con el texto (no con el chevron). */
 .venta-detalle {
   list-style: none;
   margin: var(--space-3) 0 var(--space-1);
@@ -1333,17 +1002,13 @@ body {
 }
 .detalle-cant { font-family: var(--font-mono); color: var(--text-muted); white-space: nowrap; }
 .detalle-nombre { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-/* La banda va debajo del producto: sirve para los tratos, pero no es lo
-   primero que se busca al revisar una venta. */
+
 .detalle-banda { font-size: 0.76rem; color: var(--text-faint); }
 .detalle-unit { font-size: 0.76rem; color: var(--text-faint); white-space: nowrap; }
 .detalle-monto { white-space: nowrap; }
 
 /* ---------- Formulario de anulación ---------- */
 
-/* El formulario cuelga DEBAJO de la venta que se está anulando (ver
-   piezas-evento.js), así que arranca con una sangría: se lee como algo
-   que pertenece a esa fila y no como el próximo ítem de la lista. */
 .anulacion {
   margin: var(--space-3) 0 var(--space-1) var(--space-4);
   padding: var(--space-3);
@@ -1353,26 +1018,13 @@ body {
 }
 .anulacion-titulo { margin: 0 0 var(--space-1); font-weight: 600; font-size: 0.95rem; }
 
-/* La venta en sí se destaca mientras se decide qué hacer con ella: es lo
-   que hay que mirar para confirmar que es esa y no la de al lado. */
 .venta-item.anulando .venta-monto { color: var(--warn); }
 
-/* Los medios NO se estiran acá dentro. En el carrito ocupar todo el ancho
-   está bien porque la columna es angosta; en esta tarjeta, que cruza la
-   pantalla, cada botón terminaba midiendo la mitad de una pantalla para
-   decir "Efectivo". */
 .anulacion .pagos { flex-wrap: wrap; }
 .anulacion .pago { flex: 0 0 auto; min-width: 9rem; }
 
-/* Y la fila de acciones alinea al centro: Confirmar es más alto que
-   Cancelar a propósito, y sin esto el chico quedaba colgado arriba. */
 .anulacion .form-acciones { align-items: center; }
 
-/* Las dos respuestas a "¿qué pasó?". Botones altos y de dos renglones:
-   son una decisión, no un par de opciones en una fila de acciones.
-   El 0 1 —y no 1 1— es lo que les impide estirarse hasta el borde: dos
-   frases cortas en una tarjeta de 18rem se leen de un vistazo; repartidas
-   entre media pantalla cada una, hay que barrerlas. */
 .motivos { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-3) 0; }
 .motivo-opcion {
   flex: 0 1 18rem;
@@ -1383,89 +1035,24 @@ body {
   gap: 2px;
   padding: var(--space-3);
   text-align: left;
-  white-space: normal;   /* el detalle puede necesitar dos renglones */
-  /* El fondo del recuadro de anulación es el mismo que el de un .btn, así
-     que con los estilos de botón sueltos estas dos opciones se leían como
-     párrafos. Se invierte el par: fondo de tarjeta y borde marcado. */
+  white-space: normal;
+
   background: var(--surface);
   border-color: var(--border-soft);
 }
 .motivo-opcion:hover { border-color: var(--accent); }
 .motivo-titulo { font-weight: 600; }
 
-/* ============================================================
-   PANEL DE CONFIGURACIÓN — respaldos (js/vista-datos.js)
-   ============================================================ */
-
-/* Contadores de lo guardado: número grande arriba, etiqueta abajo.
-   Se acomodan solos en la fila y bajan si no caben. */
-/* Grilla y no una fila que envuelve: son siete cifras del mismo tipo, y
-   con flex cada una ocupaba el ancho de su texto ("Líneas vendidas" tres
-   veces más que "Tallas"), así que quedaban apiñadas a la izquierda y sin
-   ninguna columna en común. Con auto-fit se reparten el ancho y los
-   números caen alineados, que es lo que permite compararlos. */
-.conteos {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
-  gap: var(--space-4);
-}
-.conteo { display: flex; flex-direction: column; }
-.conteo-num { font-family: var(--font-mono); font-size: 1.5rem; font-weight: 700; }
-.conteo-label { font-size: 0.78rem; color: var(--text-muted); }
-
-/* Estado del respaldo automático: un punto de color + el detalle.
-   Mismo criterio de siempre — verde si está andando, ámbar si necesita
-   atención. */
-.auto-estado {
-  display: flex; align-items: flex-start; gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-.punto-estado {
-  width: 10px; height: 10px; border-radius: 50%;
-  margin-top: 6px; flex-shrink: 0;
-}
-.punto-ok     { background: var(--ok); }
-.punto-alerta { background: var(--warn); }
-/* Un equipo que nunca reportó: no dijo que está bien, no dijo nada. Un
-   punto verde ahí sería afirmar algo que el servidor no sabe. */
-.punto-apagado { background: var(--border-soft); }
-
-/* Lo que el servidor sabe de la cuenta, dentro del bloque de
-   Sincronización. La línea de arriba lo separa de la sesión de ESTE
-   equipo, que es local y no depende de nadie: son dos cosas distintas
-   en la misma tarjeta. */
-.bloque-servidor {
-  margin-top: var(--space-5);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border);
-}
-
-/* Respeta a quien configuro su sistema para reducir animaciones
-   (mareos, epilepsia fotosensible). Es una linea y es lo correcto. */
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
 
-
 /* ---------- La puerta (js/vista-login.js) ---------- */
 
-/* Angosta y no a todo el ancho de .app-main: es un formulario de dos
-   campos, y estirado a 1100px las etiquetas quedan a media pantalla de
-   sus casillas. El margen de arriba la baja del borde del encabezado
-   sin centrarla verticalmente — centrada, el teclado de una tablet la
-   empujaría fuera de la vista. */
 .login {
   max-width: 420px;
   margin: var(--space-6) auto 0;
 }
 
-/* En la puerta los dos campos van UNO DEBAJO DEL OTRO, aunque .form-fila
-   los pondría lado a lado si cupieran. Usuario y contraseña se tipean en
-   ese orden y con Tab; en columna, el orden de lectura y el del teclado
-   son el mismo.
-
-   align-items vuelve a 'stretch' a propósito: .form-fila lo tiene en
-   flex-end para que un botón quede alineado con el pie de un campo a su
-   lado, y en columna eso mismo empuja todo contra el borde derecho. */
 .login .form-fila { flex-direction: column; align-items: stretch; }
 .login .campo-crece { min-width: 0; }

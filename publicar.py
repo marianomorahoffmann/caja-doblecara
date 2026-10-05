@@ -1,23 +1,17 @@
 #!/usr/bin/env python3
 """
-Arma la carpeta publicar/ con exactamente lo que la app necesita para correr.
+Arma publicar/ con lo que la app necesita (Netlify lo corre en cada push).
 
     python publicar.py
 
-Por qué existe: al publicar se sube TODO lo que haya en la carpeta. Este
-script deja afuera lo que es solo de desarrollo (CLAUDE.md, .claude/) y, sobre
-todo, marca/ — los originales de la marca del colectivo, que la app no usa y
-que no tienen por qué quedar accesibles en una URL pública. De paso baja el
-peso de ~2 MB a ~400 KB.
-
-Antes de copiar verifica que todos los archivos listados en PRECACHE de sw.js
-existan de verdad. Esa comprobación evita el peor error posible de esta app:
-si un archivo del precache devuelve 404, el cache.addAll del service worker
-falla ENTERO, la instalación se cae, y la app se queda sin modo offline.
-
-No es un "build": no compila ni transforma nada. Solo copia.
+- Deja afuera lo de desarrollo y marca/ (originales de la marca).
+- Verifica que exista cada archivo del PRECACHE de sw.js: uno que falte hace
+  fallar la instalación del service worker y la app queda sin modo offline.
+- Le pone a sw.js una CACHE_VERSION con el hash del contenido: cada cambio
+  es una versión nueva, sin tener que acordarse de subirla.
 """
 
+import hashlib
 import re
 import shutil
 import sys
@@ -26,12 +20,7 @@ from pathlib import Path
 RAIZ = Path(__file__).parent
 DESTINO = RAIZ / 'publicar'
 
-# Lo que sí va. Archivos sueltos y carpetas completas.
-#
-# panel/ es el panel del operador: una página aparte del mismo sitio,
-# que NO es la app (ver panel/panel.js). Por eso está acá y no en el
-# PRECACHE de sw.js — se publica junto a todo lo demás, pero el service
-# worker la deja pasar sin tocarla.
+# panel/ se publica pero no está en el PRECACHE: no es la app.
 ARCHIVOS = ['index.html', 'manifest.webmanifest', 'sw.js', '_headers']
 CARPETAS = ['css', 'js', 'img', 'icons', 'fonts', 'panel']
 
@@ -101,6 +90,19 @@ def copiar():
     return copiados, omitidas
 
 
+def versionar():
+    """Reemplaza CACHE_VERSION en publicar/sw.js por un hash del contenido."""
+    sw = (RAIZ / 'sw.js').read_text(encoding='utf-8')
+    h = hashlib.sha256(sw.encode('utf-8'))
+    for ruta in leer_precache():
+        if ruta != '.':
+            h.update((RAIZ / ruta).read_bytes())
+    version = 'caja-doblecara-' + h.hexdigest()[:10]
+    sw = re.sub(r"const CACHE_VERSION = '[^']*'", f"const CACHE_VERSION = '{version}'", sw)
+    (DESTINO / 'sw.js').write_text(sw, encoding='utf-8')
+    return version
+
+
 def peso(carpeta):
     return sum(f.stat().st_size for f in carpeta.rglob('*') if f.is_file())
 
@@ -116,19 +118,17 @@ def main():
         print('o agrega los archivos que faltan.')
         return 1
 
-    version = re.search(r"CACHE_VERSION = '([^']+)'", (RAIZ / 'sw.js').read_text(encoding='utf-8'))
     copiados, omitidas = copiar()
+    version = versionar()
 
     print(f'Listo: {copiados} archivos en publicar/  ({peso(DESTINO) / 1024:.0f} KB)')
-    if version:
-        print(f'Version del cache: {version.group(1)}')
+    print(f'Version del cache: {version}')
 
     if omitidas:
         print('\nOmitidas por no estar usadas en el CSS:')
         for ruta in omitidas:
             print(f'  - {ruta}')
 
-    print('\nArrastra la carpeta publicar/ a https://app.netlify.com/drop')
     return 0
 
 

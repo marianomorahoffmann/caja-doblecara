@@ -1,53 +1,15 @@
-/* ============================================================
-   HASH-CLAVE.MJS — Crear una cuenta sin decirle a nadie la contraseña
-   ------------------------------------------------------------
-   Se corre así, en la carpeta del proyecto:
+/* HASH-CLAVE.MJS — crear la cuenta de un sello o del operador.
 
        node hash-clave.mjs
 
-   Pregunta de qué cuenta se trata —un SELLO, que es quien vende, o el
-   OPERADOR, que administra el servicio (§4.12)—, después el nombre, el
-   usuario y la contraseña (dos veces), y escupe el SQL listo para pegar
-   en el editor de Neon.
-
-   Las dos van juntas en un archivo y no en dos porque lo delicado es lo
-   mismo en las dos: que la contraseña se tipee acá y no salga de acá. Lo
-   único que cambia es en qué tabla entra la huella.
-
-   ------------------------------------------------------------
-   Por qué existe este archivo en vez de que alguien calcule la huella
-   por vos
-   ------------------------------------------------------------
-   Porque para calcularla hay que TIPEAR la contraseña, y la contraseña
-   de un sello no puede pasar por las manos de nadie más: ni por un chat,
-   ni por un correo, ni por el historial de comandos de una terminal.
-
-   Así que el reparto es este. La contraseña se elige y se tipea acá, en
-   esta máquina. Lo único que sale de acá es la huella, que no sirve para
-   entrar (ver servidor/clave.mjs). Eso es lo que se pega en la base.
-
-   Es la misma división que ya tiene .env: el archivo guarda la
-   credencial, el repositorio guarda el hueco donde va.
-
-   ------------------------------------------------------------
-   Lo que este archivo NO hace
-   ------------------------------------------------------------
-   No se conecta a la base y no escribe nada. Podría —la cadena está en
-   .env, ahí al lado— y a propósito no lo hace: crear una cuenta es de
-   las cosas que conviene hacer mirando, con el SQL a la vista, y no
-   confiando en que un script hizo lo que dijo.
-   ============================================================ */
+   Pide el nombre, el usuario y la contraseña (oculta, en una terminal de
+   verdad) y escupe el insert para pegar en el editor de Neon. La
+   contraseña no sale de esta máquina: lo que se guarda es su huella. No se
+   conecta a la base a propósito: crear una cuenta se hace mirando. */
 
 import { createInterface } from 'node:readline';
 import { hashear } from './servidor/clave.mjs';
 
-/* La contraseña se lee SIN mostrarla. No es paranoia de película: la
-   pantalla de quien monta la caja se ve desde el otro lado de la mesa.
-
-   Node no trae nada para esto, así que hay que ponerse en "modo crudo"
-   y leer tecla por tecla. En modo crudo el terminal deja de encargarse
-   de todo —el eco, el borrar, hasta el Ctrl+C—, y esas tres cosas hay
-   que manejarlas a mano acá abajo. */
 function preguntarOculto(texto) {
   return new Promise((resolver, rechazar) => {
     if (!process.stdin.isTTY) {
@@ -69,7 +31,7 @@ function preguntarOculto(texto) {
       switch (tecla) {
         case '\r':
         case '\n':
-        case '\u0004':                    // Ctrl+D
+        case '\u0004':
           process.stdin.setRawMode(false);
           process.stdin.pause();
           process.stdin.removeListener('data', alTeclear);
@@ -77,30 +39,23 @@ function preguntarOculto(texto) {
           resolver(clave);
           break;
 
-        // En modo crudo el terminal ya no atiende el Ctrl+C, así que si
-        // no lo hacemos nosotros no habría forma de salir.
         case '\u0003':
           process.stdout.write('\n');
           process.exit(1);
           break;
 
-        case '\u007f':                    // Backspace
+        case '\u007f':
         case '\b':
           if (clave.length > 0) {
             clave = clave.slice(0, -1);
-            // Retroceder, pisar con un espacio, retroceder otra vez.
             process.stdout.write('\b \b');
           }
           break;
 
         default:
-          /* Las flechas, F1 y compañía llegan como secuencias que
-             empiezan con Escape (\u001b). Sin este filtro terminarían
-             adentro de la contraseña, y quien la tipeó no tendría forma
-             de saberlo: en pantalla se ven asteriscos igual. */
           if (tecla.startsWith('\u001b')) break;
           for (const caracter of tecla) {
-            if (caracter < ' ') continue;   // cualquier otro control
+            if (caracter < ' ') continue;
             clave += caracter;
             process.stdout.write('*');
           }
@@ -121,12 +76,10 @@ function preguntar(texto) {
   });
 }
 
-// Escapa una comilla simple para poder meter el texto en el SQL. Es la
-// unica regla de escape de Postgres para cadenas: duplicarla.
 const comillar = (texto) => `'${String(texto).replaceAll("'", "''")}'`;
 
 async function principal() {
-  console.log('\nCrear una cuenta — SINCRONIZACION.md §4.7 y §4.12\n');
+  console.log('\nCrear una cuenta\n');
   console.log('  1  Un SELLO: la cuenta con la que se entra a una caja.');
   console.log('  2  El OPERADOR: quien administra el servicio y ve todos los sellos.\n');
 
@@ -136,13 +89,10 @@ async function principal() {
   }
   const esOperador = cual === '2';
 
-  /* El aviso va acá y no al final, porque al final ya está creada. §4.12
-     dice que esta capacidad hay que tratarla con cuidado, y la primera
-     forma de hacerlo es que quien la crea sepa qué está creando. */
   if (esOperador) {
     console.log('\n  Un operador puede entrar a CUALQUIER sello y ver todo: sus');
     console.log('  eventos, sus ventas, sus montos. Cada vez que entra a uno queda');
-    console.log('  registrado, y los sellos tienen que saber que esto existe (§4.12).\n');
+    console.log('  registrado, y los sellos tienen que saber que esto existe.\n');
   }
 
   const queEs = esOperador ? 'del operador' : 'del sello';
@@ -158,20 +108,12 @@ async function principal() {
   console.log('');
   const clave = await preguntarOculto('Contraseña                            : ');
 
-  /* Ocho es poco y no es un descuido: la cuenta la comparte un
-     colectivo y se tipea en un notebook a las once de la noche. La
-     defensa fuerte de esta app no es una regla de complejidad que
-     termina en una contraseña anotada en un papel pegado a la pantalla:
-     es que no hay registro público, que scrypt es lento y que el token
-     de dispositivo hace que esto se tipee una sola vez por equipo. */
   if (clave.length < 8) {
     return console.log('\nMuy corta. Ocho caracteres como mínimo.');
   }
 
   const otraVez = await preguntarOculto('Otra vez, para confirmar              : ');
   if (clave !== otraVez) {
-    // Vale el paso extra: un error de tipeo acá crea una cuenta a la que
-    // no puede entrar nadie, y el error recién aparece semanas después.
     return console.log('\nNo coinciden. Volvé a correrlo.');
   }
 

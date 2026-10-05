@@ -1,86 +1,42 @@
 <!DOCTYPE html>
-<!-- lang="es-CL" y no solo "es": el manifest declara el mismo locale, y
-     mantenerlos iguales evita que el navegador y la PWA instalada tengan
-     ideas distintas sobre corrector ortografico y formato de numeros. -->
 <html lang="es-CL">
 <head>
   <meta charset="UTF-8">
-  <!-- viewport: sin esto, un celular renderiza la pagina como si fuera de 980px y todo se ve diminuto -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-  <!-- theme-color pinta la barra de titulo de la ventana cuando la PWA esta instalada -->
   <meta name="theme-color" content="#0a0a0a">
-
   <title>Caja Doblecara</title>
-
-  <!-- El manifest es lo que convierte esta pagina en "instalable".
-       Sin el, Chrome nunca ofrece el boton de Instalar. -->
   <link rel="manifest" href="manifest.webmanifest">
 
-  <!-- ============================================================
-       CAPTURA TEMPRANA DEL EVENTO DE INSTALACION
-       ------------------------------------------------------------
-       Chrome dispara 'beforeinstallprompt' cuando decide que la app
-       es instalable, y NO lo repite: si nadie estaba escuchando en
-       ese instante, el evento se pierde y el boton de instalar no
-       aparece nunca.
-
-       El problema es que js/app.js es un <script type="module">, y
-       los modulos son diferidos: se ejecutan recien despues de que
-       el HTML termino de parsearse. Casi siempre alcanza, pero es
-       una carrera que no controlamos.
-
-       Este script inline es la solucion estandar: corre AHORA, antes
-       que nada, y se limita a guardar el evento en una variable.
-       Despues avisa con un evento propio, por si app.js ya estaba
-       cargado y esperando. Toda la logica real vive en app.js.
-       ============================================================ -->
+  <!-- Chrome dispara 'beforeinstallprompt' una sola vez y app.js (un módulo,
+       diferido) puede llegar tarde. Esto lo guarda apenas ocurre. -->
   <script>
     window.__eventoInstalacion = null;
     window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();   // evita el banner automatico de Chrome
+      e.preventDefault();
       window.__eventoInstalacion = e;
       window.dispatchEvent(new Event('instalacion-disponible'));
     });
   </script>
 
-  <!-- tokens.css define los colores y medidas como variables.
-       app.css los consume. Separarlos permite cambiar toda la identidad
-       visual editando un solo archivo (util para cuando llegue el manual de marca). -->
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/app.css">
-  <!-- Estilos del informe imprimible (PDF). Casi todo vive en @media print:
-       en pantalla no se ve nada, solo se activa al mandar a imprimir. -->
   <link rel="stylesheet" href="css/informe.css">
 </head>
 <body>
 
   <header class="app-header">
     <div class="brand">
-      <!-- Lockup apaisado en negativo (arte blanco sobre transparente), que es
-           la version que corresponde sobre el fondo negro de la app.
-
-           El logo va DENTRO del <h1> y su alt es el nombre de la app: asi el
-           titulo de la pagina existe para un lector de pantalla sin repetir
-           en texto lo que la imagen ya dice. -->
       <h1 class="brand-titulo">
         <img class="brand-logo" src="img/logo-apaisado.png" alt="Caja Doblecara" width="180" height="49">
       </h1>
       <p class="brand-sub">Punto de venta para eventos</p>
     </div>
 
-    <!-- La configuracion hay que tenerla a mano, pero NO es parte del
-         trabajo de vender: por eso vive acá arriba y se despliega, en vez
-         de ocupar una pestaña al mismo nivel que la caja. El diagnostico
-         de la app tambien esta ahi adentro; el semaforo permanente que
-         ocupaba esta barra se fue, porque el alto de la pantalla donde se
-         cobra vale mas que un cartel que casi siempre dice "todo bien". -->
     <div class="header-acciones">
+      <!-- El estado de la sincronización: al día, sin señal o un error. -->
+      <button class="estado-sinc" id="estado-sinc" type="button" hidden></button>
       <button class="btn-icono" id="btn-config" aria-expanded="false"
               aria-controls="panel-config" aria-label="Configuración" title="Configuración">
-        <!-- Engranaje dibujado en SVG: sin archivos externos ni fuentes de
-             iconos, para no romper el modo offline. currentColor lo hace
-             seguir el color del texto. -->
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
@@ -90,71 +46,34 @@
     </div>
   </header>
 
-  <!-- Aviso de version nueva. Aparece solo cuando hay un service worker
-       esperando para tomar el control. El porque de que sea un boton y no
-       algo automatico esta explicado en sw.js. -->
   <div class="banner" id="banner-actualizacion" role="status" hidden>
     <span class="banner-text">Hay una versión nueva de la aplicación.</span>
     <button class="btn btn-sm btn-primary" id="btn-actualizar">Actualizar ahora</button>
   </div>
 
-  <!-- Algo anda mal de verdad: el diagnostico encontro un error, o una
-       pantalla no pudo cargar sus datos. Es lo unico que interrumpe, y
-       aparece recien cuando pasa. El detalle vive en Configuración. -->
   <div class="banner banner-alerta" id="banner-error" role="alert" hidden>
     <span class="banner-text" id="banner-error-text"></span>
   </div>
 
-  <!-- Configuración: estado de la app y respaldos. Se despliega desde el
-       engranaje y la llena js/vista-datos.js. -->
   <div class="panel-desplegable" id="panel-config" hidden></div>
 
-  <!-- ============================================================
-       NAVEGACION DE FASE
-       A diferencia de antes, no es fija: la arma app.js segun en qué
-       fase del proceso estamos. Sin evento abierto no hay pestañas —
-       hay una sola cosa que hacer, que es abrir el evento.
-       ============================================================ -->
   <nav class="app-nav" id="nav-fase" aria-label="Secciones" hidden></nav>
 
   <main class="app-main" id="app-main">
-    <!-- LA PUERTA — Sin cuenta no se entra (SINCRONIZACION.md 4.9). No es
-         una fase: es la condicion para que haya alguna. Un equipo que ya
-         inicio sesion no vuelve a ver esta pantalla nunca. -->
     <section class="view" data-view="login" hidden></section>
-
-    <!-- FASE 1 — Eventos: abrir uno nuevo y revisar los anteriores. -->
     <section class="view" data-view="eventos" hidden></section>
-
-    <!-- FASE 1 — Catalogo: lo que el sello tiene, entre una tocata y la
-         otra. Es la misma vista que la pestana Inventario, sin registro:
-         sin evento abierto no hay nada que auditar. -->
     <section class="view" data-view="catalogo" hidden></section>
-
-    <!-- FASE 1b — Apertura: efectivo inicial y revisión del stock. -->
     <section class="view" data-view="apertura" hidden></section>
-
-    <!-- FASE 2 — Venta: la caja es la principal; ventas e inventario
-         son las otras dos caras de la misma fase. -->
     <section class="view" data-view="caja" hidden></section>
     <section class="view" data-view="ventas" hidden></section>
     <section class="view" data-view="inventario" hidden></section>
-
-    <!-- FASE 3 — Cierre: contar el efectivo y el inventario. -->
     <section class="view" data-view="cierre" hidden></section>
   </main>
 
-  <!-- Cierre de página: el recuadro de marca, discreto.
-       alt="" y aria-hidden porque es decorativo — la marca ya se anuncia
-       en el encabezado, y repetirla acá solo estorbaría. -->
   <footer class="app-footer">
     <img class="footer-logo" src="img/logo-recuadro.png" alt="" aria-hidden="true" width="96" height="69">
   </footer>
 
-  <!-- type="module" hace dos cosas importantes:
-       1. Permite usar import/export entre archivos JS.
-       2. El codigo se ejecuta despues de que el HTML termino de parsearse,
-          asi que no hace falta envolverlo en DOMContentLoaded. -->
   <script type="module" src="js/app.js"></script>
 </body>
 </html>
