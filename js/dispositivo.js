@@ -1,19 +1,29 @@
-/* DISPOSITIVO.JS — quién es este equipo para el servidor: un id que se
-   crea una vez y queda en config, un nombre que describe el navegador y la
-   versión de la app (el nombre del caché del service worker). */
+/* DISPOSITIVO.JS — quién es este equipo para el servidor: un id por cada
+   cuenta con la que entró (queda en config), un nombre que describe el
+   navegador y la versión de la app (el nombre del caché del service worker). */
 
 import * as db from './db.js';
 
-const CLAVE_ID = 'deviceId';
+/* El servidor ata cada id a un sello. Uno por usuario hace que volver a una
+   cuenta sea volver al mismo equipo, no sumar uno nuevo en su lista. */
+const CLAVE_IDS = 'deviceIds';
+// El id único de versiones anteriores: sirve para la cuenta a la que ya está atado.
+const CLAVE_VIEJA = 'deviceId';
 
-export async function idDeEsteEquipo() {
-  const guardado = await db.leerConfig(CLAVE_ID);
-  if (guardado) return guardado;
+const normalizar = (usuario) => String(usuario).trim().toLowerCase();
 
-  const nuevo = db.crearId();
-  await db.guardarConfig(CLAVE_ID, nuevo);
-  return nuevo;
+export async function idPara(usuario) {
+  const ids = (await db.leerConfig(CLAVE_IDS)) ?? {};
+  return ids[normalizar(usuario)] ?? (await db.leerConfig(CLAVE_VIEJA)) ?? db.crearId();
 }
+
+export async function recordar(usuario, id) {
+  const ids = (await db.leerConfig(CLAVE_IDS)) ?? {};
+  await db.guardarConfig(CLAVE_IDS, { ...ids, [normalizar(usuario)]: id });
+  if ((await db.leerConfig(CLAVE_VIEJA)) === id) await db.guardarConfig(CLAVE_VIEJA, null);
+}
+
+export const idNuevo = () => db.crearId();
 
 export function nombrePorDefecto() {
   const datos = navigator.userAgentData;
@@ -52,9 +62,9 @@ export async function versionDeLaApp() {
   }
 }
 
-export async function datosParaElServidor() {
+export async function datosParaElServidor(id) {
   return {
-    id: await idDeEsteEquipo(),
+    id,
     nombre: nombrePorDefecto(),
     plataforma: navigator.userAgentData?.platform ?? navigator.platform ?? null,
     version: await versionDeLaApp(),

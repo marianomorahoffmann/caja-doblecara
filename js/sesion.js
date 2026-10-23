@@ -27,15 +27,20 @@ export async function token() {
 }
 
 export async function entrar({ usuario, clave }) {
-  const equipo = await dispositivo.datosParaElServidor();
-
-  let respuesta;
-  try {
+  let equipo, respuesta;
+  const pedir = async (id) => {
+    equipo = await dispositivo.datosParaElServidor(id);
     respuesta = await red.pedir('/api/sesion', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ usuario, clave, dispositivo: equipo }),
     });
+  };
+
+  try {
+    await pedir(await dispositivo.idPara(usuario));
+    // 409: ese id ya es de otro sello. Para esta cuenta, este equipo es otro.
+    if (respuesta.status === 409) await pedir(dispositivo.idNuevo());
   } catch (err) {
     return red.esFalloDeRed(err)
       ? { ok: false, mensaje: 'No hay conexión con el servidor. La primera vez que entra un equipo hace falta internet.' }
@@ -47,6 +52,7 @@ export async function entrar({ usuario, clave }) {
     return { ok: false, mensaje: cuerpo?.error ?? 'No se pudo iniciar sesión.' };
   }
 
+  await dispositivo.recordar(usuario, equipo.id);
   // Lo que hubiera de otra cuenta en este equipo no se mezcla con esta.
   await db.borrarCopia();
   await db.guardarConfig(CLAVE, {
