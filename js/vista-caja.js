@@ -7,7 +7,7 @@
    (se arregla al contar). */
 
 
-import { el, formatearCLP, iconoTipo } from './ui.js';
+import { el, formatearCLP, iconoTipo, inputPesos, leerPesos } from './ui.js';
 import * as catalogo from './catalogo.js';
 import * as variantes from './variantes.js';
 import * as ventas from './ventas.js';
@@ -198,9 +198,8 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
     }
 
     const filas = ventas.PAGOS.map((p) => {
-      const input = el('input', {
-        type: 'number', class: 'input input-num', min: 0, step: 100,
-        value: estado.montosMixtos[p.valor] ?? '', placeholder: '0',
+      const input = inputPesos({
+        value: estado.montosMixtos[p.valor] ?? '',
         'aria-label': `Monto en ${p.etiqueta}`,
       });
       input.addEventListener('input', () => {
@@ -255,8 +254,8 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
   }
 
   function bloqueVuelto(total) {
-    const recibido = Number(estado.efectivoRecibido);
-    const valido = estado.efectivoRecibido !== '' && Number.isFinite(recibido);
+    const recibido = leerPesos(estado.efectivoRecibido);
+    const valido = recibido !== null;
     const vuelto = recibido - total;
 
     const etiquetaVuelto = el('span', {
@@ -264,18 +263,12 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
       text: valido ? formatearCLP(vuelto) : '—',
     });
 
-    const input = el('input', {
-      type: 'number', class: 'input input-num', min: 0, step: 100,
-      value: estado.efectivoRecibido, placeholder: '0',
-      'aria-label': 'Efectivo recibido',
-    });
+    const input = inputPesos({ value: estado.efectivoRecibido, 'aria-label': 'Efectivo recibido' });
     input.addEventListener('input', () => {
       estado.efectivoRecibido = input.value;
-      const r = Number(input.value);
-      etiquetaVuelto.textContent = (input.value !== '' && Number.isFinite(r))
-        ? formatearCLP(r - total)
-        : '—';
-      etiquetaVuelto.classList.toggle('vuelto-negativo', input.value !== '' && r < total);
+      const r = leerPesos(input.value);
+      etiquetaVuelto.textContent = r !== null ? formatearCLP(r - total) : '—';
+      etiquetaVuelto.classList.toggle('vuelto-negativo', r !== null && r < total);
     });
 
     return el('div', { class: 'vuelto' }, [
@@ -294,7 +287,7 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
   }
 
   function sumaMixtos() {
-    return ventas.PAGOS.reduce((s, p) => s + (Number(estado.montosMixtos[p.valor]) || 0), 0);
+    return ventas.PAGOS.reduce((s, p) => s + (leerPesos(estado.montosMixtos[p.valor]) ?? 0), 0);
   }
 
   function cobroValido(total) {
@@ -355,8 +348,8 @@ Si contestás que sí, la venta se registra y la diferencia aparece en el conteo
     const payments = estado.modoPago === 'simple'
       ? [{ method: estado.paymentMethod, amount: total }]
       : ventas.PAGOS
-          .map((p) => ({ method: p.valor, amount: Number(estado.montosMixtos[p.valor]) || 0 }))
-          .filter((p) => p.amount > 0);
+          .filter((p) => String(estado.montosMixtos[p.valor] ?? '').trim() !== '')
+          .map((p) => ({ method: p.valor, amount: estado.montosMixtos[p.valor] }));
 
     const turno = await turnos.turnoAbierto();
     if (!turno) {
@@ -385,8 +378,8 @@ Si contestás que sí, la venta se registra y la diferencia aparece en el conteo
 
       let texto = `Venta registrada — ${formatearCLP(total)}`;
       if (estado.modoPago === 'simple' && estado.paymentMethod === 'EFECTIVO' && estado.efectivoRecibido !== '') {
-        const vuelto = Number(estado.efectivoRecibido) - total;
-        if (Number.isFinite(vuelto) && vuelto >= 0) texto += ` · Vuelto ${formatearCLP(vuelto)}`;
+        const vuelto = (leerPesos(estado.efectivoRecibido) ?? NaN) - total;
+        if (vuelto >= 0) texto += ` · Vuelto ${formatearCLP(vuelto)}`;
       } else if (estado.modoPago === 'mixto') {
         texto += ' · ' + payments.map((p) => `${ventas.etiquetaPago(p.method)} ${formatearCLP(p.amount)}`).join(' · ');
       }

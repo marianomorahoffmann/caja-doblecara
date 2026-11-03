@@ -99,6 +99,26 @@ export function formatearCLP(monto) {
   return _clp.format(monto);
 }
 
+/* Un monto en pesos es un entero >= 0. «92.150», «$92.150» y «92150» son lo
+   mismo; «92.15», «92,5» o letras no son un monto y dan null. Con
+   type="number", «92.150» se leía como 92,15. */
+export function leerPesos(valor) {
+  if (typeof valor === 'number') return Number.isSafeInteger(valor) && valor >= 0 ? valor : null;
+  const texto = String(valor ?? '').replace(/[\s$]/g, '');
+  if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(texto)) return null;
+  const n = Number(texto.replace(/\./g, ''));
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+// El teclado numérico no tiene coma ni punto decimal: un monto no puede
+// nacer con decimales.
+export function inputPesos(props = {}) {
+  return el('input', {
+    type: 'text', inputmode: 'numeric', autocomplete: 'off',
+    class: 'input input-num', placeholder: '0', ...props,
+  });
+}
+
 // AAAA-MM-DD en hora LOCAL. toISOString es UTC, y en Chile el día cambiaría
 // a las 20:00, a mitad de la tocata.
 export function fechaLocal(fecha = new Date()) {

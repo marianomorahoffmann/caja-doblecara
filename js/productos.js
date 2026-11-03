@@ -5,7 +5,7 @@
 
 import * as db from './db.js';
 import * as operaciones from './operaciones.js';
-import { generarSlug } from './ui.js';
+import { generarSlug, leerPesos } from './ui.js';
 
 const STORE = db.STORES.PRODUCTOS;
 
@@ -58,9 +58,9 @@ function validar({ name, basePrice }) {
   const textoPrecio = String(basePrice ?? '').trim();
   if (textoPrecio === '') throw new Error('Falta el precio del producto.');
 
-  const precio = Number(textoPrecio);
-  if (!Number.isFinite(precio) || precio < 0) {
-    throw new Error('El precio debe ser un número mayor o igual a 0.');
+  const precio = leerPesos(textoPrecio);
+  if (precio === null) {
+    throw new Error('El precio va en pesos, sin decimales (ej.: 15.000).');
   }
 
   return { nombre, precio };

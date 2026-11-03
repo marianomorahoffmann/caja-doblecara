@@ -4,7 +4,7 @@
    pasado: resumen, por banda, efectivo, inventario, registro de ventas y
    bitácora. cargarEvento junta los datos y bloquesDeEvento los dibuja. */
 
-import { el, formatearCLP } from './ui.js';
+import { el, formatearCLP, inputPesos, leerPesos } from './ui.js';
 import * as ventas from './ventas.js';
 import * as movimientos from './movimientos.js';
 import * as ajustes from './ajustes.js';
@@ -380,7 +380,7 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
   function formDevolucion(venta) {
     const mixto = estado.modoDevolucion === 'mixto';
 
-    const sumaMixta = () => ventas.DEVOLUCIONES.reduce((s, p) => s + (Number(estado.montosDevolucion[p.valor]) || 0), 0);
+    const sumaMixta = () => ventas.DEVOLUCIONES.reduce((s, p) => s + (leerPesos(estado.montosDevolucion[p.valor]) ?? 0), 0);
 
     const confirmar = el('button', {
       class: 'btn btn-peligro', type: 'button', text: 'Confirmar anulación',
@@ -389,8 +389,8 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
 
         const refunds = mixto
           ? ventas.DEVOLUCIONES
-              .map((p) => ({ method: p.valor, amount: Number(estado.montosDevolucion[p.valor]) || 0 }))
-              .filter((r) => r.amount > 0)
+              .filter((p) => String(estado.montosDevolucion[p.valor] ?? '').trim() !== '')
+              .map((p) => ({ method: p.valor, amount: estado.montosDevolucion[p.valor] }))
           : [{ method: estado.metodoDevolucion, amount: venta.total }];
 
         const id = venta.id;
@@ -438,9 +438,8 @@ export function crearListaVentas({ alAnular = null, alCambiar } = {}) {
     }
 
     const filas = ventas.DEVOLUCIONES.map((p) => {
-      const input = el('input', {
-        type: 'number', class: 'input input-num', min: 0, step: 100,
-        value: estado.montosDevolucion[p.valor] ?? '', placeholder: '0',
+      const input = inputPesos({
+        value: estado.montosDevolucion[p.valor] ?? '',
         'aria-label': `Devolver en ${p.etiqueta}`,
       });
       input.addEventListener('input', () => { estado.montosDevolucion[p.valor] = input.value; refrescarFalta(); });

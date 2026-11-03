@@ -7,6 +7,7 @@
 
 
 import * as db from './db.js';
+import { leerPesos } from './ui.js';
 import * as operaciones from './operaciones.js';
 
 const { STORES } = db;
@@ -49,14 +50,14 @@ export function montoConTarjeta(venta) {
 }
 
 function normalizarPagos(payments, total) {
-  const montos = (payments ?? []).map((p) => ({ method: p.method, amount: Number(p.amount) }));
+  const montos = (payments ?? []).map((p) => ({ method: p.method, amount: leerPesos(p.amount) }));
 
   for (const p of montos) {
     if (!PAGOS.some((x) => x.valor === p.method)) {
       throw new Error('Hay un medio de pago inválido.');
     }
-    if (!Number.isFinite(p.amount) || p.amount < 0) {
-      throw new Error('Hay un monto de pago inválido.');
+    if (p.amount === null) {
+      throw new Error('Los montos van en pesos, sin decimales.');
     }
   }
 
@@ -172,14 +173,14 @@ export async function anularVenta({ saleId, reason, refunds }) {
 }
 
 function normalizarDevoluciones(refunds, total) {
-  const montos = (refunds ?? []).map((r) => ({ method: r.method, amount: Number(r.amount) }));
+  const montos = (refunds ?? []).map((r) => ({ method: r.method, amount: leerPesos(r.amount) }));
 
   for (const d of montos) {
     if (!DEVOLUCIONES.some((x) => x.valor === d.method)) {
       throw new Error(`No se puede devolver con ${etiquetaPago(d.method)}.`);
     }
-    if (!Number.isFinite(d.amount) || d.amount < 0) {
-      throw new Error('Hay un monto de devolución inválido.');
+    if (d.amount === null) {
+      throw new Error('Los montos van en pesos, sin decimales.');
     }
   }
 

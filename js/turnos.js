@@ -6,6 +6,7 @@
 
 
 import * as db from './db.js';
+import { leerPesos } from './ui.js';
 import * as catalogo from './catalogo.js';
 import * as ajustes from './ajustes.js';
 import * as operaciones from './operaciones.js';
@@ -47,9 +48,9 @@ export async function abrirTurno({
 } = {}) {
   if (await turnoAbierto()) throw new Error('Ya hay un evento abierto en la cuenta.');
 
-  const monto = Number(openingFloat);
-  if (!Number.isFinite(monto) || monto < 0) {
-    throw new Error('El efectivo inicial debe ser un número mayor o igual a 0.');
+  const monto = leerPesos(openingFloat);
+  if (monto === null) {
+    throw new Error('El efectivo inicial va en pesos, sin decimales (ej.: 20.000).');
   }
 
   const pct = cardFeePct === undefined
@@ -115,9 +116,9 @@ export async function cerrarTurno(id, { countedCash, conteoFinal = [] }) {
   if (!turno) throw new Error('El evento ya no existe.');
   if (turno.closedAt) throw new Error('El evento ya está cerrado.');
 
-  const contado = Number(countedCash);
-  if (!Number.isFinite(contado) || contado < 0) {
-    throw new Error('El efectivo contado debe ser un número mayor o igual a 0.');
+  const contado = leerPesos(countedCash);
+  if (contado === null) {
+    throw new Error('El efectivo contado va en pesos, sin decimales (ej.: 92.150).');
   }
 
   const resumen = await resumenTurno(turno);

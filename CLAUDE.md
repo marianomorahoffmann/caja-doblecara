@@ -104,6 +104,8 @@ primeras vienen de la tienda (`../pagina_merch`), pero no hay dependencia.
   (solo `POLERA`) o una sola cantidad.
 - **`SaleItem` guarda snapshots** (`productName`, `bandName`, `unitPrice`,
   `productType`): editar el catálogo no reescribe lo vendido.
+- **Todo monto es un entero en pesos.** Se escribe con `ui.inputPesos` y
+  se lee con `ui.leerPesos`, que acepta «92.150» y rechaza «92,15».
 - **`Sale.payments`** es `[{ method, amount }]` y admite medios mezclados.
 - **Anular** marca `voidedAt` y `voidReason`: `REFUND` (el cliente
   devolvió; lleva `refunds`, nunca con tarjeta) o `ERROR` (nunca pasó; queda
@@ -139,6 +141,11 @@ primeras vienen de la tienda (`../pagina_merch`), pero no hay dependencia.
   sentencia acaba de insertar. Una operación de tipo desconocido (o vieja,
   como EVENTO_CERRANDO y EVENTO_ARCHIVADO de versiones anteriores) se marca
   como aplicada para no trabar la cola.
+- **Ninguna operación traba la cuenta.** Todo valor pasa por `comoEntero`,
+  `comoFecha` o `comoPct` antes de llegar a una columna. Si una choca igual
+  con la base por su contenido (SQLSTATE 22 o 23), se aplica de a una y la
+  que no entra queda con `error_al_aplicar` (sigue en el log). Los errores de
+  red o de esquema no marcan nada: se reintenta.
 - Las filas vacías que crea una operación que llega antes que su
   contenedor (un «esqueleto») no bajan a los equipos.
 - El sello sale **siempre del token**, nunca del cuerpo. Un token de caja no

@@ -6,7 +6,7 @@
    bitácora) y la pestaña Inventario durante el evento (cada cambio pide
    motivo y queda en la bitácora del evento). */
 
-import { el, formatearCLP, iconoTipo } from './ui.js';
+import { el, formatearCLP, iconoTipo, inputPesos, leerPesos } from './ui.js';
 import * as catalogo from './catalogo.js';
 import * as bandas from './bandas.js';
 import * as productos from './productos.js';
@@ -267,10 +267,7 @@ export function montarVistaProductos(contenedor, {
       id: 'prod-nombre-activo', type: 'text', class: 'input',
       value: a.borrador.name, placeholder: 'Nombre del producto', maxlength: 80, autocomplete: 'off',
     });
-    const inputPrecio = el('input', {
-      type: 'number', class: 'input input-num', required: true,
-      value: a.borrador.basePrice, min: 0, step: 1, placeholder: 'Precio',
-    });
+    const inputPrecio = inputPesos({ required: true, value: a.borrador.basePrice, placeholder: 'Precio' });
     const cantidades = campoCantidades(a.borrador.tallas || {}, {
       tipo: a.borrador.type, obligatorio: !editando,
     });
@@ -507,7 +504,7 @@ export function montarVistaProductos(contenedor, {
 
     if (conRegistro) {
       const shiftId = evento?.id ?? null;
-      const despues = { name: datos.name.trim(), basePrice: Number(datos.basePrice), tallas: tallasDeGrilla(cantidades) };
+      const despues = { name: datos.name.trim(), basePrice: leerPesos(datos.basePrice), tallas: tallasDeGrilla(cantidades) };
       if (modo === 'editar') {
         await movimientos.registrarEdicion({ shiftId, antes, despues, bandName: banda.name, motivo });
       } else {

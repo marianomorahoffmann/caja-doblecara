@@ -17,6 +17,10 @@ const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const MAXIMO = 500;
 
+// jsonb no acepta el carácter nulo: con uno, el insert fallaba siempre y la
+// cola del equipo no avanzaba más.
+const comoJson = (x) => JSON.stringify(x, (_, v) => (typeof v === 'string' ? v.replaceAll('\0', '') : v));
+
 function revisar(op) {
   if (!op || typeof op !== 'object') return 'no es un objeto';
   if (!ES_UUID.test(String(op.id ?? ''))) return 'el id no es un UUID';
@@ -56,7 +60,7 @@ export default async (peticion) => {
         insert into operacion (id, sello_id, evento_id, device_id, tipo, payload, creada_en)
         values (
           ${op.id}, ${quien.selloId}, ${op.shiftId ?? null}, ${quien.dispositivoId},
-          ${op.tipo}, ${JSON.stringify(op.payload)}::jsonb, ${op.createdAt}
+          ${op.tipo}, ${comoJson(op.payload)}::jsonb, ${op.createdAt}
         )
         on conflict (id) do nothing
         returning id

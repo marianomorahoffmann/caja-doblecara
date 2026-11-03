@@ -2,7 +2,7 @@
    tarjeta, título y qué se lleva (las casillas de Visible del catálogo).
    La apertura no deja bitácora: se está montando el inventario. */
 
-import { el, formatearCLP } from './ui.js';
+import { el, formatearCLP, inputPesos, leerPesos } from './ui.js';
 import * as turnos from './turnos.js';
 import * as catalogo from './catalogo.js';
 import * as ajustes from './ajustes.js';
@@ -37,10 +37,7 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
   }
 
   function pintar() {
-    const input = el('input', {
-      id: 'apertura-monto', type: 'number', class: 'input input-num',
-      min: 0, step: 1000, value: estado.monto, placeholder: '0',
-    });
+    const input = inputPesos({ id: 'apertura-monto', value: estado.monto });
     input.addEventListener('input', () => { estado.monto = input.value; });
 
     const inputTitulo = el('input', {
@@ -103,9 +100,9 @@ export function montarVistaApertura(contenedor, { alAbrir, alCancelar } = {}) {
   }
 
   async function pedirConfirmacion() {
-    const monto = estado.monto === '' ? 0 : Number(estado.monto);
-    if (!Number.isFinite(monto) || monto < 0) {
-      estado.error = 'El efectivo inicial debe ser un número mayor o igual a 0.';
+    const monto = String(estado.monto).trim() === '' ? 0 : leerPesos(estado.monto);
+    if (monto === null) {
+      estado.error = 'El efectivo inicial va en pesos, sin decimales (ej.: 20.000).';
       pintar();
       return;
     }

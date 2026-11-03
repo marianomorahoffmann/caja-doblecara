@@ -10,6 +10,12 @@
    guardada y se reintenta en la próxima. /api/estado no contesta mientras
    quede algo pendiente.
 
+   Todo valor pasa por comoEntero/comoFecha/comoPct antes de llegar a una
+   columna: un 92,15 en una columna int tumbaba la tanda entera y trababa
+   la cuenta. Si aun así una operación choca con la base por su contenido,
+   se aplica de a una y la que no entra queda marcada en 'error_al_aplicar'
+   (sigue en el log) para que el resto pase.
+
    Los MOVIMIENTO son bitácora: se archivan y no tocan el stock. */
 
 import { TIPOS } from '../js/tipos-de-operacion.js';
@@ -22,7 +28,37 @@ const uuidONada = (x) => (ES_UUID.test(String(x ?? '')) ? String(x) : null);
 
 const comoTexto = (x) => (x == null ? null : String(x));
 
-const comoEntero = (x) => (Number.isFinite(Number(x)) && x !== null && x !== '' ? Math.trunc(Number(x)) : null);
+const comoEntero = (x) => {
+  if (x === null || x === undefined || x === '') return null;
+  const n = Math.round(Number(x));
+  return Number.isFinite(n) && Math.abs(n) <= 2_147_483_647 ? n : null;
+};
+
+// Fuera de 1970–9999, Postgres o el informe no la entienden.
+const comoFecha = (x) => {
+  const t = Date.parse(x ?? '');
+  return t >= 0 && t < Date.UTC(10000, 0, 1) ? new Date(t).toISOString() : null;
+};
+
+// comision_pct es numeric(5,2).
+const comoPct = (x) => {
+  const n = Number(x);
+  return x != null && x !== '' && Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n * 100) / 100 : null;
+};
+
+const limpiarItem = (i, ventaId) => ({
+  id: uuidONada(i?.id),
+  saleId: ventaId,
+  productId: uuidONada(i?.productId),
+  variantId: uuidONada(i?.variantId),
+  productName: comoTexto(i?.productName),
+  productType: comoTexto(i?.productType),
+  variantDescription: comoTexto(i?.variantDescription),
+  bandName: comoTexto(i?.bandName),
+  bandId: uuidONada(i?.bandId),
+  quantity: comoEntero(i?.quantity) ?? 0,
+  unitPrice: comoEntero(i?.unitPrice) ?? 0,
+});
 
 function sentenciasPara(sql, sello, fila) {
   const p = fila.payload ?? {};
@@ -47,8 +83,8 @@ function sentenciasPara(sql, sello, fila) {
                               efectivo_inicial, comision_pct,
                               orden_bandas, stock_apertura,
                               bandas_ocultas, productos_ocultos)
-          values (${evento}, ${sello}, ${t.title ?? null}, ${t.openedAt ?? null},
-                  ${t.openingFloat ?? null}, ${t.cardFeePct ?? null},
+          values (${evento}, ${sello}, ${comoTexto(t.title)}, ${comoFecha(t.openedAt)},
+                  ${comoEntero(t.openingFloat)}, ${comoPct(t.cardFeePct)},
                   ${JSON.stringify(t.bandOrder ?? [])}::jsonb,
                   ${JSON.stringify(t.openingStock ?? [])}::jsonb,
                   ${JSON.stringify(t.hiddenBands ?? [])}::jsonb,
@@ -71,11 +107,11 @@ function sentenciasPara(sql, sello, fila) {
         ...conEvento,
         sql`
           update evento set
-            cerrado_en       = ${p.closedAt ?? null},
-            efectivo_contado = ${p.countedCash ?? null},
-            diferencia       = ${p.difference ?? null},
+            cerrado_en       = ${comoFecha(p.closedAt) ?? new Date().toISOString()},
+            efectivo_contado = ${comoEntero(p.countedCash)},
+            diferencia       = ${comoEntero(p.difference)},
             stock_cierre     = ${JSON.stringify(p.closingStock ?? [])}::jsonb,
-            comision_pct     = coalesce(${p.cardFeePct ?? null}::numeric, comision_pct)
+            comision_pct     = coalesce(${comoPct(p.cardFeePct)}::numeric, comision_pct)
           where id = ${evento} and sello_id = ${sello}`,
       ];
     }
@@ -92,10 +128,11 @@ function sentenciasPara(sql, sello, fila) {
     }
 
     case TIPOS.EVENTO_COMISION: {
-      if (!evento || p.cardFeePct == null) return [];
+      const pct = comoPct(p.cardFeePct);
+      if (!evento || pct == null) return [];
       return [
         ...conEvento,
-        sql`update evento set comision_pct = ${p.cardFeePct}
+        sql`update evento set comision_pct = ${pct}
              where id = ${evento} and sello_id = ${sello}`,
       ];
     }
@@ -116,16 +153,17 @@ function sentenciasPara(sql, sello, fila) {
       if (!id) return [];
 
       const items = (Array.isArray(p.items) ? p.items : [])
-        .filter((i) => uuidONada(i?.id) && uuidONada(i?.saleId));
+        .map((i) => limpiarItem(i, id))
+        .filter((i) => i.id);
 
       return [
         ...conEvento,
         sql`
           insert into venta (id, sello_id, evento_id, total, pagos, creada_en,
                              anulada_en, motivo_anulacion, devoluciones)
-          values (${id}, ${sello}, ${evento}, ${Number(v.total) || 0},
-                  ${JSON.stringify(v.payments ?? [])}::jsonb, ${v.createdAt ?? null},
-                  ${v.voidedAt ?? null}, ${v.voidReason ?? null},
+          values (${id}, ${sello}, ${evento}, ${comoEntero(v.total) ?? 0},
+                  ${JSON.stringify(v.payments ?? [])}::jsonb, ${comoFecha(v.createdAt)},
+                  ${comoFecha(v.voidedAt)}, ${comoTexto(v.voidReason)},
                   ${JSON.stringify(v.refunds ?? [])}::jsonb)
           on conflict (id) do nothing`,
 
@@ -138,7 +176,7 @@ function sentenciasPara(sql, sello, fila) {
                    (i->>'productId')::uuid, (i->>'variantId')::uuid,
                    i->>'productName', i->>'productType', i->>'variantDescription',
                    i->>'bandName', (i->>'bandId')::uuid,
-                   coalesce((i->>'quantity')::int, 0), coalesce((i->>'unitPrice')::int, 0)
+                   (i->>'quantity')::int, (i->>'unitPrice')::int
               from jsonb_array_elements(${JSON.stringify(items)}::jsonb) as i
             on conflict (id) do nothing
             returning variante_id, cantidad
@@ -160,8 +198,8 @@ function sentenciasPara(sql, sello, fila) {
         sql`
           with anulada as (
             update venta set
-              anulada_en       = ${p.voidedAt ?? null},
-              motivo_anulacion = ${p.voidReason ?? null},
+              anulada_en       = ${comoFecha(p.voidedAt) ?? new Date().toISOString()},
+              motivo_anulacion = ${comoTexto(p.voidReason)},
               devoluciones     = ${JSON.stringify(p.refunds ?? [])}::jsonb
              where id = ${id} and sello_id = ${sello} and anulada_en is null
             returning id
@@ -187,9 +225,9 @@ function sentenciasPara(sql, sello, fila) {
           insert into movimiento (id, sello_id, evento_id, tipo, producto_nombre,
                                   banda_nombre, talla, desde, hasta, motivo, creado_en)
           values (${id}, ${sello}, ${evento}, ${String(m.tipo)},
-                  ${m.productName ?? null}, ${m.bandName ?? null}, ${m.talla ?? null},
+                  ${comoTexto(m.productName)}, ${comoTexto(m.bandName)}, ${comoTexto(m.talla)},
                   ${comoTexto(m.desde)}, ${comoTexto(m.hasta)},
-                  ${m.motivo ?? null}, ${m.createdAt ?? null})
+                  ${comoTexto(m.motivo)}, ${comoFecha(m.createdAt)})
           on conflict (id) do nothing`,
       ];
     }
@@ -213,8 +251,8 @@ function sentenciasPara(sql, sello, fila) {
       return [
         sql`
           insert into banda (id, sello_id, nombre, slug, activa, creada_en)
-          values (${id}, ${sello}, ${String(b.name ?? '')}, ${b.slug ?? null},
-                  ${b.active !== false}, ${b.createdAt ?? null})
+          values (${id}, ${sello}, ${String(b.name ?? '')}, ${comoTexto(b.slug)},
+                  ${b.active !== false}, ${comoFecha(b.createdAt)})
           on conflict (id) do update set
             nombre = excluded.nombre,
             slug   = excluded.slug,
@@ -238,9 +276,9 @@ function sentenciasPara(sql, sello, fila) {
         sql`
           insert into producto (id, sello_id, banda_id, nombre, slug, precio_base,
                                 tipo, activo, creado_en, actualizado_en)
-          values (${id}, ${sello}, ${banda}, ${String(pr.name ?? '')}, ${pr.slug ?? null},
-                  ${comoEntero(pr.basePrice)}, ${pr.type ?? null}, ${pr.active !== false},
-                  ${pr.createdAt ?? null}, ${pr.updatedAt ?? null})
+          values (${id}, ${sello}, ${banda}, ${String(pr.name ?? '')}, ${comoTexto(pr.slug)},
+                  ${comoEntero(pr.basePrice)}, ${comoTexto(pr.type)}, ${pr.active !== false},
+                  ${comoFecha(pr.createdAt)}, ${comoFecha(pr.updatedAt)})
           on conflict (id) do update set
             banda_id       = excluded.banda_id,
             nombre         = excluded.nombre,
@@ -259,8 +297,12 @@ function sentenciasPara(sql, sello, fila) {
       const producto = uuidONada(p.productId);
       if (!producto) return [];
 
-      const altas  = (Array.isArray(p.altas) ? p.altas : []).filter((v) => uuidONada(v?.id));
-      const deltas = (Array.isArray(p.deltas) ? p.deltas : []).filter((v) => uuidONada(v?.id));
+      const altas = (Array.isArray(p.altas) ? p.altas : [])
+        .filter((v) => uuidONada(v?.id))
+        .map((v) => ({ id: v.id, talla: comoTexto(v.talla), stock: comoEntero(v.stock) ?? 0 }));
+      const deltas = (Array.isArray(p.deltas) ? p.deltas : [])
+        .filter((v) => uuidONada(v?.id))
+        .map((v) => ({ id: v.id, delta: comoEntero(v.delta) ?? 0 }));
 
       return [
         sql`
@@ -270,7 +312,7 @@ function sentenciasPara(sql, sello, fila) {
         ...(altas.length ? [sql`
           insert into variante (id, sello_id, producto_id, talla, stock)
           select (v->>'id')::uuid, ${sello}, ${producto}, v->>'talla',
-                 coalesce((v->>'stock')::int, 0)
+                 (v->>'stock')::int
             from jsonb_array_elements(${JSON.stringify(altas)}::jsonb) as v
           on conflict (id) do nothing`] : []),
 
@@ -291,6 +333,31 @@ function sentenciasPara(sql, sello, fila) {
   }
 }
 
+// SQLSTATE 22 (dato inválido) y 23 (restricción): fallan por lo que trae la
+// operación y van a fallar siempre. Lo demás (red, esquema sin migrar) se
+// reintenta en la próxima pasada sin marcar nada.
+const esPorElDato = (err) => /^2[23]/.test(String(err?.code ?? ''));
+
+const marcarAplicadas = (sql, sello, ids) => sql`
+  update operacion set aplicada_en = now()
+   where sello_id = ${sello}
+     and id in (select x::uuid
+                  from jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb) as x)`;
+
+async function aplicarDeAUna(sql, sello, filas) {
+  for (const f of filas) {
+    try {
+      await sql.transaction([...sentenciasPara(sql, sello, f), marcarAplicadas(sql, sello, [f.id])]);
+    } catch (err) {
+      if (!esPorElDato(err)) throw err;
+      console.error(`Operación ${f.id} (${f.tipo}) del sello ${sello} no se pudo aplicar:`, err);
+      await sql`
+        update operacion set aplicada_en = now(), error_al_aplicar = ${String(err.message ?? err)}
+         where id = ${f.id} and sello_id = ${sello}`;
+    }
+  }
+}
+
 export async function aplicarPendientes(sql, sello) {
   let aplicadas = 0;
 
@@ -305,16 +372,15 @@ export async function aplicarPendientes(sql, sello) {
 
       if (filas.length === 0) return { aplicadas, quedan: 0 };
 
-      const ids = filas.map((f) => f.id);
-
-      await sql.transaction([
-        ...filas.flatMap((f) => sentenciasPara(sql, sello, f)),
-        sql`
-          update operacion set aplicada_en = now()
-           where sello_id = ${sello}
-             and id in (select x::uuid
-                          from jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb) as x)`,
-      ]);
+      try {
+        await sql.transaction([
+          ...filas.flatMap((f) => sentenciasPara(sql, sello, f)),
+          marcarAplicadas(sql, sello, filas.map((f) => f.id)),
+        ]);
+      } catch (err) {
+        if (!esPorElDato(err)) throw err;
+        await aplicarDeAUna(sql, sello, filas);
+      }
 
       aplicadas += filas.length;
       if (filas.length < POR_PASADA) return { aplicadas, quedan: 0 };

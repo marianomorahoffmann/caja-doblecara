@@ -5,7 +5,7 @@
    queda en lo contado. */
 
 
-import { el, formatearCLP } from './ui.js';
+import { el, formatearCLP, inputPesos, leerPesos } from './ui.js';
 import * as turnos from './turnos.js';
 import * as catalogo from './catalogo.js';
 import * as informe from './informe.js';
@@ -91,9 +91,8 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
     zonaRevision = el('div');
     pintarRevision();
 
-    const inputEfectivo = el('input', {
-      id: 'conteo-monto', type: 'number', class: 'input input-num input-destacado',
-      min: 0, step: 1000, value: estado.conteoMonto, placeholder: '0',
+    const inputEfectivo = inputPesos({
+      id: 'conteo-monto', class: 'input input-num input-destacado', value: estado.conteoMonto,
     });
     inputEfectivo.addEventListener('input', () => {
       estado.conteoMonto = inputEfectivo.value;
@@ -107,14 +106,17 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
     function actualizarPie() {
       const faltan = faltantes();
       const sinEfectivo = estado.conteoMonto.trim() === '';
-      btnCerrar.disabled = faltan > 0 || sinEfectivo;
+      const efectivoMal = !sinEfectivo && leerPesos(estado.conteoMonto) === null;
+      btnCerrar.disabled = faltan > 0 || sinEfectivo || efectivoMal;
       btnCerrar.textContent = 'Cerrar el evento';
       aviso.textContent = sinEfectivo
         ? 'Falta anotar el efectivo contado.'
-        : faltan > 0
+        : efectivoMal
+          ? 'El efectivo va en pesos, sin decimales (ej.: 92.150).'
+          : faltan > 0
           ? `Faltan ${faltan} ${faltan === 1 ? 'talla' : 'tallas'} por contar.`
           : 'Todo contado. Al confirmar aparecen las diferencias.';
-      aviso.className = 'ayuda' + (faltan === 0 && !sinEfectivo ? ' ayuda-ok' : '');
+      aviso.className = 'ayuda' + (faltan === 0 && !sinEfectivo && !efectivoMal ? ' ayuda-ok' : '');
     }
 
     pie.replaceChildren(aviso, btnCerrar);
