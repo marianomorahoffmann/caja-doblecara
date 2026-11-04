@@ -559,7 +559,7 @@ body {
   font-size: 1.5rem;
 }
 
-.form-acciones { display: flex; gap: var(--space-3); margin-top: var(--space-4); }
+.form-acciones { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); }
 
 .form-fila:not(:first-child) { margin-top: var(--space-4); }
 .form-fila + .ayuda { margin-top: var(--space-4); }
@@ -926,8 +926,28 @@ body {
 }
 .tabla-medios td { padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
 .tabla-medios tr:last-child td { border-bottom: none; }
-.tabla-medios .num { text-align: right; font-family: var(--font-mono); }
+.tabla-medios .num { text-align: right; font-family: var(--font-mono); white-space: nowrap; }
 .tabla-medios th.num { text-align: right; }
+.tabla-medios :is(th, td) + :is(th, td) { padding-left: var(--space-3); }
+
+/* En el celular no caben cuatro columnas de millones: cada fila pasa a ser
+   un bloque, con la etiqueta de la columna al lado de cada monto. */
+@media (max-width: 560px) {
+  .tabla-medios thead { display: none; }
+  .tabla-medios, .tabla-medios tbody, .tabla-medios tr, .tabla-medios td { display: block; }
+  .tabla-medios tr { padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+  .tabla-medios tr:last-child { border-bottom: none; }
+  .tabla-medios tr td,
+  .tabla-medios tr:last-child td { padding: 2px 0; border-bottom: none; }
+  .tabla-medios td:first-child { font-weight: 600; }
+  .tabla-medios td.num { display: flex; justify-content: space-between; gap: var(--space-3); }
+  .tabla-medios td.num::before {
+    content: attr(data-label);
+    font-family: var(--font-ui);
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+}
 .fuerte { font-weight: 600; }
 
 .linea-calculo {
@@ -1056,3 +1076,29 @@ body {
 
 .login .form-fila { flex-direction: column; align-items: stretch; }
 .login .campo-crece { min-width: 0; }
+
+/* ---------- Celular ---------- */
+
+/* Al final para ganarle a las reglas de arriba: en el celular cada píxel
+   de ancho es para los montos. */
+@media (max-width: 560px) {
+  .app-header, .app-nav, .banner, .app-main { padding-left: var(--space-4); padding-right: var(--space-4); }
+  .tarjeta, .grupo-banda, .caja-carrito { padding: var(--space-4); }
+  .brand-logo { width: 150px; }
+  .form-acciones .btn { flex: 1 1 auto; }
+  .app-nav { flex-wrap: wrap; }
+
+  .fila-stock-datos { flex-basis: 100%; }
+
+  .venta-detalle { padding-left: var(--space-3); }
+  .detalle-linea {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas: "cant nombre monto" ". unit .";
+    column-gap: var(--space-3);
+  }
+  .detalle-cant   { grid-area: cant; }
+  .detalle-nombre { grid-area: nombre; }
+  .detalle-unit   { grid-area: unit; }
+  .detalle-monto  { grid-area: monto; }
+}

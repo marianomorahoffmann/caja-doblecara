@@ -73,9 +73,9 @@ export function bloqueResumen(turno, resumen, { titulo } = {}) {
     .filter(({ m }) => m && (m.cobrado > 0 || m.devuelto > 0))
     .map(({ p, m }) => el('tr', {}, [
       el('td', { text: p.etiqueta }),
-      el('td', { class: 'num', text: formatearCLP(m.cobrado) }),
-      el('td', { class: 'num', text: m.devuelto > 0 ? '−' + formatearCLP(m.devuelto) : '—' }),
-      el('td', { class: 'num fuerte', text: formatearCLP(m.neto) }),
+      el('td', { class: 'num', dataset: { label: 'Cobrado' }, text: formatearCLP(m.cobrado) }),
+      el('td', { class: 'num', dataset: { label: 'Devuelto' }, text: m.devuelto > 0 ? '−' + formatearCLP(m.devuelto) : '—' }),
+      el('td', { class: 'num fuerte', dataset: { label: 'Neto' }, text: formatearCLP(m.neto) }),
     ]));
 
   return el('div', { class: 'tarjeta bloque' }, [
@@ -139,10 +139,10 @@ export function bloquePorBanda(resumen, { pctComision = 0, tonos = new Map() } =
       ].filter(Boolean))),
       el('tbody', {}, filas.map((b) => el('tr', {}, [
         el('td', { class: 'banda-nombre' + claseTono(tonos, b.bandName), text: b.bandName }),
-        el('td', { class: 'num', text: String(b.unidades) }),
-        el('td', { class: 'num' + (conComision ? '' : ' fuerte'), text: formatearCLP(b.total) }),
-        conComision ? el('td', { class: 'num', text: b.comision > 0 ? '−' + formatearCLP(b.comision) : '—' }) : null,
-        conComision ? el('td', { class: 'num fuerte', text: formatearCLP(b.total - b.comision) }) : null,
+        el('td', { class: 'num', dataset: { label: 'Unidades' }, text: String(b.unidades) }),
+        el('td', { class: 'num' + (conComision ? '' : ' fuerte'), dataset: { label: conComision ? 'Bruto' : 'Total' }, text: formatearCLP(b.total) }),
+        conComision ? el('td', { class: 'num', dataset: { label: `Comisión (${ajustes.formatearPorcentaje(pctComision)})` }, text: b.comision > 0 ? '−' + formatearCLP(b.comision) : '—' }) : null,
+        conComision ? el('td', { class: 'num fuerte', dataset: { label: 'A repartir' }, text: formatearCLP(b.total - b.comision) }) : null,
       ].filter(Boolean)))),
     ]),
   ]);
