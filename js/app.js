@@ -14,6 +14,7 @@ import * as sincronizar from './sincronizar.js';
 import { montarVistaLogin } from './vista-login.js';
 import { montarVistaEventos } from './vista-eventos.js';
 import { montarVistaArmado } from './vista-armado.js';
+import { montarVistaApertura } from './vista-apertura.js';
 import { montarVistaCaja } from './vista-caja.js';
 import { montarVistaVentas } from './vista-ventas.js';
 import { montarVistaProductos } from './vista-productos.js';
@@ -210,10 +211,14 @@ async function iniciar() {
     }),
     eventos: montarVistaEventos(seccion('eventos'), {
       alVerArmado: (id) => { vistas.armado.elegir(id); irA('armado'); },
+      alAbrirCaja: (id) => { vistas.apertura.elegir(id); irA('apertura'); },
       alReabrir: () => irA('caja'),
     }),
     armado: montarVistaArmado(seccion('armado'), {
-      alAbrirCaja: () => irA('caja'),
+      alVolver: () => irA('eventos'),
+    }),
+    apertura: montarVistaApertura(seccion('apertura'), {
+      alAbrir: () => irA('caja'),
       alVolver: () => irA('eventos'),
     }),
     caja: montarVistaCaja(seccion('caja'), {
@@ -261,7 +266,8 @@ async function iniciar() {
 
   /* Llegó una copia nueva de la cuenta. Si el evento se abrió o se cerró
      en otro equipo, se cambia de pantalla; si no, se refresca la actual
-     (el armado vuelve solo a la lista si su evento ya no está en armado).
+     (el armado y la apertura vuelven solos a la lista si su evento ya no
+     está en armado).
      Con el foco en un campo se espera a que salga: repintar borraría lo
      que se está tipeando. */
   let refrescoPendiente = false;
@@ -275,7 +281,7 @@ async function iniciar() {
       vistas.eventos.avisar('El evento se cerró desde otro equipo.');
       return;
     }
-    if ((actual === 'eventos' || actual === 'armado') && abierto) {
+    if (['eventos', 'armado', 'apertura'].includes(actual) && abierto) {
       irA('caja');
       return;
     }

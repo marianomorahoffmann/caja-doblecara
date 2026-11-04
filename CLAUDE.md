@@ -34,13 +34,16 @@ de la cuenta y una cola de lo que todavía no subió.**
    (esperando a que nadie esté tipeando).
 2. **Iniciar sesión.** Usuario y clave → token del equipo → sincronizar. El
    equipo queda con todos los eventos y su inventario.
-3. **Crear un evento.** Nombre, fecha y comisión de tarjeta (la última
-   usada, por defecto). Queda **en armado**; puede haber varios a la vez.
-4. **Armar.** Tocar un evento en armado lleva a su inventario: bandas,
-   productos, precios y cantidades, a mano, días antes y desde cualquier
-   equipo. Lo que se carga acá no deja bitácora.
-5. **Abrir caja.** Desde el armado, solo si la cuenta no tiene otra caja
-   abierta. Pide el efectivo inicial y saca la foto del stock.
+3. **Crear un evento.** Nombre y fecha del evento (sin fecha por
+   defecto: se crea por adelantado). Queda **en armado**; puede haber
+   varios a la vez. En la lista tiene dos botones, porque suelen ser dos
+   personas: cargar inventario y abrir caja.
+4. **Cargar inventario.** Bandas, productos, precios y cantidades, a
+   mano, días antes y desde cualquier equipo. No deja bitácora.
+5. **Abrir caja.** Solo si la cuenta no tiene otra caja abierta. Pide el
+   efectivo inicial y muestra las cantidades cargadas para revisarlas
+   contra la mesa; lo que se corrige ahí todavía es armado (sin bitácora).
+   Después saca la foto del stock.
 6. **Sumarse a una caja abierta** no es una acción: si la copia trae una
    caja abierta, la app entra directo a ella. Así se agrega una segunda
    caja.
@@ -128,7 +131,8 @@ nombres de campo de `Band`, `Product` y `ProductVariant` vienen de la tienda
   fuera de todos los totales). Solo devuelve el stock.
 - **`Shift`** tiene tres estados: **en armado** (`createdAt`, sin
   `openedAt`), **caja abierta** (`openedAt`, sin `closedAt`) y **cerrado**.
-  Al crear guarda `title`, `date` (`YYYY-MM-DD`) y `cardFeePct`. Al abrir
+  Al crear guarda `title`, `date` (`YYYY-MM-DD`) y `cardFeePct` (la última
+  usada). Al abrir
   caja: `openingFloat`, `bandOrder` (nombres de banda por unidades vendidas
   antes, congelado) y `openingStock`. Al cerrar: `closingStock`,
   `countedCash` y `difference`. Los eventos de antes del armado no tienen
@@ -143,8 +147,9 @@ nombres de campo de `Band`, `Product` y `ProductVariant` vienen de la tienda
 - **Efectivo esperado** = inicial + cobrado en efectivo (ventas que
   ocurrieron, incluidas las devueltas, nunca las `ERROR`) − devuelto en
   efectivo + entradas − salidas.
-- **Comisión de tarjeta:** costo del medio de pago, no un reparto. Se declara
-  al crear el evento, se puede corregir después, se prorratea por línea y solo
+- **Comisión de tarjeta:** costo del medio de pago, no un reparto. Parte con la
+  última usada y se fija en el detalle del evento cerrado, junto al
+  informe, que es donde importa. Se prorratea por línea y solo
   aparece en el informe. **No hay comisiones de banda**: los tratos se hacen a
   mano sobre el informe.
 - **`Movement`**: tipos ALTA, BAJA, STOCK, PRECIO y NOMBRE, con antes,
@@ -227,7 +232,7 @@ js/sincronizar.js        subir la cola y bajar la cuenta
 js/red.js · sesion.js · dispositivo.js
 js/ajustes.js · instalar.js · informe.js · diagnostico.js
 js/piezas-evento.js      la pantalla de un evento (venta y detalle)
-js/vista-*.js            login, eventos, armado, caja, ventas, productos,
+js/vista-*.js            login, eventos, armado, apertura, caja, ventas, productos,
                          cierre, datos (Configuración)
 js/app.js                arranque y router
 panel/                   el panel del operador

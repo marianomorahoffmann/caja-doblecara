@@ -1,7 +1,9 @@
 /* VISTA-EVENTOS.JS — la pantalla de inicio: crear un evento y la lista de
    los de la cuenta.
 
-   Tocar un evento en armado lleva a su inventario (vista-armado.js).
+   Un evento en armado tiene dos botones, porque suelen ser dos personas:
+   cargar el inventario (vista-armado.js) y abrir la caja
+   (vista-apertura.js).
    Tocar uno cerrado abre su detalle: el mismo resumen que se ve durante la
    venta, en solo lectura, con su informe PDF. Lo único editable de un
    evento cerrado es la comisión de tarjeta (no toca ventas ni arqueo).
@@ -15,14 +17,14 @@ import * as ventasDom from './ventas.js';
 import * as ajustes from './ajustes.js';
 import { cargarEvento, bloquesDeEvento, crearListaVentas } from './piezas-evento.js';
 
-export function montarVistaEventos(contenedor, { alVerArmado, alReabrir } = {}) {
+export function montarVistaEventos(contenedor, { alVerArmado, alAbrirCaja, alReabrir } = {}) {
   const estado = {
     viendoId: null,     // el evento cuyo detalle está abierto
     error: null,
     aviso: null,
     ocupado: false,     // guarda de re-entrada de reabrir, eliminar y la comisión
     comisionTexto: null,
-    creando: null,      // borrador { title, date, cardFeePct } del evento nuevo
+    creando: null,      // borrador { title, date } del evento nuevo
   };
 
   let lista = [];
@@ -74,8 +76,8 @@ export function montarVistaEventos(contenedor, { alVerArmado, alReabrir } = {}) 
       estado.creando ? formCrear() : el('button', {
         class: 'btn btn-primary btn-abrir-evento',
         text: 'Crear un evento',
-        onclick: async () => {
-          estado.creando = { title: '', date: '', cardFeePct: String(await ajustes.leerUltimaComision()) };
+        onclick: () => {
+          estado.creando = { title: '', date: '' };
           estado.aviso = null;
           pintar();
           contenedor.querySelector('#crear-titulo')?.focus();
@@ -114,9 +116,6 @@ export function montarVistaEventos(contenedor, { alVerArmado, alReabrir } = {}) 
           type: 'text', maxlength: 60, autocomplete: 'off', placeholder: 'Ej.: Feria de invierno',
         }, 'title'),
         campo('crear-fecha', 'Fecha del evento', { type: 'date', required: true }, 'date'),
-        campo('crear-comision', 'Comisión de tarjeta (%)', {
-          type: 'number', min: 0, max: 100, step: '0.01', inputmode: 'decimal', class: 'input input-num',
-        }, 'cardFeePct'),
       ]),
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
       el('div', { class: 'form-acciones' }, [
@@ -173,9 +172,7 @@ export function montarVistaEventos(contenedor, { alVerArmado, alReabrir } = {}) 
       ? new Date(turno.openedAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })
       : '';
     const breve = breves.get(turno.id) ?? { totalVendido: 0, nVentas: 0 };
-    const sub = armado
-      ? 'Toca para cargar el inventario o abrir la caja'
-      : `${abierto ? `Desde las ${hora}` : hora} · ${breve.nVentas} venta${breve.nVentas === 1 ? '' : 's'}`;
+    const sub = `${abierto ? `Desde las ${hora}` : hora} · ${breve.nVentas} venta${breve.nVentas === 1 ? '' : 's'}`;
 
     // El descuadre del cierre, que es lo que se busca al repasar eventos viejos.
     const dif = turno.difference;
@@ -183,18 +180,30 @@ export function montarVistaEventos(contenedor, { alVerArmado, alReabrir } = {}) 
       ? el('span', { class: 'dif-alerta', text: ` · caja ${dif > 0 ? '+' : ''}${formatearCLP(dif)}` })
       : null;
 
+    if (armado) {
+      return el('li', { class: 'evento-item evento-armado' }, [
+        bloqueFecha(d),
+        el('span', { class: 'evento-datos' }, [
+          el('span', { class: 'evento-titulo', text: turnos.tituloDe(turno) }),
+        ]),
+        el('span', { class: 'evento-botones' }, [
+          el('button', { class: 'btn btn-sm', text: 'Cargar inventario', onclick: () => alVerArmado?.(turno.id) }),
+          el('button', { class: 'btn btn-sm btn-primary', text: 'Abrir caja', onclick: () => alAbrirCaja?.(turno.id) }),
+        ]),
+      ]);
+    }
+
     return el('li', { class: 'evento-item' }, [
-      el('button', { class: 'evento-abrir', onclick: () => (armado ? alVerArmado?.(turno.id) : ver(turno.id)) }, [
+      el('button', { class: 'evento-abrir', onclick: () => ver(turno.id) }, [
         bloqueFecha(d),
         el('span', { class: 'evento-datos' }, [
           el('span', { class: 'evento-cabeza' }, [
             el('span', { class: 'evento-titulo', text: turnos.tituloDe(turno) }),
-            armado ? el('span', { class: 'chip', text: 'En armado' }) : null,
             abierto ? el('span', { class: 'chip chip-abierto', text: 'Caja abierta' }) : null,
           ].filter(Boolean)),
           el('span', { class: 'fila-sub' }, [el('span', { text: sub }), descuadre].filter(Boolean)),
         ]),
-        armado ? null : el('span', { class: 'evento-monto', text: formatearCLP(breve.totalVendido) }),
+        el('span', { class: 'evento-monto', text: formatearCLP(breve.totalVendido) }),
         el('span', { class: 'venta-chevron', 'aria-hidden': 'true', text: '›' }),
       ].filter(Boolean)),
     ]);
@@ -271,9 +280,9 @@ export function montarVistaEventos(contenedor, { alVerArmado, alReabrir } = {}) 
     });
   }
 
-  /* La comisión de tarjeta se declara al crear. Esto es para corregirla
-     después (el proveedor cambió la tasa). Sin cobros con tarjeta no hay
-     nada sobre qué aplicarla. */
+  /* La comisión de tarjeta solo importa para el informe: parte con la
+     última usada y se fija acá, antes de sacar el PDF. Sin cobros con
+     tarjeta no hay nada sobre qué aplicarla. */
   function bloqueComision(turno, resumen) {
     const cobradoTarjeta = resumen.porMedio[ventasDom.TARJETA]?.cobrado ?? 0;
     if (cobradoTarjeta === 0) return null;
