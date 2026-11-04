@@ -114,10 +114,12 @@ async function bajar(token) {
       [db.STORES.BANDAS]: datos.bandas,
       [db.STORES.PRODUCTOS]: datos.productos,
       [db.STORES.VARIANTES]: datos.variantes,
+      [db.STORES.PACKS]: datos.packs,
       [db.STORES.TURNOS]: datos.eventos,
       [db.STORES.VENTAS]: datos.ventas,
       [db.STORES.ITEMS]: datos.items,
       [db.STORES.MOVIMIENTOS]: datos.movimientos,
+      [db.STORES.CAJA]: datos.caja,
     });
     if (!reemplazada) return false;   // entró algo a la cola: la próxima
     ultimoSeq = datos.seq;

@@ -1,14 +1,16 @@
 /* VENTAS.JS — registrar una venta y anularla.
 
    Cada línea guarda snapshots (nombre, banda, precio, tipo) del momento de
-   vender. Sin stock no se bloquea: registrarVenta devuelve los faltantes y
-   la caja pregunta; con sinStock el stock puede quedar negativo. Anular no
-   borra: marca la venta y devuelve el stock. */
+   vender; las de un pack llevan su parte del precio del pack y su nombre.
+   Sin stock no se bloquea: registrarVenta devuelve los faltantes y la caja
+   pregunta; con sinStock el stock puede quedar negativo. Anular no borra:
+   marca la venta y devuelve el stock. */
 
 
 import * as db from './db.js';
 import { leerPesos } from './ui.js';
 import * as operaciones from './operaciones.js';
+import * as packs from './packs.js';
 
 const { STORES } = db;
 
@@ -76,52 +78,93 @@ export function precioDeVariante(variante, producto) {
   return variante.priceOverride ?? producto.basePrice;
 }
 
+// El carrito desarmado de a una unidad, para que los packs elijan.
+// 'buscar' devuelve { variante, producto } de un variantId.
+export function desarmar(lineas, buscar) {
+  const unidades = [];
+  for (const { variantId, cantidad } of lineas) {
+    const info = buscar(variantId);
+    if (!info) continue;
+    const precio = precioDeVariante(info.variante, info.producto);
+    for (let i = 0; i < cantidad; i++) {
+      unidades.push({ variantId, productId: info.producto.id, precio });
+    }
+  }
+  return unidades;
+}
+
+// El carrito con los packs ya aplicados: lo que muestra la caja y lo que
+// se cobra.
+export function armarCarrito(lineas, buscar, listaPacks) {
+  return packs.aplicarPacks(desarmar(lineas, buscar), listaPacks);
+}
+
 export async function registrarVenta({ lineas, payments, shiftId, sinStock = false }) {
-  const items = (lineas ?? []).filter((l) => l.cantidad > 0);
-  if (items.length === 0) throw new Error('La venta no tiene productos.');
+  const pedidas = (lineas ?? []).filter((l) => l.cantidad > 0);
+  if (pedidas.length === 0) throw new Error('La venta no tiene productos.');
 
   const saleId = db.crearId();
   const createdAt = new Date().toISOString();
 
-  const saleItems = [];
+  const info = new Map();
   const movimientos = [];
   const faltantes = [];
-  let total = 0;
 
-  for (const { variantId, cantidad } of items) {
+  for (const { variantId, cantidad } of pedidas) {
     const variante = await db.obtener(STORES.VARIANTES, variantId);
     if (!variante) throw new Error('Un producto de la venta ya no existe.');
 
     const producto = await db.obtener(STORES.PRODUCTOS, variante.productId);
-    const banda = producto ? await db.obtener(STORES.BANDAS, producto.bandId) : null;
+    if (!producto) throw new Error('Un producto de la venta ya no existe.');
+    const banda = await db.obtener(STORES.BANDAS, producto.bandId);
     const etiquetaTalla = variante.size ? `Talla ${variante.size}` : 'Única';
-    const nombre = `${producto?.name ?? 'producto'} (${etiquetaTalla})`;
+    const nombre = `${producto.name} (${etiquetaTalla})`;
 
     if (variante.stock < cantidad) {
       faltantes.push({ variantId: variante.id, nombre, quedan: variante.stock, piden: cantidad });
     }
-
-    const unitPrice = precioDeVariante(variante, producto ?? {});
-    total += unitPrice * cantidad;
-
-    saleItems.push({
-      id: db.crearId(),
-      saleId,
-      productId: variante.productId,
-      variantId: variante.id,
-      productName: producto?.name ?? 'Producto eliminado',
-      productType: producto?.type ?? null,
-      variantDescription: variante.size ? `Talla ${variante.size}` : null,
-      bandName: banda?.name ?? null,
-      bandId: banda?.id ?? null,
-      quantity: cantidad,
-      unitPrice,
-    });
-
+    info.set(variantId, { variante, producto, banda });
     movimientos.push({ variantId: variante.id, delta: -cantidad, nombre });
   }
 
   if (faltantes.length > 0 && !sinStock) return { ok: false, faltantes };
+
+  const { grupos, sueltas, total } = armarCarrito(
+    pedidas, (id) => info.get(id), await packs.listarPacksDeEvento(shiftId));
+
+  const linea = (variantId, quantity, unitPrice, packName = null) => {
+    const { variante, producto, banda } = info.get(variantId);
+    return {
+      id: db.crearId(),
+      saleId,
+      productId: producto.id,
+      variantId: variante.id,
+      productName: producto.name,
+      productType: producto.type ?? null,
+      variantDescription: variante.size ? `Talla ${variante.size}` : null,
+      bandName: banda?.name ?? null,
+      bandId: banda?.id ?? null,
+      quantity,
+      unitPrice,
+      packName,
+    };
+  };
+
+  const saleItems = [];
+
+  // Las sueltas, juntas por talla.
+  const porVariante = new Map();
+  for (const u of sueltas) porVariante.set(u.variantId, (porVariante.get(u.variantId) ?? 0) + 1);
+  for (const [variantId, cantidad] of porVariante) {
+    const { variante, producto } = info.get(variantId);
+    saleItems.push(linea(variantId, cantidad, precioDeVariante(variante, producto)));
+  }
+
+  // Cada unidad de un pack, con su parte del precio del pack.
+  for (const { pack, unidades } of grupos) {
+    const partes = packs.repartir(pack.price, unidades.map((u) => u.precio));
+    unidades.forEach((u, i) => saleItems.push(linea(u.variantId, 1, partes[i], pack.name)));
+  }
 
   const pagos = normalizarPagos(payments, total);
 

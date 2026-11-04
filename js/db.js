@@ -1,29 +1,32 @@
 /* DB.JS — la única puerta a IndexedDB.
 
-   Guarda la copia de la cuenta (catálogo, eventos, ventas, bitácora), la
+   Guarda la copia de la cuenta (eventos con su inventario, ventas,
+   bitácora, packs y movimientos de efectivo), la
    cola de operaciones sin subir y la configuración de este equipo. Toda
    escritura que deja una operación en la cola la deja en la MISMA
    transacción que el dato: o entran los dos o ninguno. */
 
 const DB_NOMBRE = 'caja-doblecara';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 
 export const STORES = {
-  BANDAS:      'bands',
+  BANDAS:      'bands',       // cada una de un evento (shiftId)
   PRODUCTOS:   'products',
   VARIANTES:   'variants',
+  PACKS:       'packs',
   TURNOS:      'shifts',      // los eventos
   VENTAS:      'sales',
   ITEMS:       'saleItems',
   MOVIMIENTOS: 'movements',   // la bitácora
+  CAJA:        'cashMovements', // efectivo que entra o sale sin ser venta
   CONFIG:      'config',      // clave/valor de este equipo: sesión, id, ajustes
   OUTBOX:      'outbox',      // la cola de operaciones sin subir
 };
 
 // La copia de la cuenta: lo que se reemplaza al sincronizar.
 export const ALMACENES_DATOS = [
-  STORES.BANDAS, STORES.PRODUCTOS, STORES.VARIANTES,
-  STORES.TURNOS, STORES.VENTAS, STORES.ITEMS, STORES.MOVIMIENTOS,
+  STORES.BANDAS, STORES.PRODUCTOS, STORES.VARIANTES, STORES.PACKS,
+  STORES.TURNOS, STORES.VENTAS, STORES.ITEMS, STORES.MOVIMIENTOS, STORES.CAJA,
 ];
 
 export function crearId() {
@@ -110,6 +113,22 @@ function migrar(db, versionVieja, tx) {
         almacen.createIndex('slug', 'slug', { unique: false });
       }
     }
+
+    case 5: {
+      // El inventario pasa a ser de cada evento. El catálogo de antes no es
+      // de ninguno: se vacía, y la próxima sincronización trae lo que hay.
+      const bandas = tx.objectStore(STORES.BANDAS);
+      bandas.createIndex('shiftId', 'shiftId', { unique: false });
+      bandas.clear();
+      tx.objectStore(STORES.PRODUCTOS).clear();
+      tx.objectStore(STORES.VARIANTES).clear();
+
+      const packs = db.createObjectStore(STORES.PACKS, { keyPath: 'id' });
+      packs.createIndex('shiftId', 'shiftId', { unique: false });
+
+      const caja = db.createObjectStore(STORES.CAJA, { keyPath: 'id' });
+      caja.createIndex('shiftId', 'shiftId', { unique: false });
+    }
   }
 }
 
@@ -187,17 +206,14 @@ export async function escribirLote(operaciones) {
   });
 }
 
+export const bandasDeTurno       = (shiftId)   => buscarPorIndice(STORES.BANDAS, 'shiftId', shiftId);
 export const productosDeBanda    = (bandId)    => buscarPorIndice(STORES.PRODUCTOS, 'bandId', bandId);
 export const variantesDeProducto = (productId) => buscarPorIndice(STORES.VARIANTES, 'productId', productId);
 export const ventasDeTurno       = (shiftId)   => buscarPorIndice(STORES.VENTAS, 'shiftId', shiftId);
 export const itemsDeVenta        = (saleId)    => buscarPorIndice(STORES.ITEMS, 'saleId', saleId);
 export const movimientosDeTurno  = (shiftId)   => buscarPorIndice(STORES.MOVIMIENTOS, 'shiftId', shiftId);
-
-// IndexedDB no indexa las claves null, así que esto no sale por índice.
-export async function movimientosSinTurno() {
-  const todos = await obtenerTodos(STORES.MOVIMIENTOS);
-  return todos.filter((m) => m.shiftId == null);
-}
+export const packsDeTurno        = (shiftId)   => buscarPorIndice(STORES.PACKS, 'shiftId', shiftId);
+export const cajaDeTurno         = (shiftId)   => buscarPorIndice(STORES.CAJA, 'shiftId', shiftId);
 
 export async function guardarConfig(clave, valor) {
   await guardar(STORES.CONFIG, { clave, valor });
