@@ -274,14 +274,15 @@ export function montarVistaProductos(contenedor, {
     const cantidades = campoCantidades(a.borrador.tallas || {}, {
       tipo: a.borrador.type, obligatorio: !editando,
     });
-    const selectorTipo = crearSelectorTipo(a.borrador.type, cantidades.cambiarTipo);
+    const selectorTipo = crearSelectorTipo(a.borrador.type, (tipo) => {
+      cantidades.cambiarTipo(tipo);
+      recordarBorrador();
+    });
     const campoMotivo = conRegistro ? inputMotivo(a.borrador.motivo ?? '') : null;
 
-    function enviar(ev) {
-      ev.preventDefault();
-      if (estado.guardando) return;
-      estado.guardando = true;
-
+    // Al día en cada tecla: una sincronización puede repintar la pantalla
+    // en cualquier momento, y el formulario se rearma desde el borrador.
+    function recordarBorrador() {
       a.borrador = {
         name: inputNombre.value,
         basePrice: inputPrecio.value,
@@ -289,12 +290,20 @@ export function montarVistaProductos(contenedor, {
         tallas: cantidades.leer(),
         motivo: campoMotivo ? campoMotivo.input.value : '',
       };
+    }
+
+    function enviar(ev) {
+      ev.preventDefault();
+      if (estado.guardando) return;
+      estado.guardando = true;
+
+      recordarBorrador();
       guardarProducto({ modo, banda, producto, datos: a.borrador })
         .catch((err) => { a.error = err.message; pintar(); contenedor.querySelector('#prod-nombre-activo')?.focus(); })
         .finally(() => { estado.guardando = false; });
     }
 
-    return el('form', { class: 'tarjeta form form-inline form-producto', onsubmit: enviar }, [
+    return el('form', { class: 'tarjeta form form-inline form-producto', onsubmit: enviar, oninput: recordarBorrador }, [
       el('div', { class: 'form-fila' }, [
         el('div', { class: 'campo campo-crece' }, [
           el('label', { for: 'prod-nombre-activo', text: 'Producto' }),
