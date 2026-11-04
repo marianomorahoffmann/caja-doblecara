@@ -381,7 +381,7 @@ Si contestás que sí, la venta se registra y la diferencia aparece en el conteo
         const vuelto = (leerPesos(estado.efectivoRecibido) ?? NaN) - total;
         if (vuelto >= 0) texto += ` · Vuelto ${formatearCLP(vuelto)}`;
       } else if (estado.modoPago === 'mixto') {
-        texto += ' · ' + payments.map((p) => `${ventas.etiquetaPago(p.method)} ${formatearCLP(p.amount)}`).join(' · ');
+        texto += ' · ' + payments.map((p) => `${ventas.etiquetaPago(p.method)} ${formatearCLP(leerPesos(p.amount))}`).join(' · ');
       }
 
       estado.carrito.clear();
