@@ -9,8 +9,8 @@ una API chica en Netlify Functions sobre Postgres (Neon).
 **La cuenta del sello es dueña de los datos. Cada notebook guarda una copia
 de la cuenta y una cola de lo que todavía no subió.**
 
-- Sin señal se puede hacer todo: vender, anular, cerrar, editar el
-  catálogo, imprimir. Eso no se negocia.
+- Sin señal se puede hacer todo: crear y armar eventos, vender, anular,
+  cerrar, editar el inventario, imprimir. Eso no se negocia.
 - Con señal, la cola sube sola y la copia se renueva sola. No hay botones
   de sincronizar, traer ni cargar.
 - Lo único que necesita internet es iniciar sesión por primera vez en un
@@ -29,39 +29,50 @@ de la cuenta y una cola de lo que todavía no subió.**
    El encabezado muestra un solo indicador: «Al día», «Sin señal · 3 sin
    subir» o, en rojo, «Error al sincronizar» si el servidor rechazó algo
    (eso es un bug que hay que arreglar, no algo que resuelve quien vende).
-   Si la copia nueva trae un evento abierto o cerrado por otro equipo, la
+   Si la copia nueva trae una caja abierta o cerrada por otro equipo, la
    app cambia de pantalla sola; si no, refresca la que se está mirando
    (esperando a que nadie esté tipeando).
 2. **Iniciar sesión.** Usuario y clave → token del equipo → sincronizar. El
-   equipo queda con el catálogo y todos los eventos.
-3. **Abrir un evento.** Solo si la cuenta no tiene uno abierto. Se declaran
-   el efectivo inicial y la comisión de tarjeta, y se marca qué bandas y
-   productos se llevan.
-4. **Sumarse a un evento en curso** no es una acción: si la copia trae un
-   evento abierto, la app entra directo a la caja. Así se agrega una
-   segunda caja.
-5. **Vender y anular.** Se escribe local y deja su operación en la cola, en
+   equipo queda con todos los eventos y su inventario.
+3. **Crear un evento.** Nombre, fecha y comisión de tarjeta (la última
+   usada, por defecto). Queda **en armado**; puede haber varios a la vez.
+4. **Armar.** Tocar un evento en armado lleva a su inventario: bandas,
+   productos, precios y cantidades, a mano, días antes y desde cualquier
+   equipo. Lo que se carga acá no deja bitácora.
+5. **Abrir caja.** Desde el armado, solo si la cuenta no tiene otra caja
+   abierta. Pide el efectivo inicial y saca la foto del stock.
+6. **Sumarse a una caja abierta** no es una acción: si la copia trae una
+   caja abierta, la app entra directo a ella. Así se agrega una segunda
+   caja.
+7. **Vender y anular.** Se escribe local y deja su operación en la cola, en
    la misma transacción. Sin stock no se bloquea: se pregunta «¿está en la
    mesa igual?» y el stock puede quedar negativo. Cualquier equipo puede
-   anular cualquier venta.
-6. **Cerrar.** Al entrar a la pantalla se sincroniza, para que el arqueo
-   incluya lo de la otra caja (sin señal, una línea lo dice y se cierra
-   igual). Conteo a ciegas del efectivo y del stock, arqueo y cierre. Las
-   otras cajas se enteran en su próxima pasada y vuelven a Eventos.
-7. **Reabrir** un evento cerrado descarta su conteo y vuelve a la caja.
-8. **Catálogo.** Se edita cuando sea, con evento o sin él. Cada cambio deja
-   su línea en la bitácora.
-9. **Eventos.** Una sola lista, la de la cuenta. Cualquier evento se abre
-   con su detalle y su informe PDF. Un evento cerrado se puede **eliminar**
-   (con confirmación): se borra del servidor con sus ventas y su bitácora,
-   y **no toca el stock**; si quedó mal, se corrige en el catálogo.
-10. **Cerrar sesión.** Solo con la cola vacía (salvo un equipo dado de
+   anular cualquier venta. Si el carrito calza con un pack, se cobra el
+   pack solo (el que más ahorra).
+8. **Editar inventario y precios** con la caja abierta: cada cambio deja su
+   línea en la bitácora del evento, con un comentario opcional. La caja no
+   edita nada.
+9. **Cerrar caja.** Al entrar a la pantalla se sincroniza, para que el
+   arqueo incluya lo de la otra caja (sin señal, una línea lo dice y se
+   cierra igual). Conteo a ciegas del efectivo y del stock, arqueo y
+   cierre. El stock no se toca: lo contado queda en el evento. Las otras
+   cajas se enteran en su próxima pasada y vuelven a Eventos.
+10. **Reabrir** la caja de un evento cerrado descarta su conteo y vuelve a
+    la caja.
+11. **Eventos.** Una sola lista: «Próximos» (en armado, por fecha) e
+    «Historial». Un evento cerrado se abre con su detalle y su informe PDF.
+    Uno en armado o cerrado se puede **eliminar** (con confirmación): se
+    borra del servidor con todo lo suyo (inventario, packs, ventas,
+    bitácora y efectivo).
+12. **Cerrar sesión.** Solo con la cola vacía (salvo un equipo dado de
     baja, cuya cola ya no puede subir: avisa que se pierde). Borra la copia
     local.
 
 **Casos raros que se aceptan sin código:** dos equipos sin señal que abren
-cada uno su evento terminan con dos eventos (se elimina el que sobra). Un
-equipo mucho rato sin señal ve stock viejo; manda lo que está en la mesa.
+caja en eventos distintos terminan con dos cajas abiertas (se cierra la que
+sobra). Si estás armando un evento y otro equipo abre una caja, la app te
+lleva a esa caja. Un equipo mucho rato sin señal ve stock viejo; manda lo
+que está en la mesa.
 
 ## Reglas de la casa
 
@@ -78,53 +89,68 @@ equipo mucho rato sin señal ve stock viejo; manda lo que está en la mesa.
    arrancar sin señal. El servidor sí puede tener (`package.json`).
 6. **Un click de más nunca son dos escrituras:** toda acción asincrónica
    apaga su botón mientras corre.
-7. **Que las diferencias se vean:** bitácora con motivo, conteo a ciegas,
-   anular marca y no borra.
+7. **Que las diferencias se vean:** bitácora de lo que cambia con la caja
+   abierta, conteo a ciegas, anular marca y no borra.
 8. **Español** en interfaz, código y comentarios. La interfaz trata de
    **tú**.
 9. **Comentarios cortos que dicen por qué**, solo donde no es obvio. Nada
    de historia («antes era…», fases, números de sección): eso vive en git.
 10. **El texto en pantalla dice qué está pasando** («3 sin subir»), no cómo
-    funciona la app. Se quedan las advertencias antes de algo irreversible.
+    funciona la app. Dos excepciones: las advertencias antes de algo
+    irreversible, y una línea que dice para qué sirve la pantalla en cuatro
+    puntos clave (armado, abrir caja, editar inventario y cerrar caja), para
+    quien no conoce la app. En ninguna otra.
 11. **La documentación es este archivo.** Commits cortos.
 
 ## Modelo de datos
 
-Entidades: `Band`, `Product`, `ProductVariant`, `Sale`, `SaleItem`,
-`Shift` (evento), `Movement` (bitácora). Los nombres de campo de las tres
-primeras vienen de la tienda (`../pagina_merch`), pero no hay dependencia.
+Entidades: `Shift` (evento), `Band`, `Product`, `ProductVariant`, `Pack`,
+`Sale`, `SaleItem`, `Movement` (bitácora) y `CashMovement` (efectivo). Los
+nombres de campo de `Band`, `Product` y `ProductVariant` vienen de la tienda
+(`../pagina_merch`), pero no hay dependencia.
 
 - **Ids con `crypto.randomUUID()`**, generados en el equipo.
-- **Archivar no es borrar:** `Band.active` y `Product.active` en `false` lo
-  sacan del catálogo y se recupera tal cual. Una banda se archiva con sus
-  productos. Lo que no tiene el campo cuenta como activo.
+- **El inventario es de cada evento.** `Band.shiftId` dice de cuál; sus
+  productos y tallas cuelgan de ella. Un evento nuevo empieza vacío. No hay
+  catálogo entre eventos: eliminar una banda o un producto lo borra con lo
+  que tiene adentro.
 - **Una talla no se borra: se deja en 0**, y en 0 queda fuera de juego (no
-  se lleva al evento ni se cuenta).
+  se cuenta al cerrar).
 - **`Product.type`** da el icono y decide si el formulario pide tallas
   (solo `POLERA`) o una sola cantidad.
 - **`SaleItem` guarda snapshots** (`productName`, `bandName`, `unitPrice`,
-  `productType`): editar el catálogo no reescribe lo vendido.
+  `productType`): editar el inventario no reescribe lo vendido.
 - **Todo monto es un entero en pesos.** Se escribe con `ui.inputPesos` y
   se lee con `ui.leerPesos`, que acepta «92.150» y rechaza «92,15».
 - **`Sale.payments`** es `[{ method, amount }]` y admite medios mezclados.
 - **Anular** marca `voidedAt` y `voidReason`: `REFUND` (el cliente
   devolvió; lleva `refunds`, nunca con tarjeta) o `ERROR` (nunca pasó; queda
   fuera de todos los totales). Solo devuelve el stock.
-- **`Shift`** guarda, al abrir: `openingFloat`, `cardFeePct`, `bandOrder`
-  (bandas por unidades vendidas antes, congelado), `hiddenBands` /
-  `hiddenProducts` (lo que no se lleva; vacío = todo) y `openingStock`. Al
-  cerrar: `closingStock`, `countedCash` y `difference`.
+- **`Shift`** tiene tres estados: **en armado** (`createdAt`, sin
+  `openedAt`), **caja abierta** (`openedAt`, sin `closedAt`) y **cerrado**.
+  Al crear guarda `title`, `date` (`YYYY-MM-DD`) y `cardFeePct`. Al abrir
+  caja: `openingFloat`, `bandOrder` (nombres de banda por unidades vendidas
+  antes, congelado) y `openingStock`. Al cerrar: `closingStock`,
+  `countedCash` y `difference`. Los eventos de antes del armado no tienen
+  `date`: vale el día en que se abrió la caja.
+- **`Pack`**: `name`, `price` e `items` (`[{ productId, cantidad }]`); «2
+  poleras por $25.000» es un pack de 2 × Polera. No tiene stock propio: se
+  vende como sus productos, cada línea con su parte del precio (en
+  proporción a los precios normales) y `packName`. Solo se aplica si ahorra.
+- **`CashMovement`**: efectivo que entra o sale sin ser venta (`sentido`
+  ENTRA o SALE, `monto`, `comentario`). No se edita ni se borra: un error se
+  corrige con otro en sentido contrario.
 - **Efectivo esperado** = inicial + cobrado en efectivo (ventas que
   ocurrieron, incluidas las devueltas, nunca las `ERROR`) − devuelto en
-  efectivo.
+  efectivo + entradas − salidas.
 - **Comisión de tarjeta:** costo del medio de pago, no un reparto. Se declara
-  al abrir, se puede corregir después, se prorratea por línea y solo
+  al crear el evento, se puede corregir después, se prorratea por línea y solo
   aparece en el informe. **No hay comisiones de banda**: los tratos se hacen a
   mano sobre el informe.
 - **`Movement`**: tipos ALTA, BAJA, STOCK, PRECIO y NOMBRE, con antes,
-  después, motivo y snapshots de nombres. `shiftId` es opcional (cambios
-  fuera de un evento). La apertura no registra: ahí se está montando el
-  inventario.
+  después, comentario opcional (el campo se llama `motivo`) y snapshots de
+  nombres. Solo con la caja abierta: el armado no registra, ahí se está
+  montando el inventario.
 - **Locales del equipo:** `outbox` (la cola, clave autoincremental para
   conservar el orden) y `config` (token, id del equipo, última comisión
   usada). Ninguno baja ni se reemplaza al sincronizar.
@@ -139,15 +165,18 @@ primeras vienen de la tienda (`../pagina_merch`), pero no hay dependencia.
   `seq`. Aplicar dos veces da lo mismo que una: los inserts van por id con
   `ON CONFLICT DO NOTHING`, y el stock solo se mueve por las líneas que la
   sentencia acaba de insertar. Una operación de tipo desconocido (o vieja,
-  como EVENTO_CERRANDO y EVENTO_ARCHIVADO de versiones anteriores) se marca
+  como EVENTO_CERRANDO, EVENTO_ARCHIVADO y EVENTO_VISIBLES) se marca
   como aplicada para no trabar la cola.
 - **Ninguna operación traba la cuenta.** Todo valor pasa por `comoEntero`,
-  `comoFecha` o `comoPct` antes de llegar a una columna. Si una choca igual
+  `comoFecha`, `comoDia` o `comoPct` antes de llegar a una columna. Si una choca igual
   con la base por su contenido (SQLSTATE 22 o 23), se aplica de a una y la
   que no entra queda con `error_al_aplicar` (sigue en el log). Los errores de
   red o de esquema no marcan nada: se reintenta.
 - Las filas vacías que crea una operación que llega antes que su
-  contenedor (un «esqueleto») no bajan a los equipos.
+  contenedor (un «esqueleto») no bajan a los equipos, ni lo que cuelga de
+  un evento esqueleto. Una banda sin evento (de un equipo sin actualizar)
+  tampoco baja.
+- Eliminar un evento, una banda o un producto borra lo suyo en cascada.
 - El sello sale **siempre del token**, nunca del cuerpo. Un token de caja no
   vence; la sesión del operador vence a los 30 días.
 - Los tipos de operación viven en `js/tipos-de-operacion.js`, que no importa
@@ -163,7 +192,7 @@ primeras vienen de la tienda (`../pagina_merch`), pero no hay dependencia.
 - **Verde, ámbar y rojo plenos significan estado** y nada más los usa. Las
   versiones `-dim` son direcciones (ALTA/BAJA), no alarmas.
 - **Solo las bandas tienen tono propio** (`--banda-1..6`), repartido por
-  orden de creación (archivadas incluidas) y buscado por nombre. La clase
+  orden de creación dentro del evento y buscado por nombre. La clase
   `tono-N` define `--tono`.
 - **Todo color y medida vive en `css/tokens.css`**; ningún otro archivo
   escribe un color literal.
@@ -186,8 +215,10 @@ index.html, manifest.webmanifest, sw.js   la PWA (sw.js: cache-first salvo /api/
 css/tokens.css · app.css · informe.css
 js/db.js                 IndexedDB: esquema, migraciones y transacciones
 js/ui.js                 el(), formatearCLP(), fechaLocal(), iconos
-js/bandas.js · productos.js · variantes.js · catalogo.js   el catálogo
-js/turnos.js             eventos: apertura, resumen, arqueo, cierre
+js/bandas.js · productos.js · variantes.js · catalogo.js   el inventario de un evento
+js/packs.js              las promos y cómo se aplican al carrito
+js/efectivo.js           efectivo que entra o sale sin ser venta
+js/turnos.js             eventos: crear, abrir caja, resumen, arqueo, cierre
 js/ventas.js             venta atómica y anulación
 js/movimientos.js        la bitácora
 js/operaciones.js        escribir en la cola
@@ -249,7 +280,9 @@ node servidor-local.mjs      # la app + la API en http://localhost:8080, contra 
   mitad de una tocata).
 - **SQL antes que código.** Los archivos de `sql/` se corren a mano en el
   editor de Neon, en orden, **en las dos ramas** (producción y `dev`), antes
-  de publicar el código que los usa. Son idempotentes.
+  de publicar el código que los usa. Son idempotentes. En producción, solo
+  lo que ya está en `main`: el SQL de una rama se prueba en `dev`.
+  **`sql/10` borra el catálogo de antes** (las bandas sin evento).
 - **Verificar:** `curl -s https://cajadoblecara.netlify.app/api/salud`
   (dice entorno, deploy y si la base responde) y
   `curl -s https://cajadoblecara.netlify.app/sw.js | grep CACHE_VERSION`.
@@ -265,11 +298,9 @@ node servidor-local.mjs      # la app + la API en http://localhost:8080, contra 
 
 ## Para después
 
-- **Movimientos de efectivo.** Comprar hielo o pagarle a alguien hoy aparece
-  al cerrar como una diferencia sin explicación. Un registro con monto,
-  dirección y motivo, y el arqueo lo muestra desglosado.
-- **Precio desde la caja.** Tocar el precio de un producto en la caja y
-  elegir «solo esta venta» (cambia la línea del carrito) o «el resto del
-  evento» (cambia el catálogo y deja su línea en la bitácora). Para una
-  promo, la línea del carrito deja editar el unitario o el total. Falta
-  decidir si el descuento puede ir sobre el total del carrito.
+- **Packs en pantalla.** Los datos, el servidor y la aplicación automática
+  ya están; faltan crearlos en «Editar inventario y precios», su botón en la
+  caja, mostrarlos en el carrito y el reparto entre bandas en el informe.
+- **Movimientos de efectivo en pantalla.** Los datos y el arqueo ya los
+  cuentan; falta dónde registrarlos con la caja abierta y el desglose al
+  cerrar.
