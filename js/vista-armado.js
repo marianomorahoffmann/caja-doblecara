@@ -125,7 +125,7 @@ export function montarVistaArmado(contenedor, { alAbrirCaja, alVolver } = {}) {
     }, [
       el('div', { class: 'form-fila' }, [
         campo('armado-titulo', 'Nombre del evento', { type: 'text', maxlength: 60, autocomplete: 'off' }, 'title'),
-        campo('armado-fecha', 'Fecha', { type: 'date', required: true }, 'date'),
+        campo('armado-fecha', 'Fecha del evento', { type: 'date', required: true }, 'date'),
         campo('armado-comision', 'Comisión de tarjeta (%)', {
           type: 'number', min: 0, max: 100, step: '0.01', inputmode: 'decimal', class: 'input input-num',
         }, 'cardFeePct'),

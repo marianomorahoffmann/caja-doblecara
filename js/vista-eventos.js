@@ -75,7 +75,7 @@ export function montarVistaEventos(contenedor, { alVerArmado, alReabrir } = {}) 
         class: 'btn btn-primary btn-abrir-evento',
         text: 'Crear un evento',
         onclick: async () => {
-          estado.creando = { title: '', date: turnos.hoyISO(), cardFeePct: String(await ajustes.leerUltimaComision()) };
+          estado.creando = { title: '', date: '', cardFeePct: String(await ajustes.leerUltimaComision()) };
           estado.aviso = null;
           pintar();
           contenedor.querySelector('#crear-titulo')?.focus();
@@ -113,7 +113,7 @@ export function montarVistaEventos(contenedor, { alVerArmado, alReabrir } = {}) 
         campo('crear-titulo', 'Nombre del evento', {
           type: 'text', maxlength: 60, autocomplete: 'off', placeholder: 'Ej.: Feria de invierno',
         }, 'title'),
-        campo('crear-fecha', 'Fecha', { type: 'date', required: true }, 'date'),
+        campo('crear-fecha', 'Fecha del evento', { type: 'date', required: true }, 'date'),
         campo('crear-comision', 'Comisión de tarjeta (%)', {
           type: 'number', min: 0, max: 100, step: '0.01', inputmode: 'decimal', class: 'input input-num',
         }, 'cardFeePct'),
