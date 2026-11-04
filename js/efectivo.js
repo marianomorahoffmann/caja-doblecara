@@ -6,6 +6,7 @@
 
 import * as db from './db.js';
 import * as operaciones from './operaciones.js';
+import { leerPesos } from './ui.js';
 
 export const SENTIDOS = [
   { valor: 'SALE',  etiqueta: 'Sale de la caja' },
@@ -16,10 +17,9 @@ export async function registrar({ shiftId, sentido, monto, comentario = '' }) {
   if (!shiftId) throw new Error('No hay una caja abierta.');
   if (!SENTIDOS.some((s) => s.valor === sentido)) throw new Error('Falta indicar si entra o sale.');
 
-  const texto = String(monto ?? '').trim();
-  const valor = Number(texto);
-  if (texto === '' || !Number.isInteger(valor) || valor <= 0) {
-    throw new Error('El monto debe ser un número entero mayor que 0.');
+  const valor = leerPesos(monto);
+  if (!valor) {
+    throw new Error('El monto va en pesos, sin decimales (ej.: 5.000).');
   }
 
   const movimiento = {

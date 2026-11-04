@@ -1,7 +1,8 @@
-/* VISTA-EVENTOS.JS — la pantalla de inicio: abrir un evento y la lista de
+/* VISTA-EVENTOS.JS — la pantalla de inicio: crear un evento y la lista de
    los de la cuenta.
 
-   Tocar un evento abre su detalle: el mismo resumen que se ve durante la
+   Tocar un evento en armado lleva a su inventario (vista-armado.js).
+   Tocar uno cerrado abre su detalle: el mismo resumen que se ve durante la
    venta, en solo lectura, con su informe PDF. Lo único editable de un
    evento cerrado es la comisión de tarjeta (no toca ventas ni arqueo).
    Un evento cerrado también se puede reabrir o eliminar. */
@@ -14,13 +15,14 @@ import * as ventasDom from './ventas.js';
 import * as ajustes from './ajustes.js';
 import { cargarEvento, bloquesDeEvento, crearListaVentas } from './piezas-evento.js';
 
-export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}) {
+export function montarVistaEventos(contenedor, { alVerArmado, alReabrir } = {}) {
   const estado = {
     viendoId: null,     // el evento cuyo detalle está abierto
     error: null,
     aviso: null,
     ocupado: false,     // guarda de re-entrada de reabrir, eliminar y la comisión
     comisionTexto: null,
+    creando: null,      // borrador { title, date, cardFeePct } del evento nuevo
   };
 
   let lista = [];
@@ -69,13 +71,59 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
       el('div', { class: 'seccion-encabezado' }, [el('h2', { text: 'Eventos' })]),
       estado.aviso ? el('p', { class: 'ayuda ayuda-ok', role: 'status', text: estado.aviso }) : null,
       llamadaInstalar(),
-      el('button', {
+      estado.creando ? formCrear() : el('button', {
         class: 'btn btn-primary btn-abrir-evento',
-        text: 'Abrir un evento',
-        onclick: () => alIrAApertura?.(),
+        text: 'Crear un evento',
+        onclick: async () => {
+          estado.creando = { title: '', date: turnos.hoyISO(), cardFeePct: String(await ajustes.leerUltimaComision()) };
+          estado.aviso = null;
+          pintar();
+          contenedor.querySelector('#crear-titulo')?.focus();
+        },
       }),
-      listaEventos(),
+      ...listaEventos(),
     ];
+  }
+
+  function formCrear() {
+    const b = estado.creando;
+    const campo = (id, etiqueta, attrs, clave) => {
+      const input = el('input', { id, class: 'input', value: b[clave], ...attrs });
+      input.addEventListener('input', () => { b[clave] = input.value; });
+      return el('div', { class: attrs.type === 'text' ? 'campo campo-crece' : 'campo' }, [
+        el('label', { for: id, text: etiqueta }), input,
+      ]);
+    };
+
+    return el('form', {
+      class: 'tarjeta form',
+      onsubmit: (ev) => {
+        ev.preventDefault();
+        if (estado.ocupado) return;
+        estado.ocupado = true;
+        estado.error = null;
+        turnos.crearEvento(b)
+          .then((turno) => { estado.creando = null; alVerArmado?.(turno.id); })
+          .catch((err) => { estado.error = err.message; pintar(); })
+          .finally(() => { estado.ocupado = false; });
+      },
+    }, [
+      el('h3', { class: 'form-titulo', text: 'Crear un evento' }),
+      el('div', { class: 'form-fila' }, [
+        campo('crear-titulo', 'Nombre del evento', {
+          type: 'text', maxlength: 60, autocomplete: 'off', placeholder: 'Ej.: Feria de invierno',
+        }, 'title'),
+        campo('crear-fecha', 'Fecha', { type: 'date', required: true }, 'date'),
+        campo('crear-comision', 'Comisión de tarjeta (%)', {
+          type: 'number', min: 0, max: 100, step: '0.01', inputmode: 'decimal', class: 'input input-num',
+        }, 'cardFeePct'),
+      ]),
+      estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
+      el('div', { class: 'form-acciones' }, [
+        el('button', { type: 'submit', class: 'btn btn-primary', text: 'Crear y cargar el inventario', disabled: estado.ocupado || null }),
+        el('button', { type: 'button', class: 'btn', text: 'Cancelar', onclick: () => { estado.creando = null; estado.error = null; pintar(); } }),
+      ]),
+    ].filter(Boolean));
   }
 
   // Instalar se hace una vez, con señal, antes del evento.
@@ -89,17 +137,21 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
     ]);
   }
 
+  // Lo que viene (en armado) arriba; la caja abierta y lo cerrado abajo.
   function listaEventos() {
     if (lista.length === 0) {
-      return el('p', { class: 'vacio', text: 'Todavía no hay eventos. Abre el primero acá arriba.' });
+      return [el('p', { class: 'vacio', text: 'Todavía no hay eventos. Crea el primero acá arriba.' })];
     }
-    return el('div', { class: 'tarjeta bloque' }, [
+    const proximos = lista.filter(turnos.estaArmado);
+    const pasados = lista.filter((t) => !turnos.estaArmado(t));
+    const grupo = (titulo, filas) => (filas.length === 0 ? null : el('div', { class: 'tarjeta bloque' }, [
       el('div', { class: 'bloque-cabecera' }, [
-        el('h3', { class: 'form-titulo', text: 'Historial' }),
-        el('span', { class: 'chip', text: `${lista.length} evento${lista.length === 1 ? '' : 's'}` }),
+        el('h3', { class: 'form-titulo', text: titulo }),
+        el('span', { class: 'chip', text: `${filas.length} evento${filas.length === 1 ? '' : 's'}` }),
       ]),
-      el('ul', { class: 'lista-eventos' }, lista.map(filaEvento)),
-    ]);
+      el('ul', { class: 'lista-eventos' }, filas.map(filaEvento)),
+    ]));
+    return [grupo('Próximos', proximos), grupo('Historial', pasados)].filter(Boolean);
   }
 
   // El año solo aparece cuando no es el actual: así avisa que es de otra temporada.
@@ -114,11 +166,16 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
   }
 
   function filaEvento(turno) {
-    const d = new Date(turno.openedAt);
-    const hora = d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+    const d = turnos.fechaDe(turno);
+    const armado = turnos.estaArmado(turno);
     const abierto = turnos.estaAbierto(turno);
+    const hora = turno.openedAt
+      ? new Date(turno.openedAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })
+      : '';
     const breve = breves.get(turno.id) ?? { totalVendido: 0, nVentas: 0 };
-    const sub = `${abierto ? `Desde las ${hora}` : hora} · ${breve.nVentas} venta${breve.nVentas === 1 ? '' : 's'}`;
+    const sub = armado
+      ? 'Toca para cargar el inventario o abrir la caja'
+      : `${abierto ? `Desde las ${hora}` : hora} · ${breve.nVentas} venta${breve.nVentas === 1 ? '' : 's'}`;
 
     // El descuadre del cierre, que es lo que se busca al repasar eventos viejos.
     const dif = turno.difference;
@@ -127,18 +184,19 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
       : null;
 
     return el('li', { class: 'evento-item' }, [
-      el('button', { class: 'evento-abrir', onclick: () => ver(turno.id) }, [
+      el('button', { class: 'evento-abrir', onclick: () => (armado ? alVerArmado?.(turno.id) : ver(turno.id)) }, [
         bloqueFecha(d),
         el('span', { class: 'evento-datos' }, [
           el('span', { class: 'evento-cabeza' }, [
             el('span', { class: 'evento-titulo', text: turnos.tituloDe(turno) }),
-            abierto ? el('span', { class: 'chip chip-abierto', text: 'Abierto' }) : null,
+            armado ? el('span', { class: 'chip', text: 'En armado' }) : null,
+            abierto ? el('span', { class: 'chip chip-abierto', text: 'Caja abierta' }) : null,
           ].filter(Boolean)),
           el('span', { class: 'fila-sub' }, [el('span', { text: sub }), descuadre].filter(Boolean)),
         ]),
-        el('span', { class: 'evento-monto', text: formatearCLP(breve.totalVendido) }),
+        armado ? null : el('span', { class: 'evento-monto', text: formatearCLP(breve.totalVendido) }),
         el('span', { class: 'venta-chevron', 'aria-hidden': 'true', text: '›' }),
-      ]),
+      ].filter(Boolean)),
     ]);
   }
 
@@ -146,7 +204,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
 
   function vistaDetalle() {
     const { turno, resumen } = detalle;
-    const fecha = new Date(turno.openedAt).toLocaleDateString('es-CL', { day: '2-digit', month: 'long', year: 'numeric' });
+    const fecha = turnos.fechaDe(turno).toLocaleDateString('es-CL', { day: '2-digit', month: 'long', year: 'numeric' });
     const cerrado = !turnos.estaAbierto(turno);
 
     return [
@@ -157,7 +215,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
         }),
         el('div', { class: 'detalle-titulo' }, [
           el('h2', { text: turnos.tituloDe(turno) }),
-          cerrado ? null : el('span', { class: 'chip chip-abierto', text: 'Abierto' }),
+          cerrado ? null : el('span', { class: 'chip chip-abierto', text: 'Caja abierta' }),
         ].filter(Boolean)),
         el('p', { class: 'fila-sub', text: fecha }),
         el('div', { class: 'form-acciones' }, [
@@ -165,7 +223,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
             class: 'btn btn-primary', text: 'Informe (PDF)',
             onclick: () => informe.abrirInformeDeEvento(turno).catch((err) => { estado.error = err.message; pintar(); }),
           }),
-          cerrado ? el('button', { class: 'btn', text: 'Reabrir evento', disabled: estado.ocupado || null, onclick: () => reabrir(turno) }) : null,
+          cerrado ? el('button', { class: 'btn', text: 'Reabrir caja', disabled: estado.ocupado || null, onclick: () => reabrir(turno) }) : null,
           cerrado ? el('button', { class: 'btn', text: 'Eliminar', disabled: estado.ocupado || null, onclick: () => eliminar(turno) }) : null,
         ].filter(Boolean)),
       ]),
@@ -196,7 +254,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
   }
 
   function reabrir(turno) {
-    if (!window.confirm('Vas a reabrir este evento para seguir vendiendo. Se descarta el conteo del cierre: se vuelve a contar al cerrar de nuevo. ¿Continuar?')) return;
+    if (!window.confirm('Vas a reabrir la caja de este evento para seguir vendiendo. Se descarta el conteo del cierre: se vuelve a contar al cerrar de nuevo. ¿Continuar?')) return;
     ocupado(async () => {
       await turnos.reabrirTurno(turno.id);
       estado.viendoId = null;
@@ -205,7 +263,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
   }
 
   function eliminar(turno) {
-    if (!window.confirm(`Vas a eliminar «${turnos.tituloDe(turno)}» con todas sus ventas, en todos los equipos. No se puede deshacer.\n\nEl stock no cambia. ¿Eliminar?`)) return;
+    if (!window.confirm(`Vas a eliminar «${turnos.tituloDe(turno)}» con sus ventas y su inventario, en todos los equipos. No se puede deshacer. ¿Eliminar?`)) return;
     ocupado(async () => {
       await turnos.eliminarTurno(turno.id);
       estado.viendoId = null;
@@ -213,7 +271,7 @@ export function montarVistaEventos(contenedor, { alIrAApertura, alReabrir } = {}
     });
   }
 
-  /* La comisión de tarjeta se declara al abrir. Esto es para corregirla
+  /* La comisión de tarjeta se declara al crear. Esto es para corregirla
      después (el proveedor cambió la tasa). Sin cobros con tarjeta no hay
      nada sobre qué aplicarla. */
   function bloqueComision(turno, resumen) {

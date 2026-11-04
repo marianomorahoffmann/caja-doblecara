@@ -40,7 +40,7 @@ const PRECACHE = [
   'js/ui.js',
   'js/variantes.js',
   'js/ventas.js',
-  'js/vista-apertura.js',
+  'js/vista-armado.js',
   'js/vista-caja.js',
   'js/vista-cierre.js',
   'js/vista-datos.js',

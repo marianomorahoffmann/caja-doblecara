@@ -609,6 +609,11 @@ body {
 }
 
 .ayuda { margin: 0; font-size: 0.8rem; color: var(--text-faint); }
+/* La línea que dice para qué sirve una pantalla, bajo su título. */
+.ayuda-pantalla { margin: calc(-1 * var(--space-2)) 0 var(--space-5); font-size: 0.9rem; color: var(--text-muted); }
+.caja-pie { margin-top: var(--space-5); text-align: center; }
+.armado-pie { margin-top: var(--space-5); }
+.caja-pie .enlace-toggle { margin: 0; }
 
 .btn-agregar {
   border-style: dashed;

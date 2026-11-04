@@ -13,7 +13,7 @@ import * as sincronizar from './sincronizar.js';
 
 import { montarVistaLogin } from './vista-login.js';
 import { montarVistaEventos } from './vista-eventos.js';
-import { montarVistaApertura } from './vista-apertura.js';
+import { montarVistaArmado } from './vista-armado.js';
 import { montarVistaCaja } from './vista-caja.js';
 import { montarVistaVentas } from './vista-ventas.js';
 import { montarVistaProductos } from './vista-productos.js';
@@ -137,12 +137,11 @@ function pintarIndicador(conSesion) {
 
 /* ---------- Router ---------- */
 
-// Las pestañas: sin evento abierto, Eventos y Catálogo; con evento, las de
-// la venta y el botón de cerrar. La apertura y el cierre no llevan pestañas.
+// Las pestañas solo existen con la caja abierta: las de la venta y el botón
+// de cerrar. Fuera de un evento está solo la lista.
 const GRUPOS = [
-  { pestanas: [['eventos', 'Eventos'], ['catalogo', 'Catálogo']] },
   {
-    pestanas: [['caja', 'Caja'], ['ventas', 'Ventas'], ['inventario', 'Inventario']],
+    pestanas: [['caja', 'Caja'], ['ventas', 'Historial'], ['inventario', 'Editar inventario y precios']],
     cerrar: true,
   },
 ];
@@ -186,7 +185,7 @@ function crearRouter(vistas) {
       }),
       ...(grupo.cerrar ? [
         el('span', { class: 'nav-espaciador' }),
-        el('button', { class: 'btn btn-sm nav-cerrar', text: 'Cerrar evento', onclick: () => mostrar('cierre') }),
+        el('button', { class: 'btn btn-sm nav-cerrar', text: 'Cerrar caja', onclick: () => mostrar('cierre') }),
       ] : []),
     );
   }
@@ -210,19 +209,22 @@ async function iniciar() {
       },
     }),
     eventos: montarVistaEventos(seccion('eventos'), {
-      alIrAApertura: () => irA('apertura'),
+      alVerArmado: (id) => { vistas.armado.elegir(id); irA('armado'); },
       alReabrir: () => irA('caja'),
     }),
-    catalogo: montarVistaProductos(seccion('catalogo'), {
-      titulo: 'Catálogo', conArchivo: true, conRegistro: true,
+    armado: montarVistaArmado(seccion('armado'), {
+      alAbrirCaja: () => irA('caja'),
+      alVolver: () => irA('eventos'),
     }),
-    apertura: montarVistaApertura(seccion('apertura'), {
-      alAbrir: () => irA('caja'),
-      alCancelar: () => irA('eventos'),
+    caja: montarVistaCaja(seccion('caja'), {
+      alFaltarEvento: () => irA('eventos'),
+      alEditarInventario: () => irA('inventario'),
     }),
-    caja: montarVistaCaja(seccion('caja'), { alFaltarEvento: () => irA('apertura') }),
     ventas: montarVistaVentas(seccion('ventas')),
-    inventario: montarVistaProductos(seccion('inventario'), { conRegistro: true }),
+    inventario: montarVistaProductos(seccion('inventario'), {
+      eventoActual: turnos.turnoAbierto,
+      ayuda: 'Aquí cambias lo que hay en la mesa y sus precios: si alguien se llevó una polera, si llegó más merch, si un precio estaba mal o si quieres armar una promo. Cada cambio queda anotado con su hora.',
+    }),
     cierre: montarVistaCierre(seccion('cierre'), {
       alCerrar: () => irA('eventos'),
       alCancelar: () => irA('caja'),
@@ -258,7 +260,8 @@ async function iniciar() {
   sincronizar.alCambiar(() => pintarIndicador(conSesion));
 
   /* Llegó una copia nueva de la cuenta. Si el evento se abrió o se cerró
-     en otro equipo, se cambia de pantalla; si no, se refresca la actual.
+     en otro equipo, se cambia de pantalla; si no, se refresca la actual
+     (el armado vuelve solo a la lista si su evento ya no está en armado).
      Con el foco en un campo se espera a que salga: repintar borraría lo
      que se está tipeando. */
   let refrescoPendiente = false;
@@ -272,7 +275,7 @@ async function iniciar() {
       vistas.eventos.avisar('El evento se cerró desde otro equipo.');
       return;
     }
-    if ((actual === 'eventos' || actual === 'apertura') && abierto) {
+    if ((actual === 'eventos' || actual === 'armado') && abierto) {
       irA('caja');
       return;
     }

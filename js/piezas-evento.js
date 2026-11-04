@@ -19,7 +19,7 @@ export function claseTono(tonos, nombre) {
 export function bloqueMovimientos(lista, {
   tonos = new Map(),
   titulo = 'Movimientos del evento',
-  ayuda = 'Cambios de stock y de precio hechos con el evento abierto.',
+  ayuda = 'Cambios de stock y de precio hechos con la caja abierta.',
   vacio = 'No se tocó el catálogo durante el evento.',
 } = {}) {
   if (lista.length === 0) {
@@ -80,7 +80,7 @@ export function bloqueResumen(turno, resumen, { titulo } = {}) {
 
   return el('div', { class: 'tarjeta bloque' }, [
     el('div', { class: 'bloque-cabecera' }, [
-      el('h3', { class: 'form-titulo', text: titulo ?? (abierto ? `Evento abierto desde las ${hora}` : 'Resumen del evento') }),
+      el('h3', { class: 'form-titulo', text: titulo ?? (abierto ? `Caja abierta desde las ${hora}` : 'Resumen del evento') }),
       el('span', { class: 'chip', text: `${resumen.ventas.length} venta${resumen.ventas.length === 1 ? '' : 's'}` }),
     ]),
 
@@ -472,7 +472,7 @@ export async function cargarEvento(turno) {
     turno,
     resumen: await turnos.resumenTurno(turno),
     movimientos: await movimientos.listarDeTurno(turno.id),
-    tonos: bandas.tonosPorNombre(await bandas.listarBandas()),
+    tonos: bandas.tonosPorNombre(await bandas.listarBandasDeEvento(turno.id)),
     pctComision: await turnos.comisionDeTurno(turno),
   };
 }

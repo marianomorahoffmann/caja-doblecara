@@ -196,7 +196,7 @@ js/sincronizar.js        subir la cola y bajar la cuenta
 js/red.js · sesion.js · dispositivo.js
 js/ajustes.js · instalar.js · informe.js · diagnostico.js
 js/piezas-evento.js      la pantalla de un evento (venta y detalle)
-js/vista-*.js            login, eventos, apertura, caja, ventas, productos,
+js/vista-*.js            login, eventos, armado, caja, ventas, productos,
                          cierre, datos (Configuración)
 js/app.js                arranque y router
 panel/                   el panel del operador

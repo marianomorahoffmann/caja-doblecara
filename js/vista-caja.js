@@ -12,8 +12,9 @@ import * as catalogo from './catalogo.js';
 import * as variantes from './variantes.js';
 import * as ventas from './ventas.js';
 import * as turnos from './turnos.js';
+import * as packs from './packs.js';
 
-export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
+export function montarVistaCaja(contenedor, { alFaltarEvento, alEditarInventario } = {}) {
   const estado = {
     carrito: new Map(),
     modoPago: 'simple',
@@ -26,13 +27,12 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
 
   let arbol = [];
   let porVariante = new Map();
+  let listaPacks = [];
 
   async function refrescar() {
     const turno = await turnos.turnoAbierto();
-    arbol = ordenarPorVolumen(
-      catalogo.soloVisibles(await catalogo.arbol(), turno),
-      turno?.bandOrder,
-    );
+    arbol = ordenarPorVolumen(await catalogo.arbol(turno?.id), turno?.bandOrder);
+    listaPacks = turno ? await packs.listarPacksDeEvento(turno.id) : [];
     porVariante = catalogo.indexarPorVariante(arbol);
 
     // El carrito sobrevive a los refrescos; solo pierde lo que ya no existe.
@@ -48,6 +48,10 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
       encabezado(),
       estado.mensaje ? banner(estado.mensaje) : null,
       el('div', { class: 'caja-layout' }, [catalogoNodo(), carritoNodo()]),
+      el('p', { class: 'ayuda caja-pie' }, [
+        el('span', { text: '¿Cambió algo en la mesa? ' }),
+        el('button', { class: 'enlace-toggle', type: 'button', text: 'Editar inventario y precios', onclick: () => alEditarInventario?.() }),
+      ]),
     ].filter(Boolean));
   }
 
@@ -67,17 +71,18 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
 
   function ordenarPorVolumen(bandas, orden) {
     if (!orden?.length) return bandas;
-    const puesto = new Map(orden.map((bandId, i) => [bandId, i]));
+    // Lleva nombres: cada evento tiene sus propias bandas.
+    const puesto = new Map(orden.map((nombre, i) => [nombre, i]));
     const alFinal = puesto.size;
     return [...bandas].sort((a, b) =>
-      (puesto.get(a.id) ?? alFinal) - (puesto.get(b.id) ?? alFinal));
+      (puesto.get(a.name) ?? alFinal) - (puesto.get(b.name) ?? alFinal));
   }
 
   function catalogoNodo() {
     const conProductos = arbol.filter((b) => b.productos.some((p) => p.variantes.length > 0));
     if (conProductos.length === 0) {
       return el('div', { class: 'caja-catalogo' }, [
-        el('p', { class: 'vacio', text: 'No hay productos cargados. Ve a Inventario y carga el stock primero.' }),
+        el('p', { class: 'vacio', text: 'No hay productos cargados. Ve a Editar inventario y precios y carga el stock primero.' }),
       ]);
     }
     return el('div', { class: 'caja-catalogo' }, conProductos.map(grupoBanda));
@@ -277,13 +282,10 @@ export function montarVistaCaja(contenedor, { alFaltarEvento } = {}) {
     ]);
   }
 
+  // Con los packs del evento ya aplicados: lo mismo que cobra registrarVenta.
   function calcularTotal() {
-    let total = 0;
-    for (const [variantId, cantidad] of estado.carrito) {
-      const info = porVariante.get(variantId);
-      if (info) total += ventas.precioDeVariante(info.variante, info.producto) * cantidad;
-    }
-    return total;
+    const lineas = [...estado.carrito].map(([variantId, cantidad]) => ({ variantId, cantidad }));
+    return ventas.armarCarrito(lineas, (id) => porVariante.get(id), listaPacks).total;
   }
 
   function sumaMixtos() {
@@ -326,7 +328,7 @@ ${lineas}
 
 ¿Está en la caja igual?
 
-Si contestás que sí, la venta se registra y la diferencia aparece en el conteo del cierre.`;
+Si contestas que sí, la venta se registra y la diferencia aparece en el conteo del cierre.`;
   }
 
   async function cobrar(evento) {
@@ -355,8 +357,8 @@ Si contestás que sí, la venta se registra y la diferencia aparece en el conteo
     if (!turno) {
       estado.mensaje = {
         tipo: 'error',
-        texto: 'No hay ningún evento abierto: la venta no se registró.',
-        accion: { texto: 'Abrir un evento', onclick: () => alFaltarEvento?.() },
+        texto: 'No hay ninguna caja abierta: la venta no se registró.',
+        accion: { texto: 'Ir a eventos', onclick: () => alFaltarEvento?.() },
       };
       pintar();
       return;

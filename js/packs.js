@@ -11,6 +11,7 @@
 
 import * as db from './db.js';
 import * as operaciones from './operaciones.js';
+import { leerPesos } from './ui.js';
 
 const STORE = db.STORES.PACKS;
 
@@ -23,10 +24,9 @@ function validar({ name, price, productos }) {
   const nombre = (name ?? '').trim();
   if (!nombre) throw new Error('Ponle un nombre al pack.');
 
-  const texto = String(price ?? '').trim();
-  const precio = Number(texto);
-  if (texto === '' || !Number.isInteger(precio) || precio <= 0) {
-    throw new Error('El precio del pack debe ser un número entero mayor que 0.');
+  const precio = leerPesos(price);
+  if (!precio) {
+    throw new Error('El precio del pack va en pesos, sin decimales (ej.: 25.000).');
   }
 
   const lista = (productos ?? [])
