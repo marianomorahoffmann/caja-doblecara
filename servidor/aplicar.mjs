@@ -101,7 +101,9 @@ function sentenciasPara(sql, sello, fila) {
       if (!evento) return [];
       return [
         ...conEvento,
-        sql`update evento set titulo = ${comoTexto(p.title)}, fecha = ${comoDia(p.date)}
+        // Un dato que no se entiende no pisa el que ya está.
+        sql`update evento set titulo = coalesce(${comoTexto(p.title)}, titulo),
+                              fecha = coalesce(${comoDia(p.date)}, fecha)
              where id = ${evento} and sello_id = ${sello}`,
       ];
     }

@@ -31,13 +31,14 @@ de la cuenta y una cola de lo que todavía no subió.**
    (eso es un bug que hay que arreglar, no algo que resuelve quien vende).
    Si la copia nueva trae una caja abierta o cerrada por otro equipo, la
    app cambia de pantalla sola; si no, refresca la que se está mirando
-   (esperando a que nadie esté tipeando).
+   (esperando a que nadie esté tipeando ni apretando un botón).
 2. **Iniciar sesión.** Usuario y clave → token del equipo → sincronizar. El
    equipo queda con todos los eventos y su inventario.
 3. **Crear un evento.** Nombre y fecha del evento (sin fecha por
    defecto: se crea por adelantado). Queda **en armado**; puede haber
    varios a la vez. En la lista tiene dos botones, porque suelen ser dos
-   personas: cargar inventario y abrir caja.
+   personas: cargar inventario y abrir caja, y un menú ⋯ para editar el
+   nombre o la fecha y para eliminarlo.
 4. **Cargar inventario.** Bandas, productos, precios y cantidades, a
    mano, días antes y desde cualquier equipo. No deja bitácora.
 5. **Abrir caja.** Solo si la cuenta no tiene otra caja abierta. Pide el

@@ -21,6 +21,7 @@ export function montarVistaApertura(contenedor, { alAbrir, alVolver } = {}) {
 
   let turno = null;
   let arbol = [];
+  const pie = el('div', { class: 'apertura-pie' });
 
   function elegir(id) {
     estado.id = id;
@@ -53,15 +54,27 @@ export function montarVistaApertura(contenedor, { alAbrir, alVolver } = {}) {
       bloqueEfectivo(),
       bloqueInventario(),
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
-      el('div', { class: 'apertura-pie' }, [estado.confirmando ? confirmacion() : el('button', {
-        class: 'btn btn-primary btn-abrir-evento', text: 'Abrir caja', onclick: pedirConfirmacion,
-      })]),
+      pie,
     ].filter(Boolean));
+    pintarPie();
+  }
+
+  function pintarPie() {
+    pie.replaceChildren(estado.confirmando ? confirmacion() : el('button', {
+      class: 'btn btn-primary btn-abrir-evento', text: 'Abrir caja', onclick: pedirConfirmacion,
+    }));
+  }
+
+  // Lo que se confirmó ya no es lo que está en pantalla: se vuelve a pedir.
+  function alTipear() {
+    if (!estado.confirmando) return;
+    estado.confirmando = null;
+    pintarPie();
   }
 
   function bloqueEfectivo() {
     const input = inputPesos({ id: 'apertura-monto', value: estado.monto, class: 'input input-num input-destacado' });
-    input.addEventListener('input', () => { estado.monto = input.value; estado.confirmando = null; });
+    input.addEventListener('input', () => { estado.monto = input.value; alTipear(); });
     return el('div', { class: 'tarjeta bloque' }, [
       el('div', { class: 'campo' }, [el('label', { for: 'apertura-monto', text: 'Efectivo inicial' }), input]),
     ]);
@@ -89,7 +102,7 @@ export function montarVistaApertura(contenedor, { alAbrir, alVolver } = {}) {
               type: 'number', class: 'qty', min: 0, step: 1, value: tipeado(variante),
               'aria-label': `${producto.name}, talla ${variante.size || 'Única'}`,
             });
-            input.addEventListener('input', () => { estado.stock[variante.id] = input.value; estado.confirmando = null; });
+            input.addEventListener('input', () => { estado.stock[variante.id] = input.value; alTipear(); });
             return el('label', { class: 'grilla-talla' }, [
               lista.length > 1 ? el('span', { class: 'grilla-talla-label', text: variante.size || 'Única' }) : null,
               input,

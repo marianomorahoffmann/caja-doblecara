@@ -69,6 +69,8 @@ export function montarVistaProductos(contenedor, {
       id: 'add-banda-nombre', type: 'text', class: 'input',
       value: b.borrador.name, placeholder: 'Nombre de la banda', maxlength: 60, autocomplete: 'off',
     });
+    // Al borrador en cada tecla: una copia nueva de la cuenta repinta la pantalla.
+    inputNombre.addEventListener('input', () => { b.borrador.name = inputNombre.value; });
 
     function enviar(ev) {
       ev.preventDefault();
@@ -139,6 +141,7 @@ export function montarVistaProductos(contenedor, {
   function formEditarBanda(banda) {
     const a = estado.activo;
     const inputNombre = el('input', { type: 'text', class: 'input', value: a.borrador.name, maxlength: 60, autocomplete: 'off' });
+    inputNombre.addEventListener('input', () => { a.borrador.name = inputNombre.value; });
 
     function enviar(ev) {
       ev.preventDefault();

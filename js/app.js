@@ -269,8 +269,18 @@ async function iniciar() {
      (el armado y la apertura vuelven solos a la lista si su evento ya no
      está en armado).
      Con el foco en un campo se espera a que salga: repintar borraría lo
-     que se está tipeando. */
+     que se está tipeando. Con el dedo o el mouse apretado, a que suelte:
+     repintar entre presionar y soltar se come el click. */
   let refrescoPendiente = false;
+  let punteroAbajo = false;
+  const enCampo = (nodo) => nodo && ['INPUT', 'TEXTAREA', 'SELECT'].includes(nodo.tagName);
+
+  function intentarRefresco() {
+    if (!refrescoPendiente || punteroAbajo || enCampo(document.activeElement)) return;
+    refrescoPendiente = false;
+    router.refrescarActual();
+  }
+
   async function alBajarDatos() {
     if (!conSesion) return;
     const actual = router.actual();
@@ -286,22 +296,16 @@ async function iniciar() {
       return;
     }
 
-    const foco = document.activeElement;
-    if (foco && ['INPUT', 'TEXTAREA', 'SELECT'].includes(foco.tagName)) {
-      refrescoPendiente = true;
-      return;
-    }
-    router.refrescarActual();
+    refrescoPendiente = true;
+    intentarRefresco();
   }
   sincronizar.alBajar(() => { alBajarDatos().catch((err) => console.warn('No se pudo refrescar:', err)); });
-  document.addEventListener('focusout', () => {
-    setTimeout(() => {
-      const foco = document.activeElement;
-      if (!refrescoPendiente || (foco && ['INPUT', 'TEXTAREA', 'SELECT'].includes(foco.tagName))) return;
-      refrescoPendiente = false;
-      router.refrescarActual();
-    }, 0);
-  });
+  document.addEventListener('focusout', () => setTimeout(intentarRefresco, 0));
+  document.addEventListener('pointerdown', () => { punteroAbajo = true; }, true);
+  for (const tipo of ['pointerup', 'pointercancel']) {
+    // El setTimeout deja pasar primero el click que viene después de soltar.
+    document.addEventListener(tipo, () => { punteroAbajo = false; setTimeout(intentarRefresco, 0); }, true);
+  }
 
   await abrirLaApp();
   sincronizar.arrancar();

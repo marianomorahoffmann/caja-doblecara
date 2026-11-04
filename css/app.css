@@ -223,6 +223,46 @@ body {
   padding: var(--space-3) 0;
 }
 .evento-botones { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.evento-editando { padding: var(--space-3) 0; }
+.evento-editando .form { margin: 0; }
+
+.menu-evento { position: relative; }
+.menu-evento > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  list-style: none;
+  cursor: pointer;
+}
+.menu-evento > summary::-webkit-details-marker { display: none; }
+.menu-lista {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-1));
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 13rem;
+  padding: var(--space-1);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.menu-opcion {
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-opcion:hover { background: var(--surface-alt); }
+.menu-opcion:disabled { color: var(--text-faint); cursor: default; }
 
 /* ---------- Apertura y cierre ---------- */
 

@@ -23,7 +23,7 @@ function obtenerRaiz() {
 
 function encabezadoFecha(turno) {
   const abierto = new Date(turno.openedAt);
-  const fecha = abierto.toLocaleDateString('es-CL', {
+  const fecha = turnos.fechaDe(turno).toLocaleDateString('es-CL', {
     weekday: 'long', day: '2-digit', month: 'long', year: 'numeric',
   });
   const hora = (d) => d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });

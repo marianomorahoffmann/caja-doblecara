@@ -24,7 +24,7 @@ export function montarVistaEventos(contenedor, { alVerArmado, alAbrirCaja, alRea
     aviso: null,
     ocupado: false,     // guarda de re-entrada de reabrir, eliminar y la comisión
     comisionTexto: null,
-    creando: null,      // borrador { title, date } del evento nuevo
+    creando: null,      // borrador { id?, title, date }: con id, se corrige ese evento
   };
 
   let lista = [];
@@ -72,13 +72,15 @@ export function montarVistaEventos(contenedor, { alVerArmado, alAbrirCaja, alRea
     return [
       el('div', { class: 'seccion-encabezado' }, [el('h2', { text: 'Eventos' })]),
       estado.aviso ? el('p', { class: 'ayuda ayuda-ok', role: 'status', text: estado.aviso }) : null,
+      estado.error && !estado.creando ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
       llamadaInstalar(),
-      estado.creando ? formCrear() : el('button', {
+      estado.creando && !estado.creando.id ? formEvento() : el('button', {
         class: 'btn btn-primary btn-abrir-evento',
         text: 'Crear un evento',
         onclick: () => {
           estado.creando = { title: '', date: '' };
           estado.aviso = null;
+          estado.error = null;
           pintar();
           contenedor.querySelector('#crear-titulo')?.focus();
         },
@@ -87,8 +89,10 @@ export function montarVistaEventos(contenedor, { alVerArmado, alAbrirCaja, alRea
     ];
   }
 
-  function formCrear() {
+  // Crear uno nuevo o, con b.id, corregir el nombre y la fecha de uno en armado.
+  function formEvento() {
     const b = estado.creando;
+    const nuevo = !b.id;
     const campo = (id, etiqueta, attrs, clave) => {
       const input = el('input', { id, class: 'input', value: b[clave], ...attrs });
       input.addEventListener('input', () => { b[clave] = input.value; });
@@ -99,27 +103,35 @@ export function montarVistaEventos(contenedor, { alVerArmado, alAbrirCaja, alRea
 
     return el('form', {
       class: 'tarjeta form',
-      onsubmit: (ev) => {
+      onsubmit: async (ev) => {
         ev.preventDefault();
         if (estado.ocupado) return;
         estado.ocupado = true;
         estado.error = null;
-        turnos.crearEvento(b)
-          .then((turno) => { estado.creando = null; alVerArmado?.(turno.id); })
-          .catch((err) => { estado.error = err.message; pintar(); })
-          .finally(() => { estado.ocupado = false; });
+        let turno = null;
+        try {
+          turno = await (nuevo ? turnos.crearEvento(b) : turnos.corregirDatos(b.id, b));
+          estado.creando = null;
+          if (nuevo) estado.aviso = `Se creó «${turnos.tituloDe(turno)}».`;
+        } catch (err) {
+          estado.error = err.message;
+        }
+        // Se suelta antes de repintar: si no, los botones quedan apagados.
+        estado.ocupado = false;
+        if (turno) await refrescar();
+        else pintar();
       },
     }, [
-      el('h3', { class: 'form-titulo', text: 'Crear un evento' }),
+      nuevo ? el('h3', { class: 'form-titulo', text: 'Crear un evento' }) : null,
       el('div', { class: 'form-fila' }, [
-        campo('crear-titulo', 'Nombre del evento', {
+        campo(nuevo ? 'crear-titulo' : 'editar-titulo', 'Nombre del evento', {
           type: 'text', maxlength: 60, autocomplete: 'off', placeholder: 'Ej.: Feria de invierno',
         }, 'title'),
-        campo('crear-fecha', 'Fecha del evento', { type: 'date', required: true }, 'date'),
+        campo(nuevo ? 'crear-fecha' : 'editar-fecha', 'Fecha del evento', { type: 'date', required: true }, 'date'),
       ]),
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
       el('div', { class: 'form-acciones' }, [
-        el('button', { type: 'submit', class: 'btn btn-primary', text: 'Crear y cargar el inventario', disabled: estado.ocupado || null }),
+        el('button', { type: 'submit', class: 'btn btn-primary', text: nuevo ? 'Crear' : 'Guardar', disabled: estado.ocupado || null }),
         el('button', { type: 'button', class: 'btn', text: 'Cancelar', onclick: () => { estado.creando = null; estado.error = null; pintar(); } }),
       ]),
     ].filter(Boolean));
@@ -180,6 +192,10 @@ export function montarVistaEventos(contenedor, { alVerArmado, alAbrirCaja, alRea
       ? el('span', { class: 'dif-alerta', text: ` · caja ${dif > 0 ? '+' : ''}${formatearCLP(dif)}` })
       : null;
 
+    if (armado && estado.creando?.id === turno.id) {
+      return el('li', { class: 'evento-item evento-editando' }, [formEvento()]);
+    }
+
     if (armado) {
       return el('li', { class: 'evento-item evento-armado' }, [
         bloqueFecha(d),
@@ -189,6 +205,7 @@ export function montarVistaEventos(contenedor, { alVerArmado, alAbrirCaja, alRea
         el('span', { class: 'evento-botones' }, [
           el('button', { class: 'btn btn-sm', text: 'Cargar inventario', onclick: () => alVerArmado?.(turno.id) }),
           el('button', { class: 'btn btn-sm btn-primary', text: 'Abrir caja', onclick: () => alAbrirCaja?.(turno.id) }),
+          menuEvento(turno),
         ]),
       ]);
     }
@@ -208,6 +225,32 @@ export function montarVistaEventos(contenedor, { alVerArmado, alAbrirCaja, alRea
       ].filter(Boolean)),
     ]);
   }
+
+  function menuEvento(turno) {
+    return el('details', { class: 'menu-evento' }, [
+      el('summary', { class: 'btn btn-sm', 'aria-label': 'Más opciones', title: 'Más opciones', text: '⋯' }),
+      el('div', { class: 'menu-lista' }, [
+        el('button', {
+          class: 'menu-opcion', text: 'Editar nombre o fecha',
+          onclick: () => {
+            estado.creando = { id: turno.id, title: turno.title ?? '', date: turno.date ?? turnos.hoyISO() };
+            estado.error = null;
+            estado.aviso = null;
+            pintar();
+            contenedor.querySelector('#editar-titulo')?.focus();
+          },
+        }),
+        el('button', { class: 'menu-opcion', text: 'Eliminar evento', disabled: estado.ocupado || null, onclick: () => eliminar(turno) }),
+      ]),
+    ]);
+  }
+
+  // Un menú abierto se cierra al tocar fuera de él.
+  document.addEventListener('click', (ev) => {
+    for (const menu of contenedor.querySelectorAll('.menu-evento[open]')) {
+      if (!menu.contains(ev.target)) menu.open = false;
+    }
+  });
 
   /* ---------- El detalle de un evento ---------- */
 
