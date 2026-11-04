@@ -92,8 +92,10 @@ export async function sincronizarTallas(productId, mapa) {
   const lote = [{ store: STORE, guardar }];
 
   if (guardar.length > 0) {
+    const producto = await db.obtener(db.STORES.PRODUCTOS, productId);
+    const banda = producto ? await db.obtener(db.STORES.BANDAS, producto.bandId) : null;
     lote.push(operaciones.paraLote([
-      operaciones.deVariantes({ productId, altas, deltas }),
+      operaciones.deVariantes({ productId, altas, deltas }, banda?.shiftId ?? null),
     ]));
   }
 

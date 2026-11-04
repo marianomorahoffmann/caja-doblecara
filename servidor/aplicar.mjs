@@ -10,7 +10,9 @@
    guardada y se reintenta en la próxima. /api/estado no contesta mientras
    quede algo pendiente.
 
-   Los MOVIMIENTO son bitácora: se archivan y no tocan el stock. */
+   Los MOVIMIENTO son bitácora: se archivan y no tocan el stock. El
+   inventario (banda, producto, variante, pack) es de cada evento, y se va
+   con él al eliminarlo (on delete cascade). */
 
 import { TIPOS } from '../js/tipos-de-operacion.js';
 
@@ -37,6 +39,33 @@ function sentenciasPara(sql, sello, fila) {
     : [];
 
   switch (fila.tipo) {
+    // Un evento nuevo, en armado. Rellena solo lo que está en null: si ya
+    // llegó una corrección (EVENTO_DATOS) o la apertura, no se pisa.
+    case TIPOS.EVENTO_CREADO: {
+      const t = p.turno ?? {};
+      if (!evento) return [];
+      return [
+        sql`
+          insert into evento (id, sello_id, titulo, fecha, comision_pct, creado_en)
+          values (${evento}, ${sello}, ${t.title ?? null}, ${t.date ?? null},
+                  ${t.cardFeePct ?? null}, ${t.createdAt ?? null})
+          on conflict (id) do update set
+            titulo       = coalesce(evento.titulo, excluded.titulo),
+            fecha        = coalesce(evento.fecha, excluded.fecha),
+            comision_pct = coalesce(evento.comision_pct, excluded.comision_pct),
+            creado_en    = coalesce(evento.creado_en, excluded.creado_en)`,
+      ];
+    }
+
+    case TIPOS.EVENTO_DATOS: {
+      if (!evento) return [];
+      return [
+        ...conEvento,
+        sql`update evento set titulo = ${p.title ?? null}, fecha = ${p.date ?? null}
+             where id = ${evento} and sello_id = ${sello}`,
+      ];
+    }
+
     case TIPOS.EVENTO_ABIERTO: {
       const t = p.turno ?? {};
       if (!evento) return [];
@@ -45,23 +74,18 @@ function sentenciasPara(sql, sello, fila) {
         sql`
           insert into evento (id, sello_id, titulo, abierto_en,
                               efectivo_inicial, comision_pct,
-                              orden_bandas, stock_apertura,
-                              bandas_ocultas, productos_ocultos)
+                              orden_bandas, stock_apertura)
           values (${evento}, ${sello}, ${t.title ?? null}, ${t.openedAt ?? null},
                   ${t.openingFloat ?? null}, ${t.cardFeePct ?? null},
                   ${JSON.stringify(t.bandOrder ?? [])}::jsonb,
-                  ${JSON.stringify(t.openingStock ?? [])}::jsonb,
-                  ${JSON.stringify(t.hiddenBands ?? [])}::jsonb,
-                  ${JSON.stringify(t.hiddenProducts ?? [])}::jsonb)
+                  ${JSON.stringify(t.openingStock ?? [])}::jsonb)
           on conflict (id) do update set
             titulo           = coalesce(evento.titulo, excluded.titulo),
             abierto_en       = coalesce(evento.abierto_en, excluded.abierto_en),
             efectivo_inicial = coalesce(evento.efectivo_inicial, excluded.efectivo_inicial),
             comision_pct     = coalesce(evento.comision_pct, excluded.comision_pct),
             orden_bandas     = coalesce(evento.orden_bandas, excluded.orden_bandas),
-            stock_apertura   = coalesce(evento.stock_apertura, excluded.stock_apertura),
-            bandas_ocultas    = coalesce(evento.bandas_ocultas, excluded.bandas_ocultas),
-            productos_ocultos = coalesce(evento.productos_ocultos, excluded.productos_ocultos)`,
+            stock_apertura   = coalesce(evento.stock_apertura, excluded.stock_apertura)`,
       ];
     }
 
@@ -100,13 +124,14 @@ function sentenciasPara(sql, sello, fila) {
       ];
     }
 
-    // Solo cerrados. Las ventas, sus líneas y la bitácora caen en cascada.
-    // No toca el stock: el conteo del cierre ya lo dejó en lo contado.
+    // En armado o cerrado, nunca con la caja abierta. Todo lo suyo cae en
+    // cascada: inventario, packs, ventas, bitácora y efectivo.
     case TIPOS.EVENTO_ELIMINADO: {
       if (!evento) return [];
       return [
         sql`delete from evento
-             where id = ${evento} and sello_id = ${sello} and cerrado_en is not null`,
+             where id = ${evento} and sello_id = ${sello}
+               and (cerrado_en is not null or abierto_en is null)`,
       ];
     }
 
@@ -133,12 +158,13 @@ function sentenciasPara(sql, sello, fila) {
           with entraron as (
             insert into venta_item (id, sello_id, venta_id, producto_id, variante_id,
                                     producto_nombre, producto_tipo, variante_desc,
-                                    banda_nombre, banda_id, cantidad, precio_unit)
+                                    banda_nombre, banda_id, cantidad, precio_unit, pack_nombre)
             select (i->>'id')::uuid, ${sello}, (i->>'saleId')::uuid,
                    (i->>'productId')::uuid, (i->>'variantId')::uuid,
                    i->>'productName', i->>'productType', i->>'variantDescription',
                    i->>'bandName', (i->>'bandId')::uuid,
-                   coalesce((i->>'quantity')::int, 0), coalesce((i->>'unitPrice')::int, 0)
+                   coalesce((i->>'quantity')::int, 0), coalesce((i->>'unitPrice')::int, 0),
+                   i->>'packName'
               from jsonb_array_elements(${JSON.stringify(items)}::jsonb) as i
             on conflict (id) do nothing
             returning variante_id, cantidad
@@ -194,31 +220,22 @@ function sentenciasPara(sql, sello, fila) {
       ];
     }
 
-    case TIPOS.EVENTO_VISIBLES: {
-      if (!evento) return [];
-      return [
-        ...conEvento,
-        sql`
-          update evento set
-            bandas_ocultas    = ${JSON.stringify(p.hiddenBands ?? [])}::jsonb,
-            productos_ocultos = ${JSON.stringify(p.hiddenProducts ?? [])}::jsonb
-          where id = ${evento} and sello_id = ${sello}`,
-      ];
-    }
-
+    // Un equipo sin actualizar todavía manda bandas sin evento: entran, pero
+    // no bajan (ver estado.mjs).
     case TIPOS.BANDA: {
       const b = p.banda ?? {};
       const id = uuidONada(b.id);
       if (!id) return [];
       return [
+        ...conEvento,
         sql`
-          insert into banda (id, sello_id, nombre, slug, activa, creada_en)
-          values (${id}, ${sello}, ${String(b.name ?? '')}, ${b.slug ?? null},
-                  ${b.active !== false}, ${b.createdAt ?? null})
+          insert into banda (id, sello_id, evento_id, nombre, slug, creada_en)
+          values (${id}, ${sello}, ${evento}, ${String(b.name ?? '')}, ${b.slug ?? null},
+                  ${b.createdAt ?? null})
           on conflict (id) do update set
+            evento_id = coalesce(excluded.evento_id, banda.evento_id),
             nombre = excluded.nombre,
             slug   = excluded.slug,
-            activa = excluded.activa,
             -- La fecha de creación NO se pisa. La fila que ya está la
             -- tiene buena, y un esqueleto la dejó en null.
             creada_en = coalesce(banda.creada_en, excluded.creada_en)`,
@@ -237,9 +254,9 @@ function sentenciasPara(sql, sello, fila) {
           on conflict (id) do nothing`] : []),
         sql`
           insert into producto (id, sello_id, banda_id, nombre, slug, precio_base,
-                                tipo, activo, creado_en, actualizado_en)
+                                tipo, creado_en, actualizado_en)
           values (${id}, ${sello}, ${banda}, ${String(pr.name ?? '')}, ${pr.slug ?? null},
-                  ${comoEntero(pr.basePrice)}, ${pr.type ?? null}, ${pr.active !== false},
+                  ${comoEntero(pr.basePrice)}, ${pr.type ?? null},
                   ${pr.createdAt ?? null}, ${pr.updatedAt ?? null})
           on conflict (id) do update set
             banda_id       = excluded.banda_id,
@@ -247,7 +264,6 @@ function sentenciasPara(sql, sello, fila) {
             slug           = excluded.slug,
             precio_base    = excluded.precio_base,
             tipo           = excluded.tipo,
-            activo         = excluded.activo,
             creado_en      = coalesce(producto.creado_en, excluded.creado_en),
             actualizado_en = excluded.actualizado_en`,
       ];
@@ -284,7 +300,59 @@ function sentenciasPara(sql, sello, fila) {
       ];
     }
 
-    // Tipos desconocidos (o viejos, como EVENTO_CERRANDO y EVENTO_ARCHIVADO)
+    // Productos y tallas caen en cascada.
+    case TIPOS.BANDA_ELIMINADA: {
+      const id = uuidONada(p.bandId);
+      if (!id) return [];
+      return [sql`delete from banda where id = ${id} and sello_id = ${sello}`];
+    }
+
+    case TIPOS.PRODUCTO_ELIMINADO: {
+      const id = uuidONada(p.productId);
+      if (!id) return [];
+      return [sql`delete from producto where id = ${id} and sello_id = ${sello}`];
+    }
+
+    case TIPOS.PACK: {
+      const pk = p.pack ?? {};
+      const id = uuidONada(pk.id);
+      if (!id || !evento) return [];
+      return [
+        ...conEvento,
+        sql`
+          insert into pack (id, sello_id, evento_id, nombre, precio, productos, creado_en)
+          values (${id}, ${sello}, ${evento}, ${String(pk.name ?? '')},
+                  ${comoEntero(pk.price) ?? 0}, ${JSON.stringify(pk.items ?? [])}::jsonb,
+                  ${pk.createdAt ?? null})
+          on conflict (id) do update set
+            nombre    = excluded.nombre,
+            precio    = excluded.precio,
+            productos = excluded.productos`,
+      ];
+    }
+
+    case TIPOS.PACK_ELIMINADO: {
+      const id = uuidONada(p.packId);
+      if (!id) return [];
+      return [sql`delete from pack where id = ${id} and sello_id = ${sello}`];
+    }
+
+    case TIPOS.CAJA_MOVIMIENTO: {
+      const m = p.movimiento ?? {};
+      const id = uuidONada(m.id);
+      if (!id || !evento || !['ENTRA', 'SALE'].includes(m.sentido)) return [];
+      return [
+        ...conEvento,
+        sql`
+          insert into movimiento_caja (id, sello_id, evento_id, sentido, monto, comentario, creado_en)
+          values (${id}, ${sello}, ${evento}, ${m.sentido}, ${comoEntero(m.monto) ?? 0},
+                  ${m.comentario ?? null}, ${m.createdAt ?? null})
+          on conflict (id) do nothing`,
+      ];
+    }
+
+    // Tipos desconocidos (o viejos, como EVENTO_CERRANDO, EVENTO_ARCHIVADO y
+    // EVENTO_VISIBLES)
     // se marcan aplicados para no trabar la cola.
     default:
       return [];

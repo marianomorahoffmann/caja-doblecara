@@ -76,6 +76,12 @@ const ESQUEMA = [
     archivo: 'sql/08-que-se-lleva-a-la-tocata.sql',
     columnas: [['evento', 'bandas_ocultas'], ['evento', 'productos_ocultos']],
   },
+  {
+    archivo: 'sql/09-inventario-por-evento.sql',
+    tablas: ['pack', 'movimiento_caja'],
+    columnas: [['evento', 'creado_en'], ['evento', 'fecha'], ['banda', 'evento_id'],
+      ['venta_item', 'pack_nombre']],
+  },
 ];
 
 const TABLAS = ESQUEMA.flatMap((e) => e.tablas ?? []);

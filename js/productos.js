@@ -1,4 +1,4 @@
-/* PRODUCTOS.JS — los productos de cada banda. No se borran: se archivan.
+/* PRODUCTOS.JS — los productos de cada banda de un evento.
 
    El tipo da el icono y decide la forma del formulario: solo POLERA se
    carga por tallas, el resto con una sola cantidad. */
@@ -9,10 +9,15 @@ import { generarSlug } from './ui.js';
 
 const STORE = db.STORES.PRODUCTOS;
 
+// El evento de un producto es el de su banda.
+export async function eventoDe(producto) {
+  return (await db.obtener(db.STORES.BANDAS, producto.bandId))?.shiftId ?? null;
+}
+
 async function guardarConOperacion(producto) {
   await db.escribirLote([
     { store: STORE, guardar: [producto] },
-    operaciones.paraLote([operaciones.deProducto(producto)]),
+    operaciones.paraLote([operaciones.deProducto(producto, await eventoDe(producto))]),
   ]);
   return producto;
 }
@@ -42,10 +47,6 @@ export function tipoConTallas(tipo) {
   return TIPOS.find((t) => t.valor === tipoValido(tipo))?.conTallas === true;
 }
 
-export function estaActivo(producto) {
-  return producto?.active !== false;
-}
-
 export async function listarProductosDeBanda(bandId) {
   const lista = await db.productosDeBanda(bandId);
   return lista.sort((a, b) => a.name.localeCompare(b.name, 'es'));
@@ -66,43 +67,21 @@ function validar({ name, basePrice }) {
   return { nombre, precio };
 }
 
-// Dos productos pueden llamarse igual (en bandas distintas): en vez de
-// rechazar, se busca el primer slug libre agregando -2, -3...
-async function slugLibre(base, exceptoId = null) {
-  const raiz = base || 'producto';
-  let slug = raiz;
-  let n = 2;
-
-  const ocupado = async (s) => {
-    const choques = await db.buscarPorIndice(STORE, 'slug', s);
-    return choques.some((p) => p.id !== exceptoId);
-  };
-
-  while (await ocupado(slug)) {
-    slug = `${raiz}-${n}`;
-    n += 1;
-  }
-  return slug;
-}
-
 export async function crearProducto({ bandId, name, basePrice, type }) {
   if (!bandId) throw new Error('El producto debe pertenecer a una banda.');
   const { nombre, precio } = validar({ name, basePrice });
 
   const ahora = new Date().toISOString();
-  const producto = {
+  return guardarConOperacion({
     id: db.crearId(),
     bandId,
     name: nombre,
-    slug: await slugLibre(generarSlug(nombre)),
+    slug: generarSlug(nombre),
     type: tipoValido(type),
     basePrice: precio,
-    active: true,
     createdAt: ahora,
     updatedAt: ahora,
-  };
-
-  return guardarConOperacion(producto);
+  });
 }
 
 export async function actualizarProducto(id, { name, basePrice, type }) {
@@ -111,31 +90,24 @@ export async function actualizarProducto(id, { name, basePrice, type }) {
 
   const { nombre, precio } = validar({ name, basePrice });
 
-  const slug = nombre === actual.name
-    ? actual.slug
-    : await slugLibre(generarSlug(nombre), id);
-
   return guardarConOperacion({
     ...actual,
     name: nombre,
-    slug,
+    slug: generarSlug(nombre),
     type: tipoValido(type ?? actual.type),
     basePrice: precio,
     updatedAt: new Date().toISOString(),
   });
 }
 
-async function marcarActivo(id, active) {
-  const actual = await db.obtener(STORE, id);
-  if (!actual) throw new Error('El producto ya no existe.');
+export async function eliminarProducto(id) {
+  const producto = await db.obtener(STORE, id);
+  if (!producto) throw new Error('El producto ya no existe.');
 
-  return guardarConOperacion({ ...actual, active, updatedAt: new Date().toISOString() });
-}
-
-export function archivarProducto(id) {
-  return marcarActivo(id, false);
-}
-
-export function recuperarProducto(id) {
-  return marcarActivo(id, true);
+  const variantes = await db.variantesDeProducto(id);
+  await db.escribirLote([
+    { store: STORE, eliminar: [id] },
+    { store: db.STORES.VARIANTES, eliminar: variantes.map((v) => v.id) },
+    operaciones.paraLote([operaciones.deProductoEliminado(producto, await eventoDe(producto))]),
+  ]);
 }
