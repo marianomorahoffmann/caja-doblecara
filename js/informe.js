@@ -390,7 +390,11 @@ function construirInforme(turno, resumen, pctComision) {
   ].filter(Boolean));
 }
 
+// El navegador nombra el PDF con el título de la página.
+const tituloDeLaApp = document.title;
+
 function cerrarInforme() {
+  document.title = tituloDeLaApp;
   document.documentElement.classList.remove('informe-abierto');
   document.getElementById('informe-print')?.replaceChildren();
   document.removeEventListener('keydown', alTeclado);
@@ -417,6 +421,7 @@ export async function abrirInformeDeEvento(turno) {
 
   raiz.replaceChildren(barra, construirInforme(turno, resumen, pctComision));
   document.addEventListener('keydown', alTeclado);
+  document.title = turnos.tituloDe(turno);
   document.documentElement.classList.add('informe-abierto');
   raiz.scrollTop = 0;
 }
