@@ -1,13 +1,12 @@
-/* MOVIMIENTOS.JS — la bitácora del catálogo.
+/* MOVIMIENTOS.JS — la bitácora del inventario con la caja abierta.
 
    Editar stock, precio o nombre pisa el dato anterior; la bitácora deja
-   una línea con el antes, el después y un motivo, para que un faltante no
-   se pueda tapar bajando el stock. Solo se anotan las diferencias, con
-   snapshots de los nombres. Con evento abierto la línea cuelga de él; sin
-   evento, queda suelta (shiftId null). La apertura no anota. */
+   una línea con el antes, el después y un comentario opcional (el campo
+   se llama 'motivo'), para que un faltante no se pueda tapar bajando el
+   stock. Solo se anotan las diferencias, con snapshots de los nombres. Lo
+   que se carga en armado no se anota: ahí se está montando el inventario. */
 
 import * as db from './db.js';
-import * as turnos from './turnos.js';
 import * as operaciones from './operaciones.js';
 import * as variantes from './variantes.js';
 
@@ -47,10 +46,6 @@ async function registrar(lineas) {
     operaciones.paraLote(filas.map((fila) => operaciones.deMovimiento(fila))),
   ]);
   return filas;
-}
-
-export async function eventoEnCurso() {
-  return await turnos.turnoAbierto();
 }
 
 export async function registrarAlta({ shiftId, producto, bandName, variantes, motivo }) {
@@ -129,8 +124,4 @@ const masNuevoPrimero = (lista) => lista.sort((a, b) =>
 
 export async function listarDeTurno(shiftId) {
   return masNuevoPrimero(await db.movimientosDeTurno(shiftId));
-}
-
-export async function listarSinEvento() {
-  return masNuevoPrimero(await db.movimientosSinTurno());
 }

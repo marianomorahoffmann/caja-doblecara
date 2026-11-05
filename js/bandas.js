@@ -1,5 +1,5 @@
-/* BANDAS.JS — las bandas del sello. No se borran: se archivan (active en
-   false) y se recuperan con sus productos adentro. */
+/* BANDAS.JS — las bandas de un evento. Cada evento tiene las suyas:
+   eliminar una se lleva sus productos y tallas. */
 
 import * as db from './db.js';
 import * as operaciones from './operaciones.js';
@@ -7,29 +7,17 @@ import { generarSlug } from './ui.js';
 
 const STORE = db.STORES.BANDAS;
 
-async function guardarConOperacion(banda) {
-  await db.escribirLote([
-    { store: STORE, guardar: [banda] },
-    operaciones.paraLote([operaciones.deBanda(banda)]),
-  ]);
-  return banda;
-}
-
-// Lo que no tiene el campo cuenta como activo.
-export function estaActiva(banda) {
-  return banda?.active !== false;
-}
-
-export async function listarBandas() {
-  const bandas = await db.obtenerTodos(STORE);
+export async function listarBandasDeEvento(shiftId) {
+  const bandas = await db.bandasDeTurno(shiftId);
   return bandas.sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
 
 const TONOS = 6;
 
-// El tono de cada banda, por orden de creación y no por posición en pantalla:
-// los órdenes de pantalla cambian solos y el color tiene que quedarse quieto.
-// Va por nombre porque también lo buscan las ventas, que guardan el nombre.
+// El tono de cada banda, por orden de creación dentro del evento y no por
+// posición en pantalla: los órdenes de pantalla cambian solos y el color
+// tiene que quedarse quieto. Va por nombre porque también lo buscan las
+// ventas, que guardan el nombre.
 export function tonosPorNombre(lista) {
   const porCreacion = [...lista].sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''));
   return new Map(porCreacion.map((banda, i) => [banda.name, (i % TONOS) + 1]));
@@ -41,61 +29,47 @@ function validarNombre(name) {
   return nombre;
 }
 
-async function bandaConSlug(slug, exceptoId = null) {
-  const choques = await db.buscarPorIndice(STORE, 'slug', slug);
-  return choques.find((b) => b.id !== exceptoId) ?? null;
+async function revisarRepetida(shiftId, nombre, exceptoId = null) {
+  const slug = generarSlug(nombre);
+  const repetida = (await db.bandasDeTurno(shiftId))
+    .find((b) => b.id !== exceptoId && generarSlug(b.name) === slug);
+  if (repetida) throw new Error(`«${repetida.name}» ya está en este evento.`);
+  return slug;
 }
 
-export async function crearBanda({ name }) {
+async function guardarConOperacion(banda) {
+  await db.escribirLote([
+    { store: STORE, guardar: [banda] },
+    operaciones.paraLote([operaciones.deBanda(banda)]),
+  ]);
+  return banda;
+}
+
+export async function crearBanda({ shiftId, name }) {
+  if (!shiftId) throw new Error('La banda tiene que ser de un evento.');
   const nombre = validarNombre(name);
-  const slug = generarSlug(nombre);
+  const slug = await revisarRepetida(shiftId, nombre);
 
-  const choque = await bandaConSlug(slug);
-  if (choque) {
-    throw new Error(estaActiva(choque)
-      ? `Ya existe una banda que genera el identificador «${slug}».`
-      : `«${choque.name}» está archivada. Recupérala en vez de crearla de nuevo.`);
-  }
-
-  const banda = {
+  return guardarConOperacion({
     id: db.crearId(),
+    shiftId,
     name: nombre,
     slug,
-    active: true,
     createdAt: new Date().toISOString(),
-  };
-
-  return guardarConOperacion(banda);
+  });
 }
 
-export async function actualizarBanda(id, { name }) {
-  const actual = await db.obtener(STORE, id);
-  if (!actual) throw new Error('La banda ya no existe.');
+export async function eliminarBanda(id) {
+  const banda = await db.obtener(STORE, id);
+  if (!banda) throw new Error('La banda ya no existe.');
 
-  const nombre = validarNombre(name);
-  const slug = generarSlug(nombre);
+  const productos = await db.productosDeBanda(id);
+  const variantes = (await Promise.all(productos.map((p) => db.variantesDeProducto(p.id)))).flat();
 
-  const choque = await bandaConSlug(slug, id);
-  if (choque) {
-    throw new Error(estaActiva(choque)
-      ? `Ya existe otra banda que genera el identificador «${slug}».`
-      : `«${choque.name}» está archivada y ya usa ese nombre. Recupérala o elige otro.`);
-  }
-
-  return guardarConOperacion({ ...actual, name: nombre, slug });
-}
-
-async function marcarActiva(id, active) {
-  const actual = await db.obtener(STORE, id);
-  if (!actual) throw new Error('La banda ya no existe.');
-
-  return guardarConOperacion({ ...actual, active });
-}
-
-export function archivarBanda(id) {
-  return marcarActiva(id, false);
-}
-
-export function recuperarBanda(id) {
-  return marcarActiva(id, true);
+  await db.escribirLote([
+    { store: STORE, eliminar: [id] },
+    { store: db.STORES.PRODUCTOS, eliminar: productos.map((p) => p.id) },
+    { store: db.STORES.VARIANTES, eliminar: variantes.map((v) => v.id) },
+    operaciones.paraLote([operaciones.deBandaEliminada(banda)]),
+  ]);
 }

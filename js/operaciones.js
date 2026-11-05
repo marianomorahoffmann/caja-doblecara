@@ -1,7 +1,7 @@
 /* OPERACIONES.JS — la cola de lo que hay que subir.
 
-   Cada escritura que importa (venta, anulación, bitácora, catálogo, vida
-   del evento) deja una operación acá, en la misma transacción que el dato.
+   Cada escritura que importa (venta, anulación, bitácora, inventario,
+   packs, efectivo, vida del evento) deja una operación acá, en la misma transacción que el dato.
    Se manda qué se hizo, no cómo quedó. El 'id' es la clave de
    idempotencia del servidor; 'orden' (autoincremental) el orden de subida. */
 
@@ -46,21 +46,68 @@ export const deMovimiento = (movimiento) => crear({
   payload: { movimiento },
 });
 
+// El inventario lleva el evento en 'shiftId': así el servidor puede crear la
+// fila del evento si la banda llega primero.
 export const deBanda = (banda) => crear({
   tipo: TIPOS.BANDA,
+  shiftId: banda.shiftId,
   payload: { banda },
 });
 
-export const deProducto = (producto) => crear({
+export const deBandaEliminada = (banda) => crear({
+  tipo: TIPOS.BANDA_ELIMINADA,
+  shiftId: banda.shiftId,
+  payload: { bandId: banda.id },
+});
+
+export const deProducto = (producto, shiftId) => crear({
   tipo: TIPOS.PRODUCTO,
+  shiftId,
   payload: { producto },
+});
+
+export const deProductoEliminado = (producto, shiftId) => crear({
+  tipo: TIPOS.PRODUCTO_ELIMINADO,
+  shiftId,
+  payload: { productId: producto.id },
 });
 
 // Las variantes viajan en deltas de stock, que se suman del otro lado:
 // dos cajas tocando la misma talla no se pisan.
-export const deVariantes = ({ productId, altas, deltas }) => crear({
+export const deVariantes = ({ productId, altas, deltas }, shiftId) => crear({
   tipo: TIPOS.VARIANTES,
+  shiftId,
   payload: { productId, altas, deltas },
+});
+
+export const dePack = (pack) => crear({
+  tipo: TIPOS.PACK,
+  shiftId: pack.shiftId,
+  payload: { pack },
+});
+
+export const dePackEliminado = (pack) => crear({
+  tipo: TIPOS.PACK_ELIMINADO,
+  shiftId: pack.shiftId,
+  payload: { packId: pack.id },
+});
+
+export const deMovimientoDeCaja = (movimiento) => crear({
+  tipo: TIPOS.CAJA_MOVIMIENTO,
+  shiftId: movimiento.shiftId,
+  payload: { movimiento },
+});
+
+export const deCreacionDeEvento = (turno) => crear({
+  tipo: TIPOS.EVENTO_CREADO,
+  shiftId: turno.id,
+  payload: { turno },
+});
+
+export const deDatosDeEvento = (turno) => crear({
+  tipo: TIPOS.EVENTO_DATOS,
+  shiftId: turno.id,
+  payload: { title: turno.title, date: turno.date },
 });
 
 export const deAperturaDeEvento = (turno) => crear({
@@ -85,15 +132,6 @@ export const deReaperturaDeEvento = (turno) => crear({
   tipo: TIPOS.EVENTO_REABIERTO,
   shiftId: turno.id,
   payload: { reabiertoEn: new Date().toISOString() },
-});
-
-export const deVisiblesDeEvento = (turno) => crear({
-  tipo: TIPOS.EVENTO_VISIBLES,
-  shiftId: turno.id,
-  payload: {
-    hiddenBands: turno.hiddenBands ?? [],
-    hiddenProducts: turno.hiddenProducts ?? [],
-  },
 });
 
 export const deEliminacionDeEvento = (turno) => crear({

@@ -10,22 +10,29 @@ export const TIPOS = {
   ANULACION:  'ANULACION',   // una venta se anuló
   MOVIMIENTO: 'MOVIMIENTO',  // una línea de la bitácora
 
-  EVENTO_ABIERTO:   'EVENTO_ABIERTO',
+  EVENTO_CREADO:    'EVENTO_CREADO',     // nombre, fecha y comisión; queda en armado
+  EVENTO_DATOS:     'EVENTO_DATOS',      // corregir nombre o fecha
+  EVENTO_ABIERTO:   'EVENTO_ABIERTO',    // abrir caja
   EVENTO_CERRADO:   'EVENTO_CERRADO',
   EVENTO_REABIERTO: 'EVENTO_REABIERTO',
   EVENTO_COMISION:  'EVENTO_COMISION',
-  EVENTO_VISIBLES:  'EVENTO_VISIBLES',   // qué bandas y productos se llevan
   EVENTO_ELIMINADO: 'EVENTO_ELIMINADO',
 
-  // El catálogo. Una banda o un producto suben enteros (se pisan); las
-  // variantes, en deltas de stock (se suman).
-  BANDA:     'BANDA',
-  PRODUCTO:  'PRODUCTO',
-  VARIANTES: 'VARIANTES',
+  // El inventario de un evento. Una banda o un producto suben enteros (se
+  // pisan); las variantes, en deltas de stock (se suman).
+  BANDA:              'BANDA',
+  BANDA_ELIMINADA:    'BANDA_ELIMINADA',
+  PRODUCTO:           'PRODUCTO',
+  PRODUCTO_ELIMINADO: 'PRODUCTO_ELIMINADO',
+  VARIANTES:          'VARIANTES',
+  PACK:               'PACK',
+  PACK_ELIMINADO:     'PACK_ELIMINADO',
+
+  CAJA_MOVIMIENTO: 'CAJA_MOVIMIENTO',    // entra o sale efectivo que no es una venta
 };
 
 // Tipos que ya no se generan pero que equipos sin actualizar pueden seguir
 // mandando. Se aceptan y se ignoran: rechazarlos trabaría su cola.
-const VIEJOS = ['EVENTO_CERRANDO', 'EVENTO_ARCHIVADO'];
+const VIEJOS = ['EVENTO_CERRANDO', 'EVENTO_ARCHIVADO', 'EVENTO_VISIBLES'];
 
 export const TIPOS_VALIDOS = [...Object.values(TIPOS), ...VIEJOS];

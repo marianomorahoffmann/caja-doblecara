@@ -2,10 +2,11 @@
 
    El conteo es a ciegas: se cuenta el efectivo y cada talla sin ver lo que
    la app espera, y recién al cerrar se muestran las diferencias. El stock
-   queda en lo contado. */
+   no se toca: lo contado queda en el evento, para el informe. */
 
 
-import { el, formatearCLP, inputPesos, leerPesos } from './ui.js';
+import { el, formatearCLP } from './ui.js';
+import { conteoEfectivo, nuevoConteo, totalDe, hayAlgo, mensajeError } from './conteo-efectivo.js';
 import * as turnos from './turnos.js';
 import * as catalogo from './catalogo.js';
 import * as informe from './informe.js';
@@ -33,7 +34,7 @@ function soloEnJuego(arbolCatalogo, turno, resumen) {
 
 export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
   const estado = {
-    conteoMonto: '',
+    efectivo: nuevoConteo(),
     conteoStock: {},
     error: null,
     resultado: null,
@@ -52,7 +53,7 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
     if (estado.resultado) { pintar(); return; }
     turno = await turnos.turnoAbierto();
     resumen = turno ? await turnos.resumenTurno(turno) : null;
-    arbol = soloEnJuego(catalogo.soloVisibles(await catalogo.arbol(), turno), turno, resumen);
+    arbol = soloEnJuego(await catalogo.arbol(turno?.id), turno, resumen);
     planas = catalogo.aplanar(arbol);
     pintar();
 
@@ -77,7 +78,7 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
   function pintar() {
     if (estado.resultado) { contenedor.replaceChildren(...vistaResultado()); return; }
     if (!turno) {
-      contenedor.replaceChildren(el('p', { class: 'vacio', text: 'No hay ningún evento abierto.' }));
+      contenedor.replaceChildren(el('p', { class: 'vacio', text: 'No hay ninguna caja abierta.' }));
       return;
     }
     contenedor.replaceChildren(...vistaConteo().filter(Boolean));
@@ -91,30 +92,22 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
     zonaRevision = el('div');
     pintarRevision();
 
-    const inputEfectivo = inputPesos({
-      id: 'conteo-monto', class: 'input input-num input-destacado', value: estado.conteoMonto,
-    });
-    inputEfectivo.addEventListener('input', () => {
-      estado.conteoMonto = inputEfectivo.value;
-      actualizarPie();
-    });
-
     const pie = el('div', { class: 'apertura-pie' });
     const btnCerrar = el('button', { class: 'btn btn-primary btn-cerrar-turno', onclick: cerrar });
     const aviso = el('p', { class: 'ayuda' });
 
     function actualizarPie() {
       const faltan = faltantes();
-      const sinEfectivo = estado.conteoMonto.trim() === '';
-      const efectivoMal = !sinEfectivo && leerPesos(estado.conteoMonto) === null;
+      const sinEfectivo = !hayAlgo(estado.efectivo);
+      const efectivoMal = !sinEfectivo && totalDe(estado.efectivo) === null;
       btnCerrar.disabled = faltan > 0 || sinEfectivo || efectivoMal;
-      btnCerrar.textContent = 'Cerrar el evento';
+      btnCerrar.textContent = 'Cerrar la caja';
       aviso.textContent = sinEfectivo
         ? 'Falta anotar el efectivo contado.'
         : efectivoMal
-          ? 'El efectivo va en pesos, sin decimales (ej.: 92.150).'
+          ? mensajeError(estado.efectivo)
           : faltan > 0
-          ? `Faltan ${faltan} ${faltan === 1 ? 'talla' : 'tallas'} por contar.`
+          ? (faltan === 1 ? 'Falta 1 talla por contar.' : `Faltan ${faltan} tallas por contar.`)
           : 'Todo contado. Al confirmar aparecen las diferencias.';
       aviso.className = 'ayuda' + (faltan === 0 && !sinEfectivo && !efectivoMal ? ' ayuda-ok' : '');
     }
@@ -125,8 +118,9 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
     return [
       el('div', { class: 'seccion-encabezado' }, [
         el('button', { class: 'enlace-volver', text: '‹ Volver a la caja', onclick: () => alCancelar?.() }),
-        el('h2', { text: 'Cerrar el evento' }),
+        el('h2', { text: 'Cerrar caja' }),
       ]),
+      el('p', { class: 'ayuda ayuda-pantalla', text: 'Cuenta el efectivo y la merch sin mirar cuánto debería haber. Así las diferencias salen de verdad.' }),
 
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
 
@@ -137,12 +131,7 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
         el('span', { text: ' Que haya diferencias es normal.' }),
       ]),
 
-      el('div', { class: 'tarjeta bloque' }, [
-        el('div', { class: 'campo' }, [
-          el('label', { for: 'conteo-monto', text: 'Efectivo contado en la caja' }),
-          inputEfectivo,
-        ]),
-      ]),
+      conteoEfectivo(estado.efectivo, { titulo: 'Efectivo contado en la caja', alCambiar: () => actualizarPie() }),
 
       bloqueConteoStock(actualizarPie),
       pie,
@@ -218,7 +207,7 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
       if (!(await confirmarSiFaltaAlgo())) return;
 
       const cierre = await turnos.cerrarTurno(turno.id, {
-        countedCash: estado.conteoMonto, conteoFinal,
+        countedCash: totalDe(estado.efectivo), conteoFinal,
       });
       estado.error = null;
       estado.resultado = cierre;
@@ -247,7 +236,7 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
 
     return [
       el('div', { class: 'seccion-encabezado' }, [
-        el('h2', { text: 'Evento cerrado' }),
+        el('h2', { text: 'Caja cerrada' }),
       ]),
 
       el('div', { class: 'tarjeta bloque' }, [
@@ -264,7 +253,7 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
       stock.length ? el('div', { class: 'tarjeta bloque' }, [
         el('h3', { class: 'form-titulo', text: 'Inventario' }),
         descuadres.length === 0
-          ? el('p', { class: 'ayuda ayuda-ok', text: `Las ${stock.length} tallas contadas cuadran con lo esperado.` })
+          ? el('p', { class: 'ayuda ayuda-ok', text: stock.length === 1 ? 'La talla contada cuadra con lo esperado.' : `Las ${stock.length} tallas contadas cuadran con lo esperado.` })
           : el('div', {}, [
               el('p', { class: 'ayuda', text: `${cuadran} de ${stock.length} tallas cuadran. Estas no:` }),
               el('ul', { class: 'lista-stock' }, descuadres.map((s) =>
@@ -280,7 +269,7 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
         }),
         el('button', {
           class: 'btn', text: 'Volver a eventos',
-          onclick: () => { estado.resultado = null; estado.conteoMonto = ''; estado.conteoStock = {}; alCerrar?.(); },
+          onclick: () => { estado.resultado = null; estado.efectivo = nuevoConteo(); estado.conteoStock = {}; alCerrar?.(); },
         }),
       ]),
     ];

@@ -13,6 +13,7 @@ import * as sincronizar from './sincronizar.js';
 
 import { montarVistaLogin } from './vista-login.js';
 import { montarVistaEventos } from './vista-eventos.js';
+import { montarVistaArmado } from './vista-armado.js';
 import { montarVistaApertura } from './vista-apertura.js';
 import { montarVistaCaja } from './vista-caja.js';
 import { montarVistaVentas } from './vista-ventas.js';
@@ -137,12 +138,11 @@ function pintarIndicador(conSesion) {
 
 /* ---------- Router ---------- */
 
-// Las pestañas: sin evento abierto, Eventos y Catálogo; con evento, las de
-// la venta y el botón de cerrar. La apertura y el cierre no llevan pestañas.
+// Las pestañas solo existen con la caja abierta: las de la venta y el botón
+// de cerrar. Fuera de un evento está solo la lista.
 const GRUPOS = [
-  { pestanas: [['eventos', 'Eventos'], ['catalogo', 'Catálogo']] },
   {
-    pestanas: [['caja', 'Caja'], ['ventas', 'Ventas'], ['inventario', 'Inventario']],
+    pestanas: [['caja', 'Caja'], ['ventas', 'Historial'], ['inventario', 'Editar inventario y precios']],
     cerrar: true,
   },
 ];
@@ -186,7 +186,7 @@ function crearRouter(vistas) {
       }),
       ...(grupo.cerrar ? [
         el('span', { class: 'nav-espaciador' }),
-        el('button', { class: 'btn btn-sm nav-cerrar', text: 'Cerrar evento', onclick: () => mostrar('cierre') }),
+        el('button', { class: 'btn btn-sm nav-cerrar', text: 'Cerrar caja', onclick: () => mostrar('cierre') }),
       ] : []),
     );
   }
@@ -210,19 +210,27 @@ async function iniciar() {
       },
     }),
     eventos: montarVistaEventos(seccion('eventos'), {
-      alIrAApertura: () => irA('apertura'),
+      alVerArmado: (id) => { vistas.armado.elegir(id); irA('armado'); },
+      alAbrirCaja: (id) => { vistas.apertura.elegir(id); irA('apertura'); },
       alReabrir: () => irA('caja'),
     }),
-    catalogo: montarVistaProductos(seccion('catalogo'), {
-      titulo: 'Catálogo', conArchivo: true, conRegistro: true,
+    armado: montarVistaArmado(seccion('armado'), {
+      alVolver: () => irA('eventos'),
     }),
     apertura: montarVistaApertura(seccion('apertura'), {
       alAbrir: () => irA('caja'),
-      alCancelar: () => irA('eventos'),
+      alVolver: () => irA('eventos'),
+      alCargarInventario: (id) => { vistas.armado.elegir(id); irA('armado'); },
     }),
-    caja: montarVistaCaja(seccion('caja'), { alFaltarEvento: () => irA('apertura') }),
+    caja: montarVistaCaja(seccion('caja'), {
+      alFaltarEvento: () => irA('eventos'),
+      alEditarInventario: () => irA('inventario'),
+    }),
     ventas: montarVistaVentas(seccion('ventas')),
-    inventario: montarVistaProductos(seccion('inventario'), { conRegistro: true }),
+    inventario: montarVistaProductos(seccion('inventario'), {
+      eventoActual: turnos.turnoAbierto,
+      ayuda: 'Aquí cambias lo que hay en la mesa y sus precios: si alguien se llevó una polera, si llegó más merch, si un precio estaba mal o si quieres armar una promo. Cada cambio queda anotado con su hora.',
+    }),
     cierre: montarVistaCierre(seccion('cierre'), {
       alCerrar: () => irA('eventos'),
       alCancelar: () => irA('caja'),
@@ -258,10 +266,22 @@ async function iniciar() {
   sincronizar.alCambiar(() => pintarIndicador(conSesion));
 
   /* Llegó una copia nueva de la cuenta. Si el evento se abrió o se cerró
-     en otro equipo, se cambia de pantalla; si no, se refresca la actual.
+     en otro equipo, se cambia de pantalla; si no, se refresca la actual
+     (el armado y la apertura vuelven solos a la lista si su evento ya no
+     está en armado).
      Con el foco en un campo se espera a que salga: repintar borraría lo
-     que se está tipeando. */
+     que se está tipeando. Con el dedo o el mouse apretado, a que suelte:
+     repintar entre presionar y soltar se come el click. */
   let refrescoPendiente = false;
+  let punteroAbajo = false;
+  const enCampo = (nodo) => nodo && ['INPUT', 'TEXTAREA', 'SELECT'].includes(nodo.tagName);
+
+  function intentarRefresco() {
+    if (!refrescoPendiente || punteroAbajo || enCampo(document.activeElement)) return;
+    refrescoPendiente = false;
+    router.refrescarActual();
+  }
+
   async function alBajarDatos() {
     if (!conSesion) return;
     const actual = router.actual();
@@ -272,27 +292,21 @@ async function iniciar() {
       vistas.eventos.avisar('El evento se cerró desde otro equipo.');
       return;
     }
-    if ((actual === 'eventos' || actual === 'apertura') && abierto) {
+    if (['eventos', 'armado', 'apertura'].includes(actual) && abierto) {
       irA('caja');
       return;
     }
 
-    const foco = document.activeElement;
-    if (foco && ['INPUT', 'TEXTAREA', 'SELECT'].includes(foco.tagName)) {
-      refrescoPendiente = true;
-      return;
-    }
-    router.refrescarActual();
+    refrescoPendiente = true;
+    intentarRefresco();
   }
   sincronizar.alBajar(() => { alBajarDatos().catch((err) => console.warn('No se pudo refrescar:', err)); });
-  document.addEventListener('focusout', () => {
-    setTimeout(() => {
-      const foco = document.activeElement;
-      if (!refrescoPendiente || (foco && ['INPUT', 'TEXTAREA', 'SELECT'].includes(foco.tagName))) return;
-      refrescoPendiente = false;
-      router.refrescarActual();
-    }, 0);
-  });
+  document.addEventListener('focusout', () => setTimeout(intentarRefresco, 0));
+  document.addEventListener('pointerdown', () => { punteroAbajo = true; }, true);
+  for (const tipo of ['pointerup', 'pointercancel']) {
+    // El setTimeout deja pasar primero el click que viene después de soltar.
+    document.addEventListener(tipo, () => { punteroAbajo = false; setTimeout(intentarRefresco, 0); }, true);
+  }
 
   await abrirLaApp();
   sincronizar.arrancar();

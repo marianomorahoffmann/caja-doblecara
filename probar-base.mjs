@@ -80,6 +80,12 @@ const ESQUEMA = [
     archivo: 'sql/09-error-al-aplicar.sql',
     columnas: [['operacion', 'error_al_aplicar']],
   },
+  {
+    archivo: 'sql/10-inventario-por-evento.sql',
+    tablas: ['pack', 'movimiento_caja'],
+    columnas: [['evento', 'creado_en'], ['evento', 'fecha'], ['banda', 'evento_id'],
+      ['venta_item', 'pack_nombre']],
+  },
 ];
 
 const TABLAS = ESQUEMA.flatMap((e) => e.tablas ?? []);

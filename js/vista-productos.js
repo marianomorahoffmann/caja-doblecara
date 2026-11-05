@@ -1,10 +1,10 @@
-/* VISTA-PRODUCTOS.JS — el catálogo en una página, agrupado por banda, con
-   alta y edición en el lugar.
+/* VISTA-PRODUCTOS.JS — el inventario de un evento en una página, agrupado
+   por banda, con alta y edición en el lugar.
 
-   Se monta tres veces: la pestaña Catálogo (con lo archivado y la bitácora
-   suelta), dentro de la apertura (con las casillas de Visible y sin
-   bitácora) y la pestaña Inventario durante el evento (cada cambio pide
-   motivo y queda en la bitácora del evento). */
+   Se monta dos veces: en el armado de un evento (sin bitácora: ahí se está
+   montando el inventario) y en «Editar inventario y precios» con la caja
+   abierta, donde cada cambio queda en la bitácora del evento con un
+   comentario opcional. */
 
 import { el, formatearCLP, iconoTipo, inputPesos, leerPesos } from './ui.js';
 import * as catalogo from './catalogo.js';
@@ -13,10 +13,10 @@ import * as productos from './productos.js';
 import * as variantes from './variantes.js';
 import * as movimientos from './movimientos.js';
 import * as turnos from './turnos.js';
-import { bloqueMovimientos } from './piezas-evento.js';
 
+// 'eventoActual' dice de qué evento es el inventario que se muestra.
 export function montarVistaProductos(contenedor, {
-  conRegistro = false, conVisibilidad = false, conArchivo = false, titulo = 'Inventario',
+  eventoActual, titulo = 'Editar inventario y precios', ayuda = null, conEncabezado = true, alCambiar,
 } = {}) {
   const estado = {
     addBanda: { borrador: { name: '' }, error: null },
@@ -24,84 +24,51 @@ export function montarVistaProductos(contenedor, {
     confirmando: null,
     error: null,
     guardando: false,
-    ocultos: { bandas: new Set(), productos: new Set() },
-    archivo: { bandas: [], productos: [] },
-    archivoAbierto: false,
+    pendientes: new Map(),   // casilla -> { banda, producto, variante?, precio?, texto }
+    comentario: '',
+    nota: null,              // { texto, error } lo último que pasó al guardar
   };
-
-  let bitacora = [];
-  let tonos = new Map();
+  const barra = el('div', {});
 
   let arbol = [];
-
   let evento = null;
+  let registra = false;
 
   async function refrescar() {
-    evento = conRegistro ? await movimientos.eventoEnCurso() : null;
-    if (conRegistro) {
-      estado.ocultos.bandas = new Set(evento?.hiddenBands ?? []);
-      estado.ocultos.productos = new Set(evento?.hiddenProducts ?? []);
-    }
-    arbol = await catalogo.arbol();
-    if (conArchivo) estado.archivo = await catalogo.archivados();
-
-    if (conRegistro && !evento) {
-      bitacora = await movimientos.listarSinEvento();
-      tonos = bandas.tonosPorNombre(await bandas.listarBandas());
-    } else {
-      bitacora = [];
-    }
+    evento = await eventoActual?.() ?? null;
+    registra = turnos.estaAbierto(evento);
+    arbol = await catalogo.arbol(evento?.id);
     pintar();
-  }
-
-  function casillaVisible(tipo, id, { deshabilitada = false } = {}) {
-    const caja = el('input', { type: 'checkbox', disabled: deshabilitada });
-    caja.checked = !estado.ocultos[tipo].has(id);
-    caja.addEventListener('change', () => {
-      if (caja.checked) estado.ocultos[tipo].delete(id);
-      else estado.ocultos[tipo].add(id);
-      pintar();
-    });
-    return el('label', { class: 'toggle-visible' }, [caja, el('span', { text: 'Visible' })]);
-  }
-
-  function botonSumar(tipo, id) {
-    const boton = el('button', {
-      class: 'btn btn-sm', text: 'Sumar al evento',
-      title: 'Se dejó fuera al abrir. Súmalo para poder venderlo y contarlo al cerrar.',
-      onclick: () => {
-        boton.disabled = true;
-        turnos.sumarAlEvento(evento.id, tipo === 'bandas' ? { bandId: id } : { productId: id })
-          .then(() => refrescar())
-          .catch((err) => { estado.error = err.message; pintar(); });
-      },
-    });
-    return boton;
+    alCambiar?.();
   }
 
   function pintar() {
+    if (!evento) {
+      contenedor.replaceChildren(el('p', { class: 'vacio', text: 'No hay ningún evento elegido.' }));
+      return;
+    }
+    // Un repintado no le quita el foco a la casilla en que se está tipeando.
+    const foco = document.activeElement?.dataset?.casilla;
     contenedor.replaceChildren(...[
-      encabezado(),
+      conEncabezado ? encabezado() : null,
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
       formAgregarBanda(),
       arbol.length
         ? el('div', { class: 'lista-grupos' }, arbol.map(grupoBanda))
         : el('p', { class: 'vacio', text: 'Todavía no hay bandas. Agrega la primera acá arriba.' }),
-      conArchivo ? bloqueArchivo() : null,
-      conRegistro && !evento ? bloqueBitacora() : null,
+      barra,
     ].filter(Boolean));
+    pintarBarra();
+    if (foco) contenedor.querySelector(`[data-casilla="${foco}"]`)?.focus();
   }
 
   function encabezado() {
     return el('div', { class: 'seccion-encabezado' }, [
       el('div', { class: 'detalle-titulo' }, [
         el('h2', { text: titulo }),
-        conRegistro ? el('span', {
-          class: 'chip', text: 'Registrando cambios',
-          title: 'Cada cambio de stock, de precio o de nombre queda anotado con su motivo.',
-        }) : null,
-      ].filter(Boolean)),
-    ]);
+      ]),
+      ayuda ? el('p', { class: 'ayuda ayuda-pantalla', text: ayuda }) : null,
+    ].filter(Boolean));
   }
 
   function formAgregarBanda() {
@@ -111,15 +78,17 @@ export function montarVistaProductos(contenedor, {
       id: 'add-banda-nombre', type: 'text', class: 'input',
       value: b.borrador.name, placeholder: 'Nombre de la banda', maxlength: 60, autocomplete: 'off',
     });
+    // Al borrador en cada tecla: una copia nueva de la cuenta repinta la pantalla.
+    inputNombre.addEventListener('input', () => { b.borrador.name = inputNombre.value; });
 
-    function enviar(evento) {
-      evento.preventDefault();
+    function enviar(ev) {
+      ev.preventDefault();
       if (estado.guardando) return;
       estado.guardando = true;
 
       const datos = { name: inputNombre.value };
       b.borrador = datos;
-      bandas.crearBanda(datos)
+      bandas.crearBanda({ ...datos, shiftId: evento.id })
         .then(() => { b.error = null; b.borrador = { name: '' }; return refrescar(); })
         .then(() => contenedor.querySelector('#add-banda-nombre')?.focus())
         .catch((err) => { b.error = err.message; pintar(); contenedor.querySelector('#add-banda-nombre')?.focus(); })
@@ -141,10 +110,7 @@ export function montarVistaProductos(contenedor, {
   }
 
   function grupoBanda(banda) {
-    const editandoBanda = estado.activo?.modo === 'editar-banda' && estado.activo.id === banda.id;
-    const oculta = estado.ocultos.bandas.has(banda.id);
-
-    const cabecera = editandoBanda ? formEditarBanda(banda) : cabeceraBanda(banda);
+    const cabecera = cabeceraBanda(banda);
 
     const cuerpoProductos = banda.productos.length
       ? el('ul', { class: 'lista-productos' }, banda.productos.map((p) => el('li', {}, nodoProducto(banda, p))))
@@ -155,7 +121,7 @@ export function montarVistaProductos(contenedor, {
       : el('button', { class: 'btn btn-sm btn-agregar', onclick: () => abrirNuevoProducto(banda.id), text: '+ Agregar producto' });
 
     return el('section', {
-      class: `grupo-banda tono-${banda.tono}${oculta ? ' esta-oculto' : ''}`,
+      class: `grupo-banda tono-${banda.tono}`,
     }, [cabecera, cuerpoProductos, pieAgregar]);
   }
 
@@ -163,58 +129,146 @@ export function montarVistaProductos(contenedor, {
     const confirmando = estado.confirmando?.tipo === 'banda' && estado.confirmando.id === banda.id;
     const cuantos = banda.productos.length;
 
-    const oculta = estado.ocultos.bandas.has(banda.id);
-
     const pregunta = cuantos === 0
-      ? '¿Archivar?'
-      : `¿Archivar con ${cuantos === 1 ? 'su producto' : `sus ${cuantos} productos`}?`;
+      ? '¿Eliminar?'
+      : `¿Eliminar con ${cuantos === 1 ? 'su producto' : `sus ${cuantos} productos`}?`;
 
     return el('div', { class: 'grupo-cabecera' }, [
       el('div', { class: 'grupo-titulo' }, [
         el('h3', { text: banda.name }),
       ]),
       el('div', { class: 'fila-acciones' }, confirmando
-        ? confirmacionInline(() => archivarBanda(banda.id), { texto: pregunta })
+        ? confirmacionInline((comentario) => eliminarBanda(banda, comentario), { texto: pregunta, conComentario: registra && cuantos > 0 })
         : [
-            conVisibilidad ? casillaVisible('bandas', banda.id) : null,
-            evento && oculta ? botonSumar('bandas', banda.id) : null,
-            el('button', { class: 'btn btn-sm', text: 'Editar', onclick: () => abrirEditarBanda(banda) }),
-            el('button', {
-              class: 'btn btn-sm', text: 'Archivar',
-              title: 'Sale del catálogo, pero no se borra: se puede recuperar.',
-              onclick: () => pedirConfirmar('banda', banda.id),
-            }),
+            // Con la caja abierta no se elimina: lo que se acabó se deja en 0.
+            registra ? null : el('button', { class: 'btn btn-sm', text: 'Eliminar', onclick: () => pedirConfirmar('banda', banda.id) }),
           ].filter(Boolean)),
     ]);
   }
 
-  function formEditarBanda(banda) {
-    const a = estado.activo;
-    const inputNombre = el('input', { type: 'text', class: 'input', value: a.borrador.name, maxlength: 60, autocomplete: 'off' });
+  /* Cada cantidad y cada precio se edita en su casilla. Lo cambiado queda
+     pendiente (marcado) hasta «Guardar cambios», que lo aplica de una vez:
+     con la caja abierta, cada cambio deja su línea en la bitácora, con el
+     comentario de la barra. */
+  function casilla(clave, valorGuardado, { banda, producto, variante }, props) {
+    const pendiente = estado.pendientes.get(clave);
+    const input = props.precio
+      ? inputPesos({ class: 'casilla casilla-precio', value: pendiente?.texto ?? formatearCLP(valorGuardado), 'aria-label': props.etiqueta })
+      : el('input', { type: 'number', class: 'qty casilla', min: 0, step: 1, inputmode: 'numeric', value: pendiente?.texto ?? String(valorGuardado), 'aria-label': props.etiqueta });
+    input.dataset.casilla = clave;
+    if (pendiente) input.classList.add('cambiada');
+    else if (!props.precio && valorGuardado <= 0) input.classList.add('agotado');
 
-    function enviar(evento) {
-      evento.preventDefault();
-      if (estado.guardando) return;
-      estado.guardando = true;
+    input.addEventListener('input', () => {
+      const igual = props.precio ? leerPesos(input.value) === valorGuardado : input.value.trim() === String(valorGuardado);
+      if (igual) estado.pendientes.delete(clave);
+      else estado.pendientes.set(clave, { banda, producto, variante, precio: props.precio, texto: input.value });
+      input.classList.toggle('cambiada', !igual);
+      estado.nota = null;
+      pintarBarra();
+    });
+    return input;
+  }
 
-      const datos = { name: inputNombre.value };
-      a.borrador = datos;
-      bandas.actualizarBanda(banda.id, datos)
-        .then(() => { estado.activo = null; return refrescar(); })
-        .catch((err) => { a.error = err.message; pintar(); })
-        .finally(() => { estado.guardando = false; });
+  function casillaStock(banda, producto, variante) {
+    const talla = variantes.etiquetaTalla(variante.size);
+    const varias = producto.variantes.length > 1;
+    return el('label', { class: 'casilla-talla' }, [
+      varias ? el('span', { text: talla }) : null,
+      casilla(variante.id, variante.stock, { banda, producto, variante },
+        { etiqueta: `Cantidad de ${producto.name}${varias ? `, talla ${talla}` : ''}` }),
+    ].filter(Boolean));
+  }
+
+  function casillaPrecio(banda, producto) {
+    return casilla(`precio-${producto.id}`, producto.basePrice, { banda, producto },
+      { precio: true, etiqueta: `Precio de ${producto.name}` });
+  }
+
+  // La barra de guardar: aparece cuando hay algo pendiente.
+  function pintarBarra() {
+    const n = estado.pendientes.size;
+    if (n === 0) {
+      barra.classList.remove('barra-guardar');
+      barra.replaceChildren(...(estado.nota
+        ? [el('p', { class: estado.nota.error ? 'aviso-error' : 'nota-guardado', role: 'status', text: estado.nota.texto })]
+        : []));
+      return;
+    }
+    const comentario = registra ? el('input', {
+      type: 'text', class: 'input', maxlength: 120, autocomplete: 'off', value: estado.comentario,
+      placeholder: 'Comentario (opcional)', 'aria-label': 'Comentario para la bitácora',
+    }) : null;
+    comentario?.addEventListener('input', () => { estado.comentario = comentario.value; });
+    barra.classList.add('barra-guardar');
+    barra.replaceChildren(...[
+      el('p', { class: 'barra-guardar-texto', text: `${n} cambio${n === 1 ? '' : 's'} sin guardar` }),
+      estado.nota?.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.nota.texto }) : null,
+      comentario,
+      el('div', { class: 'form-acciones' }, [
+        el('button', { class: 'btn btn-primary', text: 'Guardar cambios', disabled: estado.guardando || null, onclick: guardarPendientes }),
+        el('button', { class: 'btn', text: 'Descartar', onclick: () => { estado.pendientes.clear(); estado.nota = null; pintar(); } }),
+      ]),
+    ].filter(Boolean));
+  }
+
+  async function guardarPendientes() {
+    if (estado.guardando) return;
+
+    // Primero se revisa todo: o entra todo, o no entra nada.
+    const porProducto = new Map();
+    for (const c of estado.pendientes.values()) {
+      const texto = c.texto.trim();
+      const valor = c.precio ? leerPesos(texto) : (/^\d+$/.test(texto) ? Number(texto) : null);
+      if (valor === null) {
+        estado.nota = { error: true, texto: c.precio
+          ? `El precio de ${c.producto.name} va en pesos, sin decimales (ej.: 15.000).`
+          : `La cantidad de ${c.producto.name} va como un número entero, 0 o más.` };
+        pintarBarra();
+        return;
+      }
+      if (!porProducto.has(c.producto.id)) porProducto.set(c.producto.id, { banda: c.banda, producto: c.producto, precio: null, tallas: [] });
+      const g = porProducto.get(c.producto.id);
+      if (c.precio) g.precio = valor; else g.tallas.push({ variante: c.variante, stock: valor });
     }
 
-    return el('form', { class: 'grupo-cabecera form-inline', onsubmit: enviar }, [
-      el('div', { class: 'form-fila' }, [
-        el('div', { class: 'campo campo-crece' }, [el('label', { text: 'Nombre' }), inputNombre]),
-      ]),
-      a.error ? el('p', { class: 'aviso-error', role: 'alert', text: a.error }) : null,
-      el('div', { class: 'form-acciones' }, [
-        el('button', { type: 'submit', class: 'btn btn-primary btn-sm', text: 'Guardar' }),
-        el('button', { type: 'button', class: 'btn btn-sm', text: 'Cancelar', onclick: cerrarActivo }),
-      ]),
-    ]);
+    estado.guardando = true;
+    pintarBarra();
+    const motivo = estado.comentario.trim();
+    let n = 0;
+    try {
+      for (const { banda, producto, precio, tallas } of porProducto.values()) {
+        const antes = new Map();
+        const despues = new Map();
+        for (const { variante, stock } of tallas) {
+          const previo = await variantes.fijarStock(variante.id, stock);
+          if (previo === null) continue;
+          antes.set(variantes.etiquetaTalla(variante.size), previo);
+          despues.set(variantes.etiquetaTalla(variante.size), stock);
+          n++;
+        }
+        const precioNuevo = precio !== null && precio !== producto.basePrice ? precio : producto.basePrice;
+        if (precioNuevo !== producto.basePrice) {
+          await productos.actualizarProducto(producto.id, { name: producto.name, basePrice: precioNuevo, type: producto.type });
+          n++;
+        }
+        if (registra) {
+          await movimientos.registrarEdicion({
+            shiftId: evento.id, bandName: banda.name, motivo,
+            antes: { name: producto.name, basePrice: producto.basePrice, tallas: antes },
+            despues: { name: producto.name, basePrice: precioNuevo, tallas: despues },
+          });
+        }
+      }
+      estado.pendientes.clear();
+      estado.comentario = '';
+      estado.nota = { texto: `${n} cambio${n === 1 ? '' : 's'} guardado${n === 1 ? '' : 's'}.` };
+    } catch (err) {
+      estado.nota = { error: true, texto: err.message };
+    } finally {
+      estado.guardando = false;
+    }
+    await refrescar();
   }
 
   function nodoProducto(banda, producto) {
@@ -225,38 +279,26 @@ export function montarVistaProductos(contenedor, {
     const confirmando = estado.confirmando?.tipo === 'producto' && estado.confirmando.id === producto.id;
 
     const tallas = producto.variantes.length
-      ? el('div', { class: 'tallas-chips' }, producto.variantes.map((v) =>
-          el('span', {
-            class: v.stock <= 0 ? 'talla-chip agotado' : 'talla-chip',
-            text: `${variantes.etiquetaTalla(v.size)} ${v.stock}`,
-          })))
+      ? el('div', { class: 'casillas' }, producto.variantes.map((v) => casillaStock(banda, producto, v)))
       : el('span', { class: 'fila-sub', text: 'sin stock cargado' });
 
-    const bandaOculta = estado.ocultos.bandas.has(banda.id);
-    const oculto = estado.ocultos.productos.has(producto.id);
-
-    return el('div', { class: 'producto-fila' + (oculto && !bandaOculta ? ' esta-oculto' : '') }, [
+    return el('div', { class: 'producto-fila' }, [
       el('div', { class: 'producto-datos' }, [
         el('div', { class: 'producto-cabeza' }, [
           iconoTipo(producto.type),
           el('span', { class: 'producto-nombre', text: producto.name }),
-          el('span', { class: 'precio', text: formatearCLP(producto.basePrice) }),
+          casillaPrecio(banda, producto),
         ]),
         tallas,
       ]),
-      el('div', { class: 'fila-acciones' }, confirmando
-        ? confirmacionInline((motivo) => archivarProducto(banda, producto, motivo), { pedirMotivo: conRegistro })
+      // Con la caja abierta todo se edita en las casillas.
+      registra ? null : el('div', { class: 'fila-acciones' }, confirmando
+        ? confirmacionInline((comentario) => eliminarProducto(banda, producto, comentario), { texto: '¿Eliminar?' })
         : [
-            conVisibilidad ? casillaVisible('productos', producto.id, { deshabilitada: bandaOculta }) : null,
-            evento && oculto && !bandaOculta ? botonSumar('productos', producto.id) : null,
             el('button', { class: 'btn btn-sm', text: 'Editar', onclick: () => abrirEditarProducto(producto) }),
-            el('button', {
-              class: 'btn btn-sm', text: 'Archivar',
-              title: 'Sale del catálogo con su stock, pero no se borra: se puede recuperar.',
-              onclick: () => pedirConfirmar('producto', producto.id),
-            }),
-          ].filter(Boolean)),
-    ]);
+            el('button', { class: 'btn btn-sm', text: 'Eliminar', onclick: () => pedirConfirmar('producto', producto.id) }),
+          ]),
+    ].filter(Boolean));
   }
 
   function formProducto({ modo, banda, producto }) {
@@ -275,7 +317,7 @@ export function montarVistaProductos(contenedor, {
       cantidades.cambiarTipo(tipo);
       recordarBorrador();
     });
-    const campoMotivo = conRegistro ? inputMotivo(a.borrador.motivo ?? '') : null;
+    const campoMotivo = registra ? inputComentario(a.borrador.motivo ?? '') : null;
 
     // Al día en cada tecla: una sincronización puede repintar la pantalla
     // en cualquier momento, y el formulario se rearma desde el borrador.
@@ -426,33 +468,30 @@ export function montarVistaProductos(contenedor, {
     };
   }
 
-  function inputMotivo(valor) {
+  function inputComentario(valor) {
     const input = el('input', {
-      type: 'text', class: 'input', required: true, maxlength: 80, autocomplete: 'off',
-      value: valor, placeholder: 'Ej.: llegaron 5 más / estaba rota / promo de cierre',
+      type: 'text', class: 'input', maxlength: 80, autocomplete: 'off',
+      value: valor, placeholder: 'Ej.: se llevaron una polera para la banda',
     });
     const nodo = el('div', { class: 'campo campo-motivo' }, [
-      el('label', { text: 'Motivo del cambio' }),
+      el('label', { text: 'Comentario (opcional)' }),
       input,
     ]);
     return { nodo, input };
   }
 
-  function confirmacionInline(alConfirmar, { pedirMotivo = false, texto = '¿Archivar?' } = {}) {
-    const input = pedirMotivo
+  function confirmacionInline(alConfirmar, { conComentario = false, texto = '¿Eliminar?' } = {}) {
+    const input = conComentario
       ? el('input', {
           type: 'text', class: 'input confirmar-motivo', maxlength: 80,
-          placeholder: 'Motivo', autocomplete: 'off', 'aria-label': 'Motivo de la baja',
+          placeholder: 'Comentario (opcional)', autocomplete: 'off', 'aria-label': 'Comentario',
         })
       : null;
 
     const si = el('button', {
       class: 'btn btn-sm btn-peligro', text: 'Sí',
-      disabled: pedirMotivo ? true : null,
       onclick: () => { si.disabled = true; alConfirmar(input ? input.value.trim() : ''); },
     });
-
-    if (input) input.addEventListener('input', () => { si.disabled = input.value.trim() === ''; });
 
     return [
       el('span', { class: 'confirmar-texto', text: texto }),
@@ -481,7 +520,6 @@ export function montarVistaProductos(contenedor, {
     let cantidades = datos.tallas;
 
     const motivo = (datos.motivo ?? '').trim();
-    if (conRegistro && !motivo) throw new Error('Falta el motivo del cambio.');
 
     const antes = modo === 'editar'
       ? { name: producto.name, basePrice: producto.basePrice, tallas: tallasDeProducto(producto) }
@@ -502,8 +540,8 @@ export function montarVistaProductos(contenedor, {
 
     await variantes.sincronizarTallas(productId, cantidades);
 
-    if (conRegistro) {
-      const shiftId = evento?.id ?? null;
+    if (registra) {
+      const shiftId = evento.id;
       const despues = { name: datos.name.trim(), basePrice: leerPesos(datos.basePrice), tallas: tallasDeGrilla(cantidades) };
       if (modo === 'editar') {
         await movimientos.registrarEdicion({ shiftId, antes, despues, bandName: banda.name, motivo });
@@ -541,12 +579,6 @@ export function montarVistaProductos(contenedor, {
     contenedor.querySelector('#prod-nombre-activo')?.focus();
   }
 
-  function abrirEditarBanda(banda) {
-    estado.activo = { modo: 'editar-banda', id: banda.id, error: null, borrador: { name: banda.name } };
-    estado.confirmando = null;
-    pintar();
-  }
-
   function cerrarActivo() {
     estado.activo = null;
     pintar();
@@ -563,103 +595,35 @@ export function montarVistaProductos(contenedor, {
     pintar();
   }
 
-  function archivarBanda(id) {
-    bandas.archivarBanda(id)
+  function terminar(promesa) {
+    promesa
       .then(() => { estado.confirmando = null; estado.error = null; return refrescar(); })
       .catch((err) => { estado.confirmando = null; estado.error = err.message; return refrescar(); });
   }
 
-  function archivarProducto(banda, producto, motivo) {
-    const anotar = conRegistro
-      ? movimientos.registrarBaja({
-          shiftId: evento?.id ?? null, producto, bandName: banda.name,
-          variantes: producto.variantes.map((v) => ({
-            talla: variantes.etiquetaTalla(v.size),
-            stock: v.stock,
-          })),
-          motivo,
-        })
-      : Promise.resolve();
-
-    anotar
-      .then(() => productos.archivarProducto(producto.id))
-      .then(() => { estado.confirmando = null; estado.error = null; return refrescar(); })
-      .catch((err) => { estado.confirmando = null; estado.error = err.message; return refrescar(); });
-  }
-
-  function bloqueBitacora() {
-    if (bitacora.length === 0) return null;
-
-    return bloqueMovimientos(bitacora, {
-      tonos,
-      titulo: 'Registro de cambios',
-      ayuda: 'Lo que se tocó del catálogo fuera de un evento. No se edita ni se borra.',
+  // Con la caja abierta, lo que se va deja su línea en la bitácora.
+  async function anotarBaja(banda, producto, comentario) {
+    if (!registra) return;
+    await movimientos.registrarBaja({
+      shiftId: evento.id, producto, bandName: banda.name,
+      variantes: producto.variantes.map((v) => ({ talla: variantes.etiquetaTalla(v.size), stock: v.stock })),
+      motivo: comentario,
     });
   }
 
-  function bloqueArchivo() {
-    const total = estado.archivo.bandas.length + estado.archivo.productos.length;
-    if (total === 0) return null;
-
-    const lista = el('ul', { class: 'lista-productos' }, [
-      ...estado.archivo.bandas.map((b) => filaArchivada({
-        tono: b.tono,
-        nombre: b.name,
-        sub: b.productos === 1 ? 'Banda · 1 producto' : `Banda · ${b.productos} productos`,
-        recuperar: () => bandas.recuperarBanda(b.id),
-      })),
-      ...estado.archivo.productos.map((p) => filaArchivada({
-        tono: p.tono,
-        nombre: p.name,
-        sub: p.bandName,
-        icono: iconoTipo(p.type),
-        recuperar: () => productos.recuperarProducto(p.id),
-      })),
-    ]);
-    lista.hidden = !estado.archivoAbierto;
-
-    return el('section', { class: 'tarjeta bloque bloque-archivo' }, [
-      el('h3', { class: 'form-titulo', text: 'Archivados' }),
-      el('button', {
-        class: 'enlace-toggle', type: 'button',
-        'aria-expanded': String(estado.archivoAbierto),
-        text: estado.archivoAbierto ? 'Ocultar lo archivado' : `Ver lo archivado (${total})`,
-        onclick: () => { estado.archivoAbierto = !estado.archivoAbierto; pintar(); },
-      }),
-      lista,
-    ]);
+  function eliminarBanda(banda, comentario) {
+    terminar((async () => {
+      for (const producto of banda.productos) await anotarBaja(banda, producto, comentario);
+      await bandas.eliminarBanda(banda.id);
+    })());
   }
 
-  function filaArchivada({ tono, nombre, sub, icono = null, recuperar }) {
-    const boton = el('button', {
-      class: 'btn btn-sm', text: 'Recuperar',
-      onclick: () => {
-        boton.disabled = true;
-        recuperar()
-          .then(() => { estado.error = null; return refrescar(); })
-          .catch((err) => { estado.error = err.message; return refrescar(); });
-      },
-    });
-
-    return el('li', { class: tono ? `tono-${tono}` : null }, [
-      el('div', { class: 'producto-fila' }, [
-        el('div', { class: 'producto-datos' }, [
-          el('div', { class: 'producto-cabeza' }, [
-            icono,
-            el('span', { class: 'producto-nombre', text: nombre }),
-          ]),
-          el('span', { class: 'fila-sub', text: sub }),
-        ]),
-        el('div', { class: 'fila-acciones' }, [boton]),
-      ]),
-    ]);
+  function eliminarProducto(banda, producto, comentario) {
+    terminar((async () => {
+      await anotarBaja(banda, producto, comentario);
+      await productos.eliminarProducto(producto.id);
+    })());
   }
 
-  return {
-    refrescar,
-    ocultos: () => ({
-      bandas: [...estado.ocultos.bandas],
-      productos: [...estado.ocultos.productos],
-    }),
-  };
+  return { refrescar };
 }

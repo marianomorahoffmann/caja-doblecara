@@ -1,8 +1,10 @@
-/* TURNOS.JS — los eventos: abrir, resumir, cerrar, reabrir, eliminar.
+/* TURNOS.JS — los eventos: crear, abrir caja, resumir, cerrar, reabrir,
+   eliminar.
 
-   Un evento (Shift) guarda lo declarado al abrir —efectivo inicial,
-   comisión de tarjeta, qué se lleva y la foto del stock— y lo contado al
-   cerrar. Hay a lo sumo un evento abierto por cuenta. */
+   Un evento (Shift) pasa por tres estados. En armado tiene nombre, fecha,
+   comisión y su inventario, y no tiene openedAt. Al abrir caja se declara
+   el efectivo inicial y se saca la foto del stock. Al cerrar se guarda lo
+   contado. Hay a lo sumo una caja abierta por cuenta. */
 
 
 import * as db from './db.js';
@@ -16,7 +18,8 @@ const STORE = db.STORES.TURNOS;
 
 // Las bandas que más unidades vendieron antes van arriba en la caja. Se
 // calcula al abrir y se congela: un orden que cambia durante la noche
-// manda el dedo al producto equivocado.
+// manda el dedo al producto equivocado. Va por nombre: cada evento tiene
+// sus propias bandas.
 async function ordenHistoricoDeBandas() {
   const items = await db.obtenerTodos(db.STORES.ITEMS);
   const ventas = await db.obtenerTodos(db.STORES.VENTAS);
@@ -24,13 +27,13 @@ async function ordenHistoricoDeBandas() {
 
   const unidades = new Map();
   for (const item of items) {
-    if (!item.bandId || anuladas.has(item.saleId)) continue;
-    unidades.set(item.bandId, (unidades.get(item.bandId) ?? 0) + item.quantity);
+    if (!item.bandName || anuladas.has(item.saleId)) continue;
+    unidades.set(item.bandName, (unidades.get(item.bandName) ?? 0) + item.quantity);
   }
 
   return [...unidades.entries()]
     .sort((a, b) => b[1] - a[1])
-    .map(([bandId]) => bandId);
+    .map(([nombre]) => nombre);
 }
 
 export function tituloPorFecha(fecha = new Date()) {
@@ -38,45 +41,103 @@ export function tituloPorFecha(fecha = new Date()) {
   return `Evento del ${d.toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })}`;
 }
 
-export function tituloDe(turno) {
-  return turno.title || tituloPorFecha(turno.openedAt);
+// 'YYYY-MM-DD' en hora local, para la fecha del evento.
+export function hoyISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export async function abrirTurno({
-  openingFloat = 0, title = '', cardFeePct,
-  hiddenBands = [], hiddenProducts = [],
-} = {}) {
-  if (await turnoAbierto()) throw new Error('Ya hay un evento abierto en la cuenta.');
+// La fecha del evento como Date local. Los eventos de antes del armado no
+// la tienen: vale el día en que se abrió la caja.
+export function fechaDe(turno) {
+  if (turno.date) {
+    const [a, m, d] = turno.date.split('-').map(Number);
+    return new Date(a, m - 1, d);
+  }
+  return new Date(turno.openedAt ?? turno.createdAt ?? Date.now());
+}
+
+export function tituloDe(turno) {
+  return turno.title || tituloPorFecha(fechaDe(turno));
+}
+
+// Sin createdAt ni openedAt es una fila a medio llegar.
+export const estaArmado = (turno) =>
+  Boolean(turno) && turno.openedAt == null && turno.closedAt == null && turno.createdAt != null;
+
+export const estaAbierto = (turno) =>
+  Boolean(turno) && turno.closedAt == null && turno.openedAt != null;
+
+function validarFecha(date) {
+  const texto = String(date ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(texto)) throw new Error('Falta la fecha del evento.');
+  return texto;
+}
+
+export async function crearEvento({ title = '', date, cardFeePct } = {}) {
+  const fecha = validarFecha(date);
+  const pct = cardFeePct === undefined || String(cardFeePct).trim() === ''
+    ? await ajustes.leerUltimaComision()
+    : ajustes.normalizarComision(cardFeePct);
+
+  const turno = {
+    id: db.crearId(),
+    title: title.trim() || tituloPorFecha(fechaDe({ date: fecha })),
+    date: fecha,
+    createdAt: new Date().toISOString(),
+    cardFeePct: pct,
+    openedAt: null,
+    closedAt: null,
+    openingFloat: null,
+    bandOrder: [],
+    openingStock: [],
+    countedCash: null,
+    difference: null,
+    closingStock: null,
+  };
+  await db.escribirLote([
+    { store: STORE, guardar: [turno] },
+    operaciones.paraLote([operaciones.deCreacionDeEvento(turno)]),
+  ]);
+  await ajustes.recordarComision(pct);
+  return turno;
+}
+
+export async function corregirDatos(id, { title, date }) {
+  const turno = await db.obtener(STORE, id);
+  if (!turno) throw new Error('El evento ya no existe.');
+
+  const fecha = validarFecha(date);
+  const nombre = (title ?? '').trim() || tituloPorFecha(fechaDe({ date: fecha }));
+  const actualizado = { ...turno, title: nombre, date: fecha };
+
+  await db.escribirLote([
+    { store: STORE, guardar: [actualizado] },
+    operaciones.paraLote([operaciones.deDatosDeEvento(actualizado)]),
+  ]);
+  return actualizado;
+}
+
+export async function abrirCaja(id, { openingFloat = 0 } = {}) {
+  const turno = await db.obtener(STORE, id);
+  if (!turno) throw new Error('El evento ya no existe.');
+  if (!estaArmado(turno)) throw new Error('Este evento ya tuvo su caja abierta.');
+
+  // La foto del stock al abrir: lo que tiene unidades.
+  const inventario = (await catalogo.variantesPlanas(id)).filter((v) => v.stock > 0);
+  if (inventario.length === 0) throw new Error('No hay nada en el inventario. Cárgalo antes de abrir la caja.');
+  if (await turnoAbierto()) throw new Error('Ya hay una caja abierta en la cuenta. Ciérrala antes de abrir otra.');
 
   const monto = leerPesos(openingFloat);
   if (monto === null) {
     throw new Error('El efectivo inicial va en pesos, sin decimales (ej.: 20.000).');
   }
 
-  const pct = cardFeePct === undefined
-    ? await ajustes.leerUltimaComision()
-    : ajustes.normalizarComision(cardFeePct);
-
-  // La foto del stock al abrir: solo lo que se lleva y tiene unidades.
-  const ocultos = { hiddenBands, hiddenProducts };
-  const inventario = catalogo
-    .aplanar(catalogo.soloVisibles(await catalogo.arbol(), ocultos))
-    .filter((v) => v.stock > 0);
-  const bandOrder = await ordenHistoricoDeBandas();
-  const openedAt = new Date();
-
-  const turno = {
-    id: db.crearId(),
-    openedAt: openedAt.toISOString(),
-    closedAt: null,
-    title: title.trim() || tituloPorFecha(openedAt),
+  const abierto = {
+    ...turno,
+    openedAt: new Date().toISOString(),
     openingFloat: monto,
-    bandOrder,
-    hiddenBands: [...hiddenBands],
-    hiddenProducts: [...hiddenProducts],
-    countedCash: null,
-    difference: null,
-    cardFeePct: pct,
+    bandOrder: await ordenHistoricoDeBandas(),
     openingStock: inventario.map((v) => ({
       variantId: v.variantId,
       bandName: v.bandName,
@@ -84,20 +145,22 @@ export async function abrirTurno({
       talla: v.etiquetaTalla,
       cantidad: v.stock,
     })),
-    closingStock: null,
   };
   await db.escribirLote([
-    { store: STORE, guardar: [turno] },
-    operaciones.paraLote([operaciones.deAperturaDeEvento(turno)]),
+    { store: STORE, guardar: [abierto] },
+    operaciones.paraLote([operaciones.deAperturaDeEvento(abierto)]),
   ]);
-
-  await ajustes.recordarComision(pct);
-  return turno;
+  return abierto;
 }
 
+// Primero lo que viene (en armado, del más próximo al más lejano), después
+// la caja abierta y al final lo cerrado, del más nuevo al más viejo.
 export async function listarTurnos() {
-  const turnos = await db.obtenerTodos(STORE);
-  return turnos.sort((a, b) => (b.openedAt ?? '').localeCompare(a.openedAt ?? ''));
+  const turnos = (await db.obtenerTodos(STORE)).filter((t) => t.createdAt || t.openedAt);
+  const grupo = (t) => (estaArmado(t) ? 0 : estaAbierto(t) ? 1 : 2);
+  return turnos.sort((a, b) => grupo(a) - grupo(b)
+    || (grupo(a) === 0 ? fechaDe(a) - fechaDe(b) : fechaDe(b) - fechaDe(a))
+    || (b.openedAt ?? b.createdAt ?? '').localeCompare(a.openedAt ?? a.createdAt ?? ''));
 }
 
 export const obtenerTurno = (id) => db.obtener(STORE, id);
@@ -106,10 +169,6 @@ export async function turnoAbierto() {
   const turnos = await db.obtenerTodos(STORE);
   return turnos.find(estaAbierto) ?? null;
 }
-
-// Sin openedAt no es un evento abierto: es una fila a medio llegar.
-export const estaAbierto = (turno) =>
-  Boolean(turno) && turno.closedAt == null && turno.openedAt != null;
 
 export async function cerrarTurno(id, { countedCash, conteoFinal = [] }) {
   const turno = await db.obtener(STORE, id);
@@ -123,12 +182,10 @@ export async function cerrarTurno(id, { countedCash, conteoFinal = [] }) {
 
   const resumen = await resumenTurno(turno);
 
-  const inventario = await catalogo.variantesPlanas();
+  const inventario = await catalogo.variantesPlanas(id);
   const porId = new Map(inventario.map((v) => [v.variantId, v]));
 
   const closingStock = [];
-  const variantesActualizadas = [];
-
   for (const linea of conteoFinal) {
     const info = porId.get(linea.variantId);
     if (!info) continue;
@@ -147,12 +204,7 @@ export async function cerrarTurno(id, { countedCash, conteoFinal = [] }) {
       contado: unidades,
       diferencia: unidades - info.stock,
     });
-
-    const variante = await db.obtener(db.STORES.VARIANTES, info.variantId);
-    if (variante) variantesActualizadas.push({ ...variante, stock: unidades });
   }
-
-  const comisionTarjeta = await ajustes.leerUltimaComision();
 
   const cerrado = {
     ...turno,
@@ -160,29 +212,14 @@ export async function cerrarTurno(id, { countedCash, conteoFinal = [] }) {
     countedCash: contado,
     difference: contado - resumen.efectivoEsperado,
     closingStock,
-    // Red para los eventos abiertos antes de que la comisión se pidiera al abrir.
-    cardFeePct: turno.cardFeePct ?? comisionTarjeta,
+    cardFeePct: turno.cardFeePct ?? await ajustes.leerUltimaComision(),
   };
 
-  // El stock queda en lo contado. Al servidor sube como delta
-  // (contado − esperado), igual que cualquier otro cambio de stock.
-  const ajustesDeConteo = new Map();
-  for (const linea of closingStock) {
-    if (linea.diferencia === 0) continue;
-    const info = porId.get(linea.variantId);
-    const lista = ajustesDeConteo.get(info.productId) ?? [];
-    lista.push({ id: linea.variantId, delta: linea.diferencia });
-    ajustesDeConteo.set(info.productId, lista);
-  }
-
+  // El stock no se toca: lo contado queda en closingStock. Si se reabre,
+  // la caja sigue con lo que contaba antes de cerrar.
   await db.escribirLote([
     { store: STORE, guardar: [cerrado] },
-    { store: db.STORES.VARIANTES, guardar: variantesActualizadas },
-    operaciones.paraLote([
-      operaciones.deCierreDeEvento(cerrado),
-      ...[...ajustesDeConteo].map(([productId, deltas]) =>
-        operaciones.deVariantes({ productId, altas: [], deltas })),
-    ]),
+    operaciones.paraLote([operaciones.deCierreDeEvento(cerrado)]),
   ]);
   return { turno: cerrado, resumen };
 }
@@ -194,7 +231,7 @@ export async function reabrirTurno(id) {
   if (!turno.closedAt) throw new Error('El evento ya está abierto.');
 
   const otro = await turnoAbierto();
-  if (otro) throw new Error('Hay otro evento abierto. Ciérralo antes de reabrir este.');
+  if (otro) throw new Error('Hay otra caja abierta. Ciérrala antes de reabrir este evento.');
 
   const reabierto = {
     ...turno,
@@ -210,44 +247,32 @@ export async function reabrirTurno(id) {
   return reabierto;
 }
 
-// Borra un evento cerrado con sus ventas y su bitácora, acá y en el
-// servidor. No toca el stock: el conteo del cierre ya lo dejó en lo contado.
+// Borra un evento en armado o cerrado con todo lo suyo, acá y en el
+// servidor: inventario, packs, ventas, bitácora y efectivo.
 export async function eliminarTurno(id) {
   const turno = await db.obtener(STORE, id);
   if (!turno) throw new Error('El evento ya no existe.');
-  if (estaAbierto(turno)) throw new Error('Un evento abierto no se puede eliminar: ciérralo primero.');
+  if (estaAbierto(turno)) throw new Error('Con la caja abierta no se puede eliminar: ciérrala primero.');
 
   const ventas = await db.ventasDeTurno(id);
   const items = (await Promise.all(ventas.map((v) => db.itemsDeVenta(v.id)))).flat();
-  const movimientos = await db.movimientosDeTurno(id);
+  const bandas = await db.bandasDeTurno(id);
+  const productos = (await Promise.all(bandas.map((b) => db.productosDeBanda(b.id)))).flat();
+  const variantes = (await Promise.all(productos.map((p) => db.variantesDeProducto(p.id)))).flat();
+  const ids = (lista) => lista.map((x) => x.id);
 
   await db.escribirLote([
     { store: STORE, eliminar: [id] },
-    { store: db.STORES.VENTAS, eliminar: ventas.map((v) => v.id) },
-    { store: db.STORES.ITEMS, eliminar: items.map((i) => i.id) },
-    { store: db.STORES.MOVIMIENTOS, eliminar: movimientos.map((m) => m.id) },
+    { store: db.STORES.VENTAS, eliminar: ids(ventas) },
+    { store: db.STORES.ITEMS, eliminar: ids(items) },
+    { store: db.STORES.MOVIMIENTOS, eliminar: ids(await db.movimientosDeTurno(id)) },
+    { store: db.STORES.BANDAS, eliminar: ids(bandas) },
+    { store: db.STORES.PRODUCTOS, eliminar: ids(productos) },
+    { store: db.STORES.VARIANTES, eliminar: ids(variantes) },
+    { store: db.STORES.PACKS, eliminar: ids(await db.packsDeTurno(id)) },
+    { store: db.STORES.CAJA, eliminar: ids(await db.cajaDeTurno(id)) },
     operaciones.paraLote([operaciones.deEliminacionDeEvento(turno)]),
   ]);
-}
-
-// Traer al evento algo que se dejó en casa al abrir. Solo se suma: sacar
-// algo a mitad de evento lo dejaría fuera del conteo del cierre.
-export async function sumarAlEvento(id, { bandId = null, productId = null } = {}) {
-  const turno = await db.obtener(STORE, id);
-  if (!turno) throw new Error('El evento ya no existe.');
-  if (turno.closedAt) throw new Error('El evento ya está cerrado.');
-
-  const actualizado = {
-    ...turno,
-    hiddenBands: (turno.hiddenBands ?? []).filter((x) => x !== bandId),
-    hiddenProducts: (turno.hiddenProducts ?? []).filter((x) => x !== productId),
-  };
-
-  await db.escribirLote([
-    { store: STORE, guardar: [actualizado] },
-    operaciones.paraLote([operaciones.deVisiblesDeEvento(actualizado)]),
-  ]);
-  return actualizado;
 }
 
 // Corregir la comisión de un evento, incluso cerrado: no toca ventas ni
@@ -324,7 +349,16 @@ export async function resumenTurno(turno) {
 
   const efectivo = porMedio.EFECTIVO ?? { cobrado: 0, devuelto: 0, neto: 0 };
 
-  // Por banda, con la parte pagada con tarjeta prorrateada por línea.
+  const movimientosDeCaja = (await db.cajaDeTurno(turno.id))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const sumaCaja = (sentido) => movimientosDeCaja
+    .filter((m) => m.sentido === sentido)
+    .reduce((s, m) => s + m.monto, 0);
+  const entradas = sumaCaja('ENTRA');
+  const salidas = sumaCaja('SALE');
+
+  // Por banda, con la parte pagada con tarjeta prorrateada por línea. Las
+  // líneas de un pack ya traen su parte del precio del pack.
   const bandas = new Map();
   for (const venta of activas) {
     const fraccionTarjeta = venta.total > 0 ? dominioVentas.montoConTarjeta(venta) / venta.total : 0;
@@ -356,7 +390,10 @@ export async function resumenTurno(turno) {
     porBanda,
     efectivoCobrado: efectivo.cobrado,
     efectivoDevuelto: efectivo.devuelto,
-    efectivoEsperado: turno.openingFloat + efectivo.cobrado - efectivo.devuelto,
+    movimientosDeCaja,
+    efectivoEntradas: entradas,
+    efectivoSalidas: salidas,
+    efectivoEsperado: (turno.openingFloat ?? 0) + efectivo.cobrado - efectivo.devuelto + entradas - salidas,
   };
 }
 

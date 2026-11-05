@@ -25,13 +25,13 @@ export function montarVistaVentas(contenedor) {
 
   function pintar() {
     if (!datos) {
-      contenedor.replaceChildren(el('p', { class: 'vacio', text: 'No hay ningún evento abierto.' }));
+      contenedor.replaceChildren(el('p', { class: 'vacio', text: 'No hay ninguna caja abierta.' }));
       return;
     }
 
     contenedor.replaceChildren(...[
       el('div', { class: 'seccion-encabezado' }, [
-        el('h2', { text: 'Ventas del evento' }),
+        el('h2', { text: 'Historial' }),
       ]),
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
       ...bloquesDeEvento(datos, { listaVentas }),

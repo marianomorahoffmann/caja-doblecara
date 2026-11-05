@@ -92,10 +92,34 @@ export async function sincronizarTallas(productId, mapa) {
   const lote = [{ store: STORE, guardar }];
 
   if (guardar.length > 0) {
+    const producto = await db.obtener(db.STORES.PRODUCTOS, productId);
+    const banda = producto ? await db.obtener(db.STORES.BANDAS, producto.bandId) : null;
     lote.push(operaciones.paraLote([
-      operaciones.deVariantes({ productId, altas, deltas }),
+      operaciones.deVariantes({ productId, altas, deltas }, banda?.shiftId ?? null),
     ]));
   }
 
   await db.escribirLote(lote);
+}
+
+// Una sola talla a un número, sin tocar las demás (que pueden estar en
+// negativo por una venta sin stock). Devuelve el stock de antes, o null si
+// no cambió nada.
+export async function fijarStock(variantId, stock) {
+  if (!Number.isInteger(stock) || stock < 0) {
+    throw new Error('La cantidad va como un número entero, 0 o más.');
+  }
+  const actual = await db.obtener(STORE, variantId);
+  if (!actual) throw new Error('Esa talla ya no existe.');
+  if (actual.stock === stock) return null;
+
+  const producto = await db.obtener(db.STORES.PRODUCTOS, actual.productId);
+  const banda = producto ? await db.obtener(db.STORES.BANDAS, producto.bandId) : null;
+  await db.escribirLote([
+    { store: STORE, guardar: [{ ...actual, stock }] },
+    operaciones.paraLote([operaciones.deVariantes({
+      productId: actual.productId, altas: [], deltas: [{ id: variantId, delta: stock - actual.stock }],
+    }, banda?.shiftId ?? null)]),
+  ]);
+  return actual.stock;
 }

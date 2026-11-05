@@ -23,7 +23,7 @@ function obtenerRaiz() {
 
 function encabezadoFecha(turno) {
   const abierto = new Date(turno.openedAt);
-  const fecha = abierto.toLocaleDateString('es-CL', {
+  const fecha = turnos.fechaDe(turno).toLocaleDateString('es-CL', {
     weekday: 'long', day: '2-digit', month: 'long', year: 'numeric',
   });
   const hora = (d) => d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -222,7 +222,7 @@ function hojaInventario(turno) {
         ].filter(Boolean))),
       ]),
       hayHuecos
-        ? el('p', { class: 'informe-nota', text: 'Un guión significa que esa talla no existía en ese momento: el producto se creó o se borró con el evento abierto. La bitácora del evento dice cuándo y por qué.' })
+        ? el('p', { class: 'informe-nota', text: 'Un guión significa que esa talla no existía en ese momento: el producto se creó o se borró con la caja abierta. Los movimientos del evento dicen cuándo.' })
         : null,
     ].filter(Boolean)),
   ]);

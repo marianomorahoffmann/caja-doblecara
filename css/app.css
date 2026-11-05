@@ -214,6 +214,56 @@ body {
 
 .chip-abierto { border-color: var(--ok); color: var(--ok); }
 
+/* En armado: dos tareas, que suelen ser de dos personas. */
+.evento-armado {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  padding: var(--space-3) 0;
+}
+.evento-botones { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.evento-editando { padding: var(--space-3) 0; }
+.evento-editando .form { margin: 0; }
+
+.menu-evento { position: relative; }
+.menu-evento > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  list-style: none;
+  cursor: pointer;
+}
+.menu-evento > summary::-webkit-details-marker { display: none; }
+.menu-lista {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-1));
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 13rem;
+  padding: var(--space-1);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.menu-opcion {
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-opcion:hover { background: var(--surface-alt); }
+.menu-opcion:disabled { color: var(--text-faint); cursor: default; }
+
 /* ---------- Apertura y cierre ---------- */
 
 .aviso-atencion {
@@ -267,6 +317,7 @@ body {
 }
 .conteo-producto:last-child { border-bottom: none; }
 .conteo-producto-nombre { font-weight: 600; font-size: 0.92rem; min-width: 0; }
+.conteo-producto-precio { display: block; font-weight: 400; color: var(--text-muted); }
 
 .conteo-producto .grilla-tallas { justify-content: flex-end; }
 
@@ -496,6 +547,7 @@ body {
   transition: color var(--t);
 }
 .enlace-volver:hover { color: var(--text); }
+.btn-volver { margin-bottom: var(--space-4); }
 
 .detalle-titulo {
   display: flex;
@@ -609,6 +661,11 @@ body {
 }
 
 .ayuda { margin: 0; font-size: 0.8rem; color: var(--text-faint); }
+/* La línea que dice para qué sirve una pantalla, bajo su título. */
+.ayuda-pantalla { margin: calc(-1 * var(--space-2)) 0 var(--space-5); font-size: 0.9rem; color: var(--text-muted); }
+.caja-pie { margin-top: var(--space-5); text-align: center; }
+.armado-pie { margin-top: var(--space-5); }
+.caja-pie .enlace-toggle { margin: 0; }
 
 .btn-agregar {
   border-style: dashed;
@@ -660,22 +717,48 @@ body {
 
 .producto-datos { display: flex; flex-direction: column; gap: var(--space-2); }
 
-.producto-cabeza { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+.producto-cabeza { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .producto-cabeza .icono-tipo { align-self: center; }
 .producto-nombre { font-weight: 600; margin-right: var(--space-1); }
 
-.tallas-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.talla-chip {
-  padding: 2px var(--space-2);
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-sm);
-  font-size: 0.8rem;
-  font-family: var(--font-mono);
-  color: var(--text-muted);
-  white-space: nowrap;
+/* Casillas: la cantidad y el precio se editan ahí mismo. */
+.casillas { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-2); }
+.casilla-talla {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  font-size: 0.75rem; color: var(--text-muted);
 }
+.casilla {
+  min-height: 40px;
+  font-family: var(--font-mono);
+  border: 1px solid var(--text-faint);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  cursor: text;
+}
+.casilla:hover { border-color: var(--text-muted); }
+.casilla:focus-visible { border-color: var(--accent); outline: none; }
+.casilla.agotado { border-color: var(--warn); color: var(--warn); }
+.casilla-precio { width: 7rem; padding: 0 var(--space-2); text-align: right; }
+.casilla.cambiada { border-color: var(--accent); border-width: 2px; }
+.nota-guardado { margin: var(--space-3) 0 0; font-size: 0.85rem; color: var(--ok); }
 
-.talla-chip.agotado { border-color: var(--warn); color: var(--warn); }
+/* La barra de guardar queda pegada abajo mientras haya cambios. */
+.barra-guardar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.barra-guardar-texto { margin: 0; font-weight: 600; }
 
 /* ---------- Lo archivado ---------- */
 
@@ -706,6 +789,23 @@ body {
   font: inherit;
 }
 .qty:focus-visible { border-color: var(--accent); }
+
+/* Conteo del efectivo por billete y moneda. */
+.conteo-efectivo-grupo {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.conteo-efectivo-fila {
+  display: grid;
+  grid-template-columns: 5.5rem auto 1fr;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+.conteo-efectivo-subtotal { text-align: right; color: var(--text-muted); }
 
 .form-inline { margin-top: var(--space-3); }
 .form-producto { margin-top: var(--space-4); }

@@ -1,57 +1,27 @@
-/* CATALOGO.JS — arma el árbol bandas → productos → variantes que usan la
-   caja, el inventario, la apertura y el cierre.
-
-   arbol() devuelve solo lo activo: olvidarse de podar muestra de menos, no
-   de más. Los tonos se reparten antes de podar, sobre todas las bandas
-   (archivadas incluidas), para que archivar u ocultar una no le cambie el
-   color a las demás. */
+/* CATALOGO.JS — arma el árbol bandas → productos → variantes del
+   inventario de un evento, que usan la caja, el armado, Editar inventario
+   y el cierre. Los tonos se reparten por orden de creación dentro del
+   evento (ver bandas.js). */
 
 import * as bandas from './bandas.js';
 import * as productos from './productos.js';
 import * as variantes from './variantes.js';
 
-export async function arbol() {
-  const todas = await bandas.listarBandas();
+export async function arbol(shiftId) {
+  if (!shiftId) return [];
+  const todas = await bandas.listarBandasDeEvento(shiftId);
   const tonos = bandas.tonosPorNombre(todas);
 
-  return Promise.all(todas.filter(bandas.estaActiva).map(async (banda) => ({
+  return Promise.all(todas.map(async (banda) => ({
     ...banda,
     tono: tonos.get(banda.name),
     productos: await Promise.all(
-      (await productos.listarProductosDeBanda(banda.id))
-        .filter(productos.estaActivo)
-        .map(async (producto) => ({
-          ...producto,
-          variantes: await variantes.listarVariantesDeProducto(producto.id),
-        }))
+      (await productos.listarProductosDeBanda(banda.id)).map(async (producto) => ({
+        ...producto,
+        variantes: await variantes.listarVariantesDeProducto(producto.id),
+      })),
     ),
   })));
-}
-
-export async function archivados() {
-  const todas = await bandas.listarBandas();
-  const tonos = bandas.tonosPorNombre(todas);
-
-  const conProductos = await Promise.all(todas.map(async (banda) => ({
-    banda,
-    lista: await productos.listarProductosDeBanda(banda.id),
-  })));
-
-  const bandasArchivadas = [];
-  const productosArchivados = [];
-
-  for (const { banda, lista } of conProductos) {
-    const tono = tonos.get(banda.name);
-    if (!bandas.estaActiva(banda)) {
-      bandasArchivadas.push({ ...banda, tono, productos: lista.length });
-      continue;
-    }
-    for (const producto of lista.filter((p) => !productos.estaActivo(p))) {
-      productosArchivados.push({ ...producto, tono, bandName: banda.name });
-    }
-  }
-
-  return { bandas: bandasArchivadas, productos: productosArchivados };
 }
 
 export function aplanar(arbolCatalogo) {
@@ -74,22 +44,8 @@ export function aplanar(arbolCatalogo) {
   return filas;
 }
 
-// Lo que se lleva a esta tocata: saca lo marcado como oculto en el evento.
-export function soloVisibles(arbolCatalogo, turno) {
-  const ocultas = new Set(turno?.hiddenBands ?? []);
-  const ocultos = new Set(turno?.hiddenProducts ?? []);
-  if (ocultas.size === 0 && ocultos.size === 0) return arbolCatalogo;
-
-  return arbolCatalogo
-    .filter((banda) => !ocultas.has(banda.id))
-    .map((banda) => ({
-      ...banda,
-      productos: banda.productos.filter((p) => !ocultos.has(p.id)),
-    }));
-}
-
-export async function variantesPlanas() {
-  return aplanar(await arbol());
+export async function variantesPlanas(shiftId) {
+  return aplanar(await arbol(shiftId));
 }
 
 export function indexarPorVariante(arbolCatalogo) {

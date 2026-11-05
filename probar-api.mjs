@@ -133,13 +133,28 @@ try {
   comprobar('un lote vacío vale (drena lo pendiente)', (await subir(tokenA)).estado === 200);
 
   /* ---------------------------------------------------------- */
-  titulo('El catálogo sube y se aplica');
-  const banda = { id: uuid(), name: 'Banda de prueba', slug: 'banda-de-prueba', active: true, createdAt: new Date().toISOString() };
+  titulo('Crear un evento y cargar su inventario');
+  const evento = uuid();
+  const creado = { id: evento, title: 'Evento de prueba', date: '2026-12-24', createdAt: new Date().toISOString(), cardFeePct: 2.95, openedAt: null, closedAt: null };
+  await subir(tokenA, op('EVENTO_CREADO', { turno: creado }, evento));
+  const enArmado = (await leer(estado, tokenA)).cuerpo?.eventos?.find((x) => x.id === evento);
+  comprobar('el evento baja en armado, con su fecha',
+    enArmado?.date === '2026-12-24' && enArmado?.createdAt && enArmado?.openedAt === null, JSON.stringify(enArmado));
+
+  await subir(tokenA, op('EVENTO_DATOS', { title: 'Evento corregido', date: '2026-12-31' }, evento));
+  const corregido = (await leer(estado, tokenA)).cuerpo?.eventos?.find((x) => x.id === evento);
+  comprobar('corregir nombre y fecha', corregido?.title === 'Evento corregido' && corregido?.date === '2026-12-31', JSON.stringify(corregido));
+
+  await subir(tokenA, op('EVENTO_DATOS', { title: 'Evento de prueba', date: '31-12-2026' }, evento));
+  comprobar('una fecha mal escrita no traba la cuenta ni pisa la buena',
+    (await leer(estado, tokenA)).cuerpo?.eventos?.find((x) => x.id === evento)?.date === '2026-12-31');
+
+  const banda = { id: uuid(), shiftId: evento, name: 'Banda de prueba', slug: 'banda-de-prueba', active: true, createdAt: new Date().toISOString() };
   const producto = { id: uuid(), bandId: banda.id, name: 'Polera', slug: 'polera', basePrice: 10000, type: 'POLERA', active: true };
   const talla = { id: uuid(), talla: 'M', stock: 10 };
 
-  const altaCatalogo = op('VARIANTES', { productId: producto.id, altas: [talla], deltas: [] });
-  const r1 = await subir(tokenA, op('BANDA', { banda }), op('PRODUCTO', { producto }), altaCatalogo);
+  const altaCatalogo = op('VARIANTES', { productId: producto.id, altas: [talla], deltas: [] }, evento);
+  const r1 = await subir(tokenA, op('BANDA', { banda }, evento), op('PRODUCTO', { producto }, evento), altaCatalogo);
   comprobar('banda, producto y talla entran', r1.estado === 200 && r1.cuerpo?.nuevas === 3, JSON.stringify(r1.cuerpo));
 
   const repetida = await subir(tokenA, altaCatalogo);
@@ -152,9 +167,14 @@ try {
   comprobar('el stock queda en 10', (await stockDe(tokenA)) === 10, String(await stockDe(tokenA)));
 
   /* ---------------------------------------------------------- */
-  titulo('Un evento: vender, anular, reintentar');
-  const evento = uuid();
-  const turno = { id: evento, title: 'Evento de prueba', openedAt: new Date().toISOString(), openingFloat: 5000, cardFeePct: 2.95, bandOrder: [], openingStock: [], hiddenBands: [], hiddenProducts: [] };
+  const suelta = { id: uuid(), name: 'Banda sin evento', slug: 'banda-sin-evento', active: true, createdAt: new Date().toISOString() };
+  await subir(tokenA, op('BANDA', { banda: suelta }));
+  comprobar('una banda sin evento (de un equipo sin actualizar) no baja',
+    !(await leer(estado, tokenA)).cuerpo?.bandas?.some((b) => b.id === suelta.id));
+
+  /* ---------------------------------------------------------- */
+  titulo('Abrir caja: vender, anular, reintentar');
+  const turno = { ...creado, title: 'Evento de prueba', openedAt: new Date().toISOString(), openingFloat: 5000, bandOrder: [], openingStock: [{ variantId: talla.id, cantidad: 10 }] };
   await subir(tokenA, op('EVENTO_ABIERTO', { turno }, evento));
 
   const venta = { id: uuid(), shiftId: evento, total: 20000, payments: [{ method: 'EFECTIVO', amount: 20000 }], createdAt: new Date().toISOString(), voidedAt: null, voidReason: null, refunds: [] };
@@ -173,7 +193,7 @@ try {
   await subir(tokenA, { ...opAnula, id: uuid() });
   comprobar('anular devuelve el stock una sola vez', (await stockDe(tokenA)) === 10);
 
-  await subir(tokenA, op('VARIANTES', { productId: producto.id, altas: [], deltas: [{ id: talla.id, delta: -3 }] }));
+  await subir(tokenA, op('VARIANTES', { productId: producto.id, altas: [], deltas: [{ id: talla.id, delta: -3 }] }, evento));
   comprobar('un delta de stock se suma', (await stockDe(tokenA)) === 7);
 
   /* ---------------------------------------------------------- */
@@ -208,6 +228,16 @@ try {
 
   /* ---------------------------------------------------------- */
   titulo('Eliminar un evento');
+  const armado = uuid();
+  const bandaArmado = { id: uuid(), shiftId: armado, name: 'Banda del armado', slug: 'banda-del-armado', active: true, createdAt: new Date().toISOString() };
+  await subir(tokenA,
+    op('EVENTO_CREADO', { turno: { id: armado, title: 'En armado', date: '2026-12-01', createdAt: new Date().toISOString(), cardFeePct: 0 } }, armado),
+    op('BANDA', { banda: bandaArmado }, armado));
+  await subir(tokenA, op('EVENTO_ELIMINADO', {}, armado));
+  const e4 = await leer(estado, tokenA);
+  comprobar('uno en armado se va con su inventario',
+    !e4.cuerpo.eventos.some((x) => x.id === armado) && !e4.cuerpo.bandas.some((b) => b.id === bandaArmado.id));
+
   await subir(tokenA, op('EVENTO_ELIMINADO', {}, evento));
   comprobar('un evento abierto no se elimina', (await leer(estado, tokenA)).cuerpo.eventos.some((x) => x.id === evento));
 
@@ -216,7 +246,7 @@ try {
   const e3 = await leer(estado, tokenA);
   comprobar('cerrado sí: se va con sus ventas',
     !e3.cuerpo.eventos.some((x) => x.id === evento) && !e3.cuerpo.ventas.some((x) => x.id === venta.id));
-  comprobar('y el stock no cambia', (await stockDe(tokenA)) === 7);
+  comprobar('y su inventario también', (await stockDe(tokenA)) === undefined && !e3.cuerpo.bandas.some((b) => b.id === banda.id));
 
   /* ---------------------------------------------------------- */
   titulo('El operador');
