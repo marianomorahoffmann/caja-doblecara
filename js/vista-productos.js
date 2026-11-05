@@ -110,8 +110,7 @@ export function montarVistaProductos(contenedor, {
   }
 
   function grupoBanda(banda) {
-    const editandoBanda = estado.activo?.modo === 'editar-banda' && estado.activo.id === banda.id;
-    const cabecera = editandoBanda ? formEditarBanda(banda) : cabeceraBanda(banda);
+    const cabecera = cabeceraBanda(banda);
 
     const cuerpoProductos = banda.productos.length
       ? el('ul', { class: 'lista-productos' }, banda.productos.map((p) => el('li', {}, nodoProducto(banda, p))))
@@ -141,7 +140,6 @@ export function montarVistaProductos(contenedor, {
       el('div', { class: 'fila-acciones' }, confirmando
         ? confirmacionInline((comentario) => eliminarBanda(banda, comentario), { texto: pregunta, conComentario: registra && cuantos > 0 })
         : [
-            el('button', { class: 'btn btn-sm', text: 'Editar', onclick: () => abrirEditarBanda(banda) }),
             // Con la caja abierta no se elimina: lo que se acabó se deja en 0.
             registra ? null : el('button', { class: 'btn btn-sm', text: 'Eliminar', onclick: () => pedirConfirmar('banda', banda.id) }),
           ].filter(Boolean)),
@@ -271,36 +269,6 @@ export function montarVistaProductos(contenedor, {
       estado.guardando = false;
     }
     await refrescar();
-  }
-
-  function formEditarBanda(banda) {
-    const a = estado.activo;
-    const inputNombre = el('input', { type: 'text', class: 'input', value: a.borrador.name, maxlength: 60, autocomplete: 'off' });
-    inputNombre.addEventListener('input', () => { a.borrador.name = inputNombre.value; });
-
-    function enviar(ev) {
-      ev.preventDefault();
-      if (estado.guardando) return;
-      estado.guardando = true;
-
-      const datos = { name: inputNombre.value };
-      a.borrador = datos;
-      bandas.actualizarBanda(banda.id, datos)
-        .then(() => { estado.activo = null; return refrescar(); })
-        .catch((err) => { a.error = err.message; pintar(); })
-        .finally(() => { estado.guardando = false; });
-    }
-
-    return el('form', { class: 'grupo-cabecera form-inline', onsubmit: enviar }, [
-      el('div', { class: 'form-fila' }, [
-        el('div', { class: 'campo campo-crece' }, [el('label', { text: 'Nombre' }), inputNombre]),
-      ]),
-      a.error ? el('p', { class: 'aviso-error', role: 'alert', text: a.error }) : null,
-      el('div', { class: 'form-acciones' }, [
-        el('button', { type: 'submit', class: 'btn btn-primary btn-sm', text: 'Guardar' }),
-        el('button', { type: 'button', class: 'btn btn-sm', text: 'Cancelar', onclick: cerrarActivo }),
-      ]),
-    ]);
   }
 
   function nodoProducto(banda, producto) {
@@ -609,12 +577,6 @@ export function montarVistaProductos(contenedor, {
     estado.confirmando = null;
     pintar();
     contenedor.querySelector('#prod-nombre-activo')?.focus();
-  }
-
-  function abrirEditarBanda(banda) {
-    estado.activo = { modo: 'editar-banda', id: banda.id, error: null, borrador: { name: banda.name } };
-    estado.confirmando = null;
-    pintar();
   }
 
   function cerrarActivo() {

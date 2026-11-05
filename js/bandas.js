@@ -59,15 +59,6 @@ export async function crearBanda({ shiftId, name }) {
   });
 }
 
-export async function actualizarBanda(id, { name }) {
-  const actual = await db.obtener(STORE, id);
-  if (!actual) throw new Error('La banda ya no existe.');
-
-  const nombre = validarNombre(name);
-  const slug = await revisarRepetida(actual.shiftId, nombre, id);
-  return guardarConOperacion({ ...actual, name: nombre, slug });
-}
-
 export async function eliminarBanda(id) {
   const banda = await db.obtener(STORE, id);
   if (!banda) throw new Error('La banda ya no existe.');
