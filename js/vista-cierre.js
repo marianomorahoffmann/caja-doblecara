@@ -5,7 +5,8 @@
    no se toca: lo contado queda en el evento, para el informe. */
 
 
-import { el, formatearCLP, inputPesos, leerPesos } from './ui.js';
+import { el, formatearCLP } from './ui.js';
+import { conteoEfectivo, nuevoConteo, totalDe, hayAlgo, mensajeError } from './conteo-efectivo.js';
 import * as turnos from './turnos.js';
 import * as catalogo from './catalogo.js';
 import * as informe from './informe.js';
@@ -33,7 +34,7 @@ function soloEnJuego(arbolCatalogo, turno, resumen) {
 
 export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
   const estado = {
-    conteoMonto: '',
+    efectivo: nuevoConteo(),
     conteoStock: {},
     error: null,
     resultado: null,
@@ -91,30 +92,22 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
     zonaRevision = el('div');
     pintarRevision();
 
-    const inputEfectivo = inputPesos({
-      id: 'conteo-monto', class: 'input input-num input-destacado', value: estado.conteoMonto,
-    });
-    inputEfectivo.addEventListener('input', () => {
-      estado.conteoMonto = inputEfectivo.value;
-      actualizarPie();
-    });
-
     const pie = el('div', { class: 'apertura-pie' });
     const btnCerrar = el('button', { class: 'btn btn-primary btn-cerrar-turno', onclick: cerrar });
     const aviso = el('p', { class: 'ayuda' });
 
     function actualizarPie() {
       const faltan = faltantes();
-      const sinEfectivo = estado.conteoMonto.trim() === '';
-      const efectivoMal = !sinEfectivo && leerPesos(estado.conteoMonto) === null;
+      const sinEfectivo = !hayAlgo(estado.efectivo);
+      const efectivoMal = !sinEfectivo && totalDe(estado.efectivo) === null;
       btnCerrar.disabled = faltan > 0 || sinEfectivo || efectivoMal;
       btnCerrar.textContent = 'Cerrar la caja';
       aviso.textContent = sinEfectivo
         ? 'Falta anotar el efectivo contado.'
         : efectivoMal
-          ? 'El efectivo va en pesos, sin decimales (ej.: 92.150).'
+          ? mensajeError(estado.efectivo)
           : faltan > 0
-          ? `Faltan ${faltan} ${faltan === 1 ? 'talla' : 'tallas'} por contar.`
+          ? (faltan === 1 ? 'Falta 1 talla por contar.' : `Faltan ${faltan} tallas por contar.`)
           : 'Todo contado. Al confirmar aparecen las diferencias.';
       aviso.className = 'ayuda' + (faltan === 0 && !sinEfectivo && !efectivoMal ? ' ayuda-ok' : '');
     }
@@ -138,12 +131,7 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
         el('span', { text: ' Que haya diferencias es normal.' }),
       ]),
 
-      el('div', { class: 'tarjeta bloque' }, [
-        el('div', { class: 'campo' }, [
-          el('label', { for: 'conteo-monto', text: 'Efectivo contado en la caja' }),
-          inputEfectivo,
-        ]),
-      ]),
+      conteoEfectivo(estado.efectivo, { titulo: 'Efectivo contado en la caja', alCambiar: () => actualizarPie() }),
 
       bloqueConteoStock(actualizarPie),
       pie,
@@ -219,7 +207,7 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
       if (!(await confirmarSiFaltaAlgo())) return;
 
       const cierre = await turnos.cerrarTurno(turno.id, {
-        countedCash: estado.conteoMonto, conteoFinal,
+        countedCash: totalDe(estado.efectivo), conteoFinal,
       });
       estado.error = null;
       estado.resultado = cierre;
@@ -281,7 +269,7 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
         }),
         el('button', {
           class: 'btn', text: 'Volver a eventos',
-          onclick: () => { estado.resultado = null; estado.conteoMonto = ''; estado.conteoStock = {}; alCerrar?.(); },
+          onclick: () => { estado.resultado = null; estado.efectivo = nuevoConteo(); estado.conteoStock = {}; alCerrar?.(); },
         }),
       ]),
     ];

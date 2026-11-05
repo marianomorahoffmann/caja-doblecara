@@ -4,15 +4,16 @@
    corrige acá todavía es armado (no deja bitácora); al abrir se saca la
    foto del stock. */
 
-import { el, formatearCLP, inputPesos, leerPesos } from './ui.js';
+import { el, formatearCLP } from './ui.js';
+import { conteoEfectivo, nuevoConteo, totalDe, mensajeError } from './conteo-efectivo.js';
 import * as turnos from './turnos.js';
 import * as catalogo from './catalogo.js';
 import * as variantes from './variantes.js';
 
-export function montarVistaApertura(contenedor, { alAbrir, alVolver } = {}) {
+export function montarVistaApertura(contenedor, { alAbrir, alVolver, alCargarInventario } = {}) {
   const estado = {
     id: null,
-    monto: '',
+    efectivo: nuevoConteo(),
     stock: {},          // variantId -> texto tipeado; sin entrada vale lo cargado
     confirmando: null,  // { monto, unidades, corregidas }
     error: null,
@@ -25,7 +26,7 @@ export function montarVistaApertura(contenedor, { alAbrir, alVolver } = {}) {
 
   function elegir(id) {
     estado.id = id;
-    estado.monto = '';
+    estado.efectivo = nuevoConteo();
     estado.stock = {};
     estado.confirmando = null;
     estado.error = null;
@@ -60,6 +61,12 @@ export function montarVistaApertura(contenedor, { alAbrir, alVolver } = {}) {
   }
 
   function pintarPie() {
+    if (arbol.length === 0) {
+      pie.replaceChildren(el('button', {
+        class: 'btn btn-primary btn-abrir-evento', text: 'Cargar inventario', onclick: () => alCargarInventario?.(turno.id),
+      }));
+      return;
+    }
     pie.replaceChildren(estado.confirmando ? confirmacion() : el('button', {
       class: 'btn btn-primary btn-abrir-evento', text: 'Abrir caja', onclick: pedirConfirmacion,
     }));
@@ -73,18 +80,14 @@ export function montarVistaApertura(contenedor, { alAbrir, alVolver } = {}) {
   }
 
   function bloqueEfectivo() {
-    const input = inputPesos({ id: 'apertura-monto', value: estado.monto, class: 'input input-num input-destacado' });
-    input.addEventListener('input', () => { estado.monto = input.value; alTipear(); });
-    return el('div', { class: 'tarjeta bloque' }, [
-      el('div', { class: 'campo' }, [el('label', { for: 'apertura-monto', text: 'Efectivo inicial' }), input]),
-    ]);
+    return conteoEfectivo(estado.efectivo, { titulo: 'Efectivo inicial', alCambiar: alTipear });
   }
 
   function bloqueInventario() {
     if (arbol.length === 0) {
       return el('div', { class: 'tarjeta bloque' }, [
         el('h3', { class: 'form-titulo', text: 'Inventario' }),
-        el('p', { class: 'ayuda', text: 'No hay nada cargado. Puedes abrir igual y cargarlo con la caja abierta.' }),
+        el('p', { class: 'ayuda', text: 'No hay nada cargado. La caja no se abre con el inventario vacío.' }),
       ]);
     }
 
@@ -114,15 +117,20 @@ export function montarVistaApertura(contenedor, { alAbrir, alVolver } = {}) {
   }
 
   function pedirConfirmacion() {
-    const monto = String(estado.monto).trim() === '' ? 0 : leerPesos(estado.monto);
+    const monto = totalDe(estado.efectivo);
     if (monto === null) {
-      estado.error = 'El efectivo inicial va en pesos, sin decimales (ej.: 20.000).';
+      estado.error = mensajeError(estado.efectivo);
       pintar();
       return;
     }
     const mal = todas().find((v) => !/^\d+$/.test(tipeado(v).trim()));
     if (mal) {
       estado.error = 'Cada cantidad va como un número entero, 0 o más.';
+      pintar();
+      return;
+    }
+    if (todas().every((v) => Number(tipeado(v)) === 0)) {
+      estado.error = 'No queda nada en el inventario: con todo en 0 la caja no se abre.';
       pintar();
       return;
     }

@@ -41,8 +41,9 @@ de la cuenta y una cola de lo que todavía no subió.**
    nombre o la fecha y para eliminarlo.
 4. **Cargar inventario.** Bandas, productos, precios y cantidades, a
    mano, días antes y desde cualquier equipo. No deja bitácora.
-5. **Abrir caja.** Solo si la cuenta no tiene otra caja abierta. Pide el
-   efectivo inicial y muestra las cantidades cargadas para revisarlas
+5. **Abrir caja.** Solo con algo en el inventario y si la cuenta no tiene
+   otra caja abierta. Pide el efectivo inicial (el total, o contado por
+   billete y moneda) y muestra las cantidades cargadas para revisarlas
    contra la mesa; lo que se corrige ahí todavía es armado (sin bitácora).
    Después saca la foto del stock.
 6. **Sumarse a una caja abierta** no es una acción: si la copia trae una
@@ -53,12 +54,16 @@ de la cuenta y una cola de lo que todavía no subió.**
    mesa igual?» y el stock puede quedar negativo. Cualquier equipo puede
    anular cualquier venta. Si el carrito calza con un pack, se cobra el
    pack solo (el que más ahorra).
-8. **Editar inventario y precios** con la caja abierta: cada cambio deja su
-   línea en la bitácora del evento, con un comentario opcional. La caja no
+8. **Editar inventario y precios** con la caja abierta: cantidades y
+   precios se editan en su casilla; lo cambiado queda marcado hasta
+   «Guardar cambios», que lo aplica todo junto con un comentario opcional.
+   Cada cambio deja su línea en la bitácora. Ahí no se edita ni se elimina
+   un producto: lo que se acabó queda en 0, lo nuevo se agrega. «Cargar
+   inventario» usa las mismas casillas, más Editar y Eliminar. La caja no
    edita nada.
 9. **Cerrar caja.** Al entrar a la pantalla se sincroniza, para que el
    arqueo incluya lo de la otra caja (sin señal, una línea lo dice y se
-   cierra igual). Conteo a ciegas del efectivo y del stock, arqueo y
+   cierra igual). Conteo a ciegas del efectivo (el total, o por billete y moneda) y del stock, arqueo y
    cierre. El stock no se toca: lo contado queda en el evento. Las otras
    cajas se enteran en su próxima pasada y vuelven a Eventos.
 10. **Reabrir** la caja de un evento cerrado descarta su conteo y vuelve a
@@ -224,6 +229,7 @@ js/ui.js                 el(), formatearCLP(), fechaLocal(), iconos
 js/bandas.js · productos.js · variantes.js · catalogo.js   el inventario de un evento
 js/packs.js              las promos y cómo se aplican al carrito
 js/efectivo.js           efectivo que entra o sale sin ser venta
+js/conteo-efectivo.js    el efectivo: el total a mano o por billete y moneda; solo se guarda el total
 js/turnos.js             eventos: crear, abrir caja, resumen, arqueo, cierre
 js/ventas.js             venta atómica y anulación
 js/movimientos.js        la bitácora

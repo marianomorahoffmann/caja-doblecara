@@ -181,7 +181,8 @@ export function bloqueInventario(turno, { tonos = new Map() } = {}) {
   const lista = el('ul', { class: 'lista-stock' }, completo.map((s) => filaStock(s, tonos, numeros(s))));
   lista.hidden = true;
 
-  const plegado = `Ver las ${completo.length} tallas del evento`;
+  const productos = new Set(completo.map((s) => `${s.bandName}|${s.productName}`)).size;
+  const plegado = `Ver los ${productos} producto${productos === 1 ? '' : 's'} del evento`;
   const ver = el('button', {
     class: 'enlace-toggle', type: 'button', text: plegado, 'aria-expanded': 'false',
     onclick: () => {

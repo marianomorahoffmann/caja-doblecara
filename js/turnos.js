@@ -122,15 +122,16 @@ export async function abrirCaja(id, { openingFloat = 0 } = {}) {
   const turno = await db.obtener(STORE, id);
   if (!turno) throw new Error('El evento ya no existe.');
   if (!estaArmado(turno)) throw new Error('Este evento ya tuvo su caja abierta.');
+
+  // La foto del stock al abrir: lo que tiene unidades.
+  const inventario = (await catalogo.variantesPlanas(id)).filter((v) => v.stock > 0);
+  if (inventario.length === 0) throw new Error('No hay nada en el inventario. Cárgalo antes de abrir la caja.');
   if (await turnoAbierto()) throw new Error('Ya hay una caja abierta en la cuenta. Ciérrala antes de abrir otra.');
 
   const monto = leerPesos(openingFloat);
   if (monto === null) {
     throw new Error('El efectivo inicial va en pesos, sin decimales (ej.: 20.000).');
   }
-
-  // La foto del stock al abrir: lo que tiene unidades.
-  const inventario = (await catalogo.variantesPlanas(id)).filter((v) => v.stock > 0);
 
   const abierto = {
     ...turno,

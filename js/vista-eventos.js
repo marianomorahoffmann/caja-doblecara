@@ -112,7 +112,6 @@ export function montarVistaEventos(contenedor, { alVerArmado, alAbrirCaja, alRea
         try {
           turno = await (nuevo ? turnos.crearEvento(b) : turnos.corregirDatos(b.id, b));
           estado.creando = null;
-          if (nuevo) estado.aviso = `Se creó «${turnos.tituloDe(turno)}».`;
         } catch (err) {
           estado.error = err.message;
         }

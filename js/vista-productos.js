@@ -24,7 +24,11 @@ export function montarVistaProductos(contenedor, {
     confirmando: null,
     error: null,
     guardando: false,
+    pendientes: new Map(),   // casilla -> { banda, producto, variante?, precio?, texto }
+    comentario: '',
+    nota: null,              // { texto, error } lo último que pasó al guardar
   };
+  const barra = el('div', {});
 
   let arbol = [];
   let evento = null;
@@ -43,6 +47,8 @@ export function montarVistaProductos(contenedor, {
       contenedor.replaceChildren(el('p', { class: 'vacio', text: 'No hay ningún evento elegido.' }));
       return;
     }
+    // Un repintado no le quita el foco a la casilla en que se está tipeando.
+    const foco = document.activeElement?.dataset?.casilla;
     contenedor.replaceChildren(...[
       conEncabezado ? encabezado() : null,
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
@@ -50,7 +56,10 @@ export function montarVistaProductos(contenedor, {
       arbol.length
         ? el('div', { class: 'lista-grupos' }, arbol.map(grupoBanda))
         : el('p', { class: 'vacio', text: 'Todavía no hay bandas. Agrega la primera acá arriba.' }),
+      barra,
     ].filter(Boolean));
+    pintarBarra();
+    if (foco) contenedor.querySelector(`[data-casilla="${foco}"]`)?.focus();
   }
 
   function encabezado() {
@@ -133,9 +142,135 @@ export function montarVistaProductos(contenedor, {
         ? confirmacionInline((comentario) => eliminarBanda(banda, comentario), { texto: pregunta, conComentario: registra && cuantos > 0 })
         : [
             el('button', { class: 'btn btn-sm', text: 'Editar', onclick: () => abrirEditarBanda(banda) }),
-            el('button', { class: 'btn btn-sm', text: 'Eliminar', onclick: () => pedirConfirmar('banda', banda.id) }),
-          ]),
+            // Con la caja abierta no se elimina: lo que se acabó se deja en 0.
+            registra ? null : el('button', { class: 'btn btn-sm', text: 'Eliminar', onclick: () => pedirConfirmar('banda', banda.id) }),
+          ].filter(Boolean)),
     ]);
+  }
+
+  /* Cada cantidad y cada precio se edita en su casilla. Lo cambiado queda
+     pendiente (marcado) hasta «Guardar cambios», que lo aplica de una vez:
+     con la caja abierta, cada cambio deja su línea en la bitácora, con el
+     comentario de la barra. */
+  function casilla(clave, valorGuardado, { banda, producto, variante }, props) {
+    const pendiente = estado.pendientes.get(clave);
+    const input = props.precio
+      ? inputPesos({ class: 'casilla casilla-precio', value: pendiente?.texto ?? formatearCLP(valorGuardado), 'aria-label': props.etiqueta })
+      : el('input', { type: 'number', class: 'qty casilla', min: 0, step: 1, inputmode: 'numeric', value: pendiente?.texto ?? String(valorGuardado), 'aria-label': props.etiqueta });
+    input.dataset.casilla = clave;
+    if (pendiente) input.classList.add('cambiada');
+    else if (!props.precio && valorGuardado <= 0) input.classList.add('agotado');
+
+    input.addEventListener('input', () => {
+      const igual = props.precio ? leerPesos(input.value) === valorGuardado : input.value.trim() === String(valorGuardado);
+      if (igual) estado.pendientes.delete(clave);
+      else estado.pendientes.set(clave, { banda, producto, variante, precio: props.precio, texto: input.value });
+      input.classList.toggle('cambiada', !igual);
+      estado.nota = null;
+      pintarBarra();
+    });
+    return input;
+  }
+
+  function casillaStock(banda, producto, variante) {
+    const talla = variantes.etiquetaTalla(variante.size);
+    const varias = producto.variantes.length > 1;
+    return el('label', { class: 'casilla-talla' }, [
+      varias ? el('span', { text: talla }) : null,
+      casilla(variante.id, variante.stock, { banda, producto, variante },
+        { etiqueta: `Cantidad de ${producto.name}${varias ? `, talla ${talla}` : ''}` }),
+    ].filter(Boolean));
+  }
+
+  function casillaPrecio(banda, producto) {
+    return casilla(`precio-${producto.id}`, producto.basePrice, { banda, producto },
+      { precio: true, etiqueta: `Precio de ${producto.name}` });
+  }
+
+  // La barra de guardar: aparece cuando hay algo pendiente.
+  function pintarBarra() {
+    const n = estado.pendientes.size;
+    if (n === 0) {
+      barra.classList.remove('barra-guardar');
+      barra.replaceChildren(...(estado.nota
+        ? [el('p', { class: estado.nota.error ? 'aviso-error' : 'nota-guardado', role: 'status', text: estado.nota.texto })]
+        : []));
+      return;
+    }
+    const comentario = registra ? el('input', {
+      type: 'text', class: 'input', maxlength: 120, autocomplete: 'off', value: estado.comentario,
+      placeholder: 'Comentario (opcional)', 'aria-label': 'Comentario para la bitácora',
+    }) : null;
+    comentario?.addEventListener('input', () => { estado.comentario = comentario.value; });
+    barra.classList.add('barra-guardar');
+    barra.replaceChildren(...[
+      el('p', { class: 'barra-guardar-texto', text: `${n} cambio${n === 1 ? '' : 's'} sin guardar` }),
+      estado.nota?.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.nota.texto }) : null,
+      comentario,
+      el('div', { class: 'form-acciones' }, [
+        el('button', { class: 'btn btn-primary', text: 'Guardar cambios', disabled: estado.guardando || null, onclick: guardarPendientes }),
+        el('button', { class: 'btn', text: 'Descartar', onclick: () => { estado.pendientes.clear(); estado.nota = null; pintar(); } }),
+      ]),
+    ].filter(Boolean));
+  }
+
+  async function guardarPendientes() {
+    if (estado.guardando) return;
+
+    // Primero se revisa todo: o entra todo, o no entra nada.
+    const porProducto = new Map();
+    for (const c of estado.pendientes.values()) {
+      const texto = c.texto.trim();
+      const valor = c.precio ? leerPesos(texto) : (/^\d+$/.test(texto) ? Number(texto) : null);
+      if (valor === null) {
+        estado.nota = { error: true, texto: c.precio
+          ? `El precio de ${c.producto.name} va en pesos, sin decimales (ej.: 15.000).`
+          : `La cantidad de ${c.producto.name} va como un número entero, 0 o más.` };
+        pintarBarra();
+        return;
+      }
+      if (!porProducto.has(c.producto.id)) porProducto.set(c.producto.id, { banda: c.banda, producto: c.producto, precio: null, tallas: [] });
+      const g = porProducto.get(c.producto.id);
+      if (c.precio) g.precio = valor; else g.tallas.push({ variante: c.variante, stock: valor });
+    }
+
+    estado.guardando = true;
+    pintarBarra();
+    const motivo = estado.comentario.trim();
+    let n = 0;
+    try {
+      for (const { banda, producto, precio, tallas } of porProducto.values()) {
+        const antes = new Map();
+        const despues = new Map();
+        for (const { variante, stock } of tallas) {
+          const previo = await variantes.fijarStock(variante.id, stock);
+          if (previo === null) continue;
+          antes.set(variantes.etiquetaTalla(variante.size), previo);
+          despues.set(variantes.etiquetaTalla(variante.size), stock);
+          n++;
+        }
+        const precioNuevo = precio !== null && precio !== producto.basePrice ? precio : producto.basePrice;
+        if (precioNuevo !== producto.basePrice) {
+          await productos.actualizarProducto(producto.id, { name: producto.name, basePrice: precioNuevo, type: producto.type });
+          n++;
+        }
+        if (registra) {
+          await movimientos.registrarEdicion({
+            shiftId: evento.id, bandName: banda.name, motivo,
+            antes: { name: producto.name, basePrice: producto.basePrice, tallas: antes },
+            despues: { name: producto.name, basePrice: precioNuevo, tallas: despues },
+          });
+        }
+      }
+      estado.pendientes.clear();
+      estado.comentario = '';
+      estado.nota = { texto: `${n} cambio${n === 1 ? '' : 's'} guardado${n === 1 ? '' : 's'}.` };
+    } catch (err) {
+      estado.nota = { error: true, texto: err.message };
+    } finally {
+      estado.guardando = false;
+    }
+    await refrescar();
   }
 
   function formEditarBanda(banda) {
@@ -176,11 +311,7 @@ export function montarVistaProductos(contenedor, {
     const confirmando = estado.confirmando?.tipo === 'producto' && estado.confirmando.id === producto.id;
 
     const tallas = producto.variantes.length
-      ? el('div', { class: 'tallas-chips' }, producto.variantes.map((v) =>
-          el('span', {
-            class: v.stock <= 0 ? 'talla-chip agotado' : 'talla-chip',
-            text: `${variantes.etiquetaTalla(v.size)} ${v.stock}`,
-          })))
+      ? el('div', { class: 'casillas' }, producto.variantes.map((v) => casillaStock(banda, producto, v)))
       : el('span', { class: 'fila-sub', text: 'sin stock cargado' });
 
     return el('div', { class: 'producto-fila' }, [
@@ -188,17 +319,18 @@ export function montarVistaProductos(contenedor, {
         el('div', { class: 'producto-cabeza' }, [
           iconoTipo(producto.type),
           el('span', { class: 'producto-nombre', text: producto.name }),
-          el('span', { class: 'precio', text: formatearCLP(producto.basePrice) }),
+          casillaPrecio(banda, producto),
         ]),
         tallas,
       ]),
-      el('div', { class: 'fila-acciones' }, confirmando
-        ? confirmacionInline((comentario) => eliminarProducto(banda, producto, comentario), { texto: '¿Eliminar?', conComentario: registra })
+      // Con la caja abierta todo se edita en las casillas.
+      registra ? null : el('div', { class: 'fila-acciones' }, confirmando
+        ? confirmacionInline((comentario) => eliminarProducto(banda, producto, comentario), { texto: '¿Eliminar?' })
         : [
             el('button', { class: 'btn btn-sm', text: 'Editar', onclick: () => abrirEditarProducto(producto) }),
             el('button', { class: 'btn btn-sm', text: 'Eliminar', onclick: () => pedirConfirmar('producto', producto.id) }),
           ]),
-    ]);
+    ].filter(Boolean));
   }
 
   function formProducto({ modo, banda, producto }) {

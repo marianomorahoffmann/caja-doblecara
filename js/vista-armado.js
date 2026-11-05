@@ -33,18 +33,14 @@ export function montarVistaArmado(contenedor, { alVolver } = {}) {
     await inventario.refrescar();
   }
 
-  const fechaLarga = (t) => turnos.fechaDe(t)
-    .toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-
   function pintar() {
     cabecera.replaceChildren(
       el('div', { class: 'seccion-encabezado' }, [
-        el('button', { class: 'enlace-volver', text: '‹ Volver a eventos', onclick: () => alVolver?.() }),
+        el('button', { class: 'btn btn-volver', text: 'Guardar y volver', onclick: () => alVolver?.() }),
         el('div', { class: 'detalle-titulo' }, [
           el('h2', { text: turnos.tituloDe(turno) }),
           el('span', { class: 'chip', text: 'En armado' }),
         ]),
-        el('p', { class: 'fila-sub', text: fechaLarga(turno) }),
       ]),
       el('p', { class: 'ayuda ayuda-pantalla', text: 'Carga lo que se lleva a la tocata: bandas, productos, precios y cantidades. Quien abra la caja lo va a revisar contra lo que está en la mesa.' }),
     );

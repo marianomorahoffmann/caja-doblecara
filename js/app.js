@@ -220,6 +220,7 @@ async function iniciar() {
     apertura: montarVistaApertura(seccion('apertura'), {
       alAbrir: () => irA('caja'),
       alVolver: () => irA('eventos'),
+      alCargarInventario: (id) => { vistas.armado.elegir(id); irA('armado'); },
     }),
     caja: montarVistaCaja(seccion('caja'), {
       alFaltarEvento: () => irA('eventos'),
