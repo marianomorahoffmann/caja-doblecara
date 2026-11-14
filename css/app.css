@@ -117,10 +117,10 @@ body {
 
 .app-nav {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-5);
   border-bottom: 1px solid var(--border);
-  overflow-x: auto;
 }
 
 .nav-btn {
@@ -1067,6 +1067,172 @@ body {
 .dif-alerta { color: var(--warn); }
 
 .btn-cerrar-turno { width: 100%; min-height: 48px; margin-top: var(--space-4); }
+
+/* ---------- Promociones (js/vista-promos.js y la caja) ---------- */
+
+/* El borde punteado marca lo que es promo, en la caja y en el formulario. */
+.promos-noche { margin-bottom: var(--space-4); }
+.promos-noche-titulo {
+  margin: 0 0 var(--space-2);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.promos-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.promo-chip {
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+.promo-chip.elegida { background: var(--accent); color: var(--accent-text); border-style: solid; }
+
+.etiqueta-promo {
+  padding: 1px var(--space-2);
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-full);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.precio-tachado {
+  margin-right: var(--space-2);
+  color: var(--text-faint);
+  font-size: 0.85em;
+  text-decoration: line-through;
+}
+.caja-catalogo.resaltando .producto-venta { opacity: 0.3; transition: opacity var(--t); }
+.caja-catalogo.resaltando .producto-venta.entra-en-promo { opacity: 1; }
+
+.promos-aplicadas { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+.promo-aplicada {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+}
+.promo-aplicada-monto { font-family: var(--font-mono); white-space: nowrap; }
+.casi-promo {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--warn);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.total-sin-promos {
+  margin-right: var(--space-2);
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  text-decoration: line-through;
+}
+
+.btn-nueva-promo { margin-bottom: var(--space-4); }
+.armado-promos { margin-top: var(--space-6); }
+.lista-promos { list-style: none; margin: 0; padding: 0; }
+.fila-promo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.fila-promo:last-child { border-bottom: none; }
+.fila-promo-frase { flex: 1; }
+.fila-promo.apagada .fila-promo-frase { color: var(--text-faint); }
+.menu-boton { min-width: var(--touch); min-height: var(--touch); }
+.menu-evento[open] .menu-boton .icono-tipo { transform: rotate(180deg); }
+
+.tipos-promo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.tipo-promo {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tipo-promo:hover { border-color: var(--accent); }
+.tipo-promo strong { font-size: 1.05rem; }
+.tipo-promo-def { font-size: 0.95rem; }
+.tipo-promo-ej { color: var(--text-faint); font-size: 0.85rem; }
+
+.paso-promo { margin-bottom: var(--space-5); }
+.paso-promo-titulo {
+  margin: 0 0 var(--space-2);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.elegir-banda {
+  margin-bottom: var(--space-3);
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--tono);
+}
+.elegir-banda h4 { margin: 0 0 var(--space-2); color: var(--tono); font-size: 0.85rem; }
+.elegir-productos { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.elegible {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.elegible-precio { color: var(--text-faint); font-family: var(--font-mono); font-size: 0.8rem; }
+.elegible.elegido { border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
+.elegible.elegido .elegible-precio { color: var(--accent-text); }
+.parte-combo {
+  margin-bottom: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.parte-combo-cabeza {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-3);
+}
+.parte-combo-cabeza .form-titulo { margin: 0; }
+.vista-previa {
+  margin: var(--space-4) 0 var(--space-3);
+  padding: var(--space-3);
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-sm);
+  font-size: 1.05rem;
+}
+.vista-previa-ahorro { color: var(--ok); font-family: var(--font-mono); }
+.vista-previa-aviso { margin: var(--space-2) 0 0; color: var(--warn); font-size: 0.9rem; }
 
 /* ---------- Lista de ventas del turno ---------- */
 

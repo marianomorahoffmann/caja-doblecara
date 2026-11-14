@@ -358,7 +358,7 @@ export async function resumenTurno(turno) {
   const salidas = sumaCaja('SALE');
 
   // Por banda, con la parte pagada con tarjeta prorrateada por línea. Las
-  // líneas de un pack ya traen su parte del precio del pack.
+  // líneas de una promo ya traen su parte del precio de la promo.
   const bandas = new Map();
   for (const venta of activas) {
     const fraccionTarjeta = venta.total > 0 ? dominioVentas.montoConTarjeta(venta) / venta.total : 0;
@@ -375,6 +375,16 @@ export async function resumenTurno(turno) {
   }
   const porBanda = [...bandas.values()].sort((a, b) => b.total - a.total);
 
+  // Las promos que se aplicaron, por su frase: en cuántas ventas.
+  const promos = new Map();
+  for (const venta of activas) {
+    for (const nombre of new Set((venta.items ?? []).map((i) => i.packName).filter(Boolean))) {
+      promos.set(nombre, (promos.get(nombre) ?? 0) + 1);
+    }
+  }
+  const promociones = [...promos].map(([nombre, ventas]) => ({ nombre, ventas }))
+    .sort((a, b) => b.ventas - a.ventas);
+
   const sumaDe = (lista) => lista.reduce((s, v) => s + v.total, 0);
 
   return {
@@ -388,6 +398,7 @@ export async function resumenTurno(turno) {
     totalCorregido: sumaDe(correcciones),
     porMedio,
     porBanda,
+    promociones,
     efectivoCobrado: efectivo.cobrado,
     efectivoDevuelto: efectivo.devuelto,
     movimientosDeCaja,

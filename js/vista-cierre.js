@@ -250,6 +250,14 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
         ]),
       ]),
 
+      r.promociones.length ? el('div', { class: 'tarjeta bloque' }, [
+        el('h3', { class: 'form-titulo', text: 'Promociones' }),
+        ...r.promociones.map((p) => el('div', { class: 'linea-calculo' }, [
+          el('span', { text: p.nombre }),
+          el('span', { class: 'muted', text: p.ventas === 1 ? 'en 1 venta' : `en ${p.ventas} ventas` }),
+        ])),
+      ]) : null,
+
       stock.length ? el('div', { class: 'tarjeta bloque' }, [
         el('h3', { class: 'form-titulo', text: 'Inventario' }),
         descuadres.length === 0

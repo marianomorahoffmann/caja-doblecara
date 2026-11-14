@@ -49,6 +49,7 @@ const PRECACHE = [
   'js/vista-eventos.js',
   'js/vista-login.js',
   'js/vista-productos.js',
+  'js/vista-promos.js',
   'js/vista-ventas.js',
   'img/logo-apaisado.png',
   'img/logo-recuadro.png',

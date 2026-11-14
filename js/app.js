@@ -18,6 +18,7 @@ import { montarVistaApertura } from './vista-apertura.js';
 import { montarVistaCaja } from './vista-caja.js';
 import { montarVistaVentas } from './vista-ventas.js';
 import { montarVistaProductos } from './vista-productos.js';
+import { montarVistaPromos } from './vista-promos.js';
 import { montarVistaCierre } from './vista-cierre.js';
 import { montarVistaDatos } from './vista-datos.js';
 
@@ -142,11 +143,11 @@ function pintarIndicador(conSesion) {
 // de cerrar. Fuera de un evento está solo la lista.
 const GRUPOS = [
   {
-    pestanas: [['caja', 'Caja'], ['ventas', 'Historial'], ['inventario', 'Editar inventario y precios']],
+    pestanas: [['caja', 'Caja'], ['ventas', 'Historial'], ['inventario', 'Editar inventario y precios'], ['promos', 'Promociones']],
     cerrar: true,
   },
 ];
-const EN_VENTA = ['caja', 'ventas', 'inventario', 'cierre'];
+const EN_VENTA = ['caja', 'ventas', 'inventario', 'promos', 'cierre'];
 
 const grupoDe = (vista) => GRUPOS.find((g) => g.pestanas.some(([v]) => v === vista));
 
@@ -229,7 +230,10 @@ async function iniciar() {
     ventas: montarVistaVentas(seccion('ventas')),
     inventario: montarVistaProductos(seccion('inventario'), {
       eventoActual: turnos.turnoAbierto,
-      ayuda: 'Aquí cambias lo que hay en la mesa y sus precios: si alguien se llevó una polera, si llegó más merch, si un precio estaba mal o si quieres armar una promo. Cada cambio queda anotado con su hora.',
+      ayuda: 'Aquí cambias lo que hay en la mesa y sus precios: si alguien se llevó una polera, si llegó más merch, o si un precio estaba mal. Cada cambio queda anotado con su hora.',
+    }),
+    promos: montarVistaPromos(seccion('promos'), {
+      eventoActual: turnos.turnoAbierto,
     }),
     cierre: montarVistaCierre(seccion('cierre'), {
       alCerrar: () => irA('eventos'),

@@ -30,6 +30,10 @@ const uuidONada = (x) => (ES_UUID.test(String(x ?? '')) ? String(x) : null);
 
 const comoTexto = (x) => (x == null ? null : String(x));
 
+// Lo que se acepta en un pack (ver js/packs.js); cualquier otra cosa va null.
+const TIPOS_PROMO = ['CANTIDAD', 'COMBO', 'REBAJA'];
+const PREMIOS_PROMO = ['PRECIO', 'PORCENTAJE', 'GRATIS'];
+
 const comoEntero = (x) => {
   if (x === null || x === undefined || x === '') return null;
   const n = Math.round(Number(x));
@@ -369,14 +373,21 @@ function sentenciasPara(sql, sello, fila) {
       return [
         ...conEvento,
         sql`
-          insert into pack (id, sello_id, evento_id, nombre, precio, productos, creado_en)
+          insert into pack (id, sello_id, evento_id, nombre, precio, productos, creado_en,
+                            tipo, premio, activa)
           values (${id}, ${sello}, ${evento}, ${String(pk.name ?? '')},
-                  ${comoEntero(pk.price) ?? 0}, ${JSON.stringify(pk.items ?? [])}::jsonb,
-                  ${comoFecha(pk.createdAt)})
+                  ${comoEntero(pk.price) ?? 0}, ${JSON.stringify(Array.isArray(pk.items) ? pk.items : [])}::jsonb,
+                  ${comoFecha(pk.createdAt)},
+                  ${TIPOS_PROMO.includes(pk.tipo) ? pk.tipo : null},
+                  ${PREMIOS_PROMO.includes(pk.premio) ? pk.premio : null},
+                  ${pk.activa !== false})
           on conflict (id) do update set
             nombre    = excluded.nombre,
             precio    = excluded.precio,
-            productos = excluded.productos`,
+            productos = excluded.productos,
+            tipo      = excluded.tipo,
+            premio    = excluded.premio,
+            activa    = excluded.activa`,
       ];
     }
 

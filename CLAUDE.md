@@ -52,8 +52,8 @@ de la cuenta y una cola de lo que todavía no subió.**
 7. **Vender y anular.** Se escribe local y deja su operación en la cola, en
    la misma transacción. Sin stock no se bloquea: se pregunta «¿está en la
    mesa igual?» y el stock puede quedar negativo. Cualquier equipo puede
-   anular cualquier venta. Si el carrito calza con un pack, se cobra el
-   pack solo (el que más ahorra).
+   anular cualquier venta. Si el carrito calza con una promo, se cobra
+   sola (gana la que más ahorra, y se repite mientras alcance).
 8. **Editar inventario y precios** con la caja abierta: cantidades y
    precios se editan en su casilla; lo cambiado queda marcado hasta
    «Guardar cambios», que lo aplica todo junto con un comentario opcional.
@@ -61,6 +61,14 @@ de la cuenta y una cola de lo que todavía no subió.**
    un producto: lo que se acabó queda en 0, lo nuevo se agrega. «Cargar
    inventario» usa las mismas casillas, más Editar y Eliminar. La caja no
    edita nada.
+   **Promociones** es otra pestaña con la caja abierta (y una sección del
+   armado). Tres tipos: **Por cantidad** (lleva N, mezclados, de los
+   productos marcados: un precio, un % menos o el más barato gratis),
+   **Combo** (productos exactos, uno de cada uno, por un precio) y
+   **Rebaja** (un producto más barato). Los productos se marcan uno a uno.
+   Una promo se apaga en vez de borrarse. La caja las muestra arriba (tocar
+   una resalta lo que entra), junto a cada producto y en la venta, más las
+   que están a una unidad. No deja bitácora.
 9. **Cerrar caja.** Al entrar a la pantalla se sincroniza, para que el
    arqueo incluya lo de la otra caja (sin señal, una línea lo dice y se
    cierra igual). Conteo a ciegas del efectivo (el total, o por billete y moneda) y del stock, arqueo y
@@ -143,10 +151,15 @@ nombres de campo de `Band`, `Product` y `ProductVariant` vienen de la tienda
   antes, congelado) y `openingStock`. Al cerrar: `closingStock`,
   `countedCash` y `difference`. Los eventos de antes del armado no tienen
   `date`: vale el día en que se abrió la caja.
-- **`Pack`**: `name`, `price` e `items` (`[{ productId, cantidad }]`); «2
-  poleras por $25.000» es un pack de 2 × Polera. No tiene stock propio: se
-  vende como sus productos, cada línea con su parte del precio (en
-  proporción a los precios normales) y `packName`. Solo se aplica si ahorra.
+- **`Pack`** es una promoción: `tipo` (CANTIDAD, COMBO o REBAJA),
+  `premio` (PRECIO, PORCENTAJE o GRATIS), `price` (el precio o el
+  porcentaje), `items` (grupos `[{ cantidad, productos: [ids] }]`),
+  `activa` y `name`, la frase al guardarla («2 poleras de cualquier banda
+  por $25.000»). Los de antes (`[{ productId, cantidad }]`, sin `tipo`) se
+  leen igual. No tiene stock propio: se vende como sus productos, cada
+  línea con su parte del precio (en proporción a los precios normales) y la
+  frase en `packName`, que es lo que nombran el cierre y el informe. Solo se
+  aplica si ahorra.
 - **`CashMovement`**: efectivo que entra o sale sin ser venta (`sentido`
   ENTRA o SALE, `monto`, `comentario`). No se edita ni se borra: un error se
   corrige con otro en sentido contrario.
@@ -227,7 +240,7 @@ css/tokens.css · app.css · informe.css
 js/db.js                 IndexedDB: esquema, migraciones y transacciones
 js/ui.js                 el(), formatearCLP(), fechaLocal(), iconos
 js/bandas.js · productos.js · variantes.js · catalogo.js   el inventario de un evento
-js/packs.js              las promos y cómo se aplican al carrito
+js/packs.js              las promos: guardarlas, su frase y cómo se aplican al carrito
 js/efectivo.js           efectivo que entra o sale sin ser venta
 js/conteo-efectivo.js    el efectivo: el total a mano o por billete y moneda; solo se guarda el total
 js/turnos.js             eventos: crear, abrir caja, resumen, arqueo, cierre
@@ -240,7 +253,7 @@ js/red.js · sesion.js · dispositivo.js
 js/ajustes.js · instalar.js · informe.js · diagnostico.js
 js/piezas-evento.js      la pantalla de un evento (venta y detalle)
 js/vista-*.js            login, eventos, armado, apertura, caja, ventas, productos,
-                         cierre, datos (Configuración)
+                         promos, cierre, datos (Configuración)
 js/app.js                arranque y router
 panel/                   el panel del operador
 netlify/functions/       la API, un archivo por ruta: salud, sesion,
@@ -310,9 +323,6 @@ node servidor-local.mjs      # la app + la API en http://localhost:8080, contra 
 
 ## Para después
 
-- **Packs en pantalla.** Los datos, el servidor y la aplicación automática
-  ya están; faltan crearlos en «Editar inventario y precios», su botón en la
-  caja, mostrarlos en el carrito y el reparto entre bandas en el informe.
 - **Movimientos de efectivo en pantalla.** Los datos y el arqueo ya los
   cuentan; falta dónde registrarlos con la caja abierta y el desglose al
   cerrar.

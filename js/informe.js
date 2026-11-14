@@ -113,6 +113,16 @@ function hojaArqueo(turno, resumen, pctComision) {
       ])
     : null;
 
+  const promociones = resumen.promociones.length
+    ? el('section', { class: 'informe-seccion' }, [
+        tituloSeccion('Promociones'),
+        ...resumen.promociones.map((p) => el('div', { class: 'informe-renglon' }, [
+          el('span', { class: 'informe-renglon-etiqueta', text: p.nombre }),
+          el('span', { text: p.ventas === 1 ? 'en 1 venta' : `en ${p.ventas} ventas` }),
+        ])),
+      ])
+    : null;
+
   const stock = turno.closingStock ?? [];
   const descuadres = stock.filter((s) => s.diferencia !== 0);
   const inventario = stock.length
@@ -144,6 +154,7 @@ function hojaArqueo(turno, resumen, pctComision) {
     arqueo,
     medios,
     comision,
+    promociones,
     inventario,
     anuladas,
   ].filter(Boolean));

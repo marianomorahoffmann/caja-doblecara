@@ -1,7 +1,8 @@
 /* VENTAS.JS — registrar una venta y anularla.
 
    Cada línea guarda snapshots (nombre, banda, precio, tipo) del momento de
-   vender; las de un pack llevan su parte del precio del pack y su nombre.
+   vender; las de una promo llevan su parte del precio de la promo y su
+   frase (packName).
    Sin stock no se bloquea: registrarVenta devuelve los faltantes y la caja
    pregunta; con sinStock el stock puede quedar negativo. Anular no borra:
    marca la venta y devuelve el stock. */
@@ -78,7 +79,7 @@ export function precioDeVariante(variante, producto) {
   return variante.priceOverride ?? producto.basePrice;
 }
 
-// El carrito desarmado de a una unidad, para que los packs elijan.
+// El carrito desarmado de a una unidad, para que las promos elijan.
 // 'buscar' devuelve { variante, producto } de un variantId.
 export function desarmar(lineas, buscar) {
   const unidades = [];
@@ -93,10 +94,10 @@ export function desarmar(lineas, buscar) {
   return unidades;
 }
 
-// El carrito con los packs ya aplicados: lo que muestra la caja y lo que
+// El carrito con las promos ya aplicadas: lo que muestra la caja y lo que
 // se cobra.
-export function armarCarrito(lineas, buscar, listaPacks) {
-  return packs.aplicarPacks(desarmar(lineas, buscar), listaPacks);
+export function armarCarrito(lineas, buscar, promos) {
+  return packs.aplicarPromos(desarmar(lineas, buscar), promos);
 }
 
 export async function registrarVenta({ lineas, payments, shiftId, sinStock = false }) {
@@ -130,7 +131,7 @@ export async function registrarVenta({ lineas, payments, shiftId, sinStock = fal
   if (faltantes.length > 0 && !sinStock) return { ok: false, faltantes };
 
   const { grupos, sueltas, total } = armarCarrito(
-    pedidas, (id) => info.get(id), await packs.listarPacksDeEvento(shiftId));
+    pedidas, (id) => info.get(id), await packs.listarPromosDeEvento(shiftId));
 
   const linea = (variantId, quantity, unitPrice, packName = null) => {
     const { variante, producto, banda } = info.get(variantId);
@@ -160,10 +161,10 @@ export async function registrarVenta({ lineas, payments, shiftId, sinStock = fal
     saleItems.push(linea(variantId, cantidad, precioDeVariante(variante, producto)));
   }
 
-  // Cada unidad de un pack, con su parte del precio del pack.
-  for (const { pack, unidades } of grupos) {
-    const partes = packs.repartir(pack.price, unidades.map((u) => u.precio));
-    unidades.forEach((u, i) => saleItems.push(linea(u.variantId, 1, partes[i], pack.name)));
+  // Cada unidad de una promo, con su parte del precio de la promo.
+  for (const { promo, unidades, precio } of grupos) {
+    const partes = packs.repartir(precio, unidades.map((u) => u.precio));
+    unidades.forEach((u, i) => saleItems.push(linea(u.variantId, 1, partes[i], promo.name)));
   }
 
   const pagos = normalizarPagos(payments, total);

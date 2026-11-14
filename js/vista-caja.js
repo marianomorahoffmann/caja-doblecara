@@ -4,7 +4,11 @@
    Las bandas van en el orden congelado al abrir (bandOrder). Los chips
    agotados se pueden apretar: sin stock no se bloquea, al cobrar se
    pregunta si está en la mesa igual. Un stock negativo se muestra como tal
-   (se arregla al contar). */
+   (se arregla al contar).
+
+   Las promos activas van a la vista: una tira arriba (tocar una resalta lo
+   que entra), su etiqueta junto a cada producto y, en la venta, las que se
+   armaron y las que están a una unidad. */
 
 
 import { el, formatearCLP, iconoTipo, inputPesos, leerPesos } from './ui.js';
@@ -23,17 +27,20 @@ export function montarVistaCaja(contenedor, { alFaltarEvento, alEditarInventario
     montosMixtos: {},
     mensaje: null,
     cobrando: false,
+    resaltada: null,
   };
 
   let arbol = [];
   let porVariante = new Map();
-  let listaPacks = [];
+  let promos = [];
+  let productosEvento = [];
 
   async function refrescar() {
     const turno = await turnos.turnoAbierto();
     arbol = ordenarPorVolumen(await catalogo.arbol(turno?.id), turno?.bandOrder);
-    listaPacks = turno ? await packs.listarPacksDeEvento(turno.id) : [];
+    promos = turno ? await packs.listarPromosDeEvento(turno.id) : [];
     porVariante = catalogo.indexarPorVariante(arbol);
+    productosEvento = arbol.flatMap((b) => b.productos.map((p) => ({ ...p, bandName: b.name })));
 
     // El carrito sobrevive a los refrescos; solo pierde lo que ya no existe.
     for (const variantId of [...estado.carrito.keys()]) {
@@ -47,6 +54,7 @@ export function montarVistaCaja(contenedor, { alFaltarEvento, alEditarInventario
     contenedor.replaceChildren(...[
       encabezado(),
       estado.mensaje ? banner(estado.mensaje) : null,
+      tiraPromos(),
       el('div', { class: 'caja-layout' }, [catalogoNodo(), carritoNodo()]),
       el('p', { class: 'ayuda caja-pie' }, [
         el('span', { text: '¿Cambió algo en la mesa? ' }),
@@ -69,6 +77,23 @@ export function montarVistaCaja(contenedor, { alFaltarEvento, alEditarInventario
     ].filter(Boolean));
   }
 
+  const activas = () => promos.filter((p) => p.activa);
+
+  function tiraPromos() {
+    const lista = activas();
+    if (!lista.length) return null;
+    return el('div', { class: 'promos-noche' }, [
+      el('p', { class: 'promos-noche-titulo', text: 'Promos' }),
+      el('div', { class: 'promos-chips' }, lista.map((p) => el('button', {
+        class: `promo-chip${estado.resaltada === p.id ? ' elegida' : ''}`,
+        'aria-pressed': String(estado.resaltada === p.id),
+        title: 'Muestra qué productos entran',
+        text: packs.frase(p, productosEvento),
+        onclick: () => { estado.resaltada = estado.resaltada === p.id ? null : p.id; pintar(); },
+      }))),
+    ]);
+  }
+
   function ordenarPorVolumen(bandas, orden) {
     if (!orden?.length) return bandas;
     // Lleva nombres: cada evento tiene sus propias bandas.
@@ -85,7 +110,8 @@ export function montarVistaCaja(contenedor, { alFaltarEvento, alEditarInventario
         el('p', { class: 'vacio', text: 'No hay productos cargados. Ve a Editar inventario y precios y carga el stock primero.' }),
       ]);
     }
-    return el('div', { class: 'caja-catalogo' }, conProductos.map(grupoBanda));
+    const resaltando = activas().some((p) => p.id === estado.resaltada);
+    return el('div', { class: `caja-catalogo${resaltando ? ' resaltando' : ''}` }, conProductos.map(grupoBanda));
   }
 
   function grupoBanda(banda) {
@@ -97,11 +123,24 @@ export function montarVistaCaja(contenedor, { alFaltarEvento, alEditarInventario
   }
 
   function productoNodo(producto) {
-    return el('div', { class: 'producto-venta' }, [
+    const lista = activas();
+    const resaltada = lista.find((p) => p.id === estado.resaltada);
+    const rebaja = lista.find((p) => p.tipo === packs.REBAJA && packs.incluye(p, producto.id) && p.price < producto.basePrice);
+    const etiquetas = lista
+      .filter((p) => p.tipo !== packs.REBAJA && packs.incluye(p, producto.id))
+      .map(packs.etiqueta);
+    const entra = resaltada && packs.incluye(resaltada, producto.id);
+    return el('div', { class: `producto-venta${entra ? ' entra-en-promo' : ''}` }, [
       el('div', { class: 'producto-cabeza' }, [
         iconoTipo(producto.type),
         el('span', { class: 'producto-nombre', text: producto.name }),
-        el('span', { class: 'precio', text: formatearCLP(producto.basePrice) }),
+        ...etiquetas.map((t) => el('span', { class: 'etiqueta-promo', text: t })),
+        rebaja
+          ? el('span', { class: 'precio' }, [
+              el('span', { class: 'precio-tachado', text: formatearCLP(producto.basePrice) }),
+              el('span', { text: formatearCLP(rebaja.price) }),
+            ])
+          : el('span', { class: 'precio', text: formatearCLP(producto.basePrice) }),
       ]),
       el('div', { class: 'tallas-venta' }, producto.variantes.map((v) => chipVenta(v))),
     ]);
@@ -142,7 +181,10 @@ export function montarVistaCaja(contenedor, { alFaltarEvento, alEditarInventario
 
   function carritoNodo() {
     const lineas = [...estado.carrito.entries()];
-    const total = calcularTotal();
+    const armado = armar();
+    const total = armado.total;
+    const sinPromos = armado.grupos.reduce((s, g) => s + g.unidades.reduce((t, u) => t + u.precio, 0), 0)
+      + armado.sueltas.reduce((s, u) => s + u.precio, 0);
     const vacio = lineas.length === 0;
 
     const btnCobrar = el('button', { class: 'btn btn-primary btn-cobrar', onclick: cobrar });
@@ -164,9 +206,16 @@ export function montarVistaCaja(contenedor, { alFaltarEvento, alEditarInventario
         ? el('p', { class: 'carrito-vacio', text: 'Toca un producto para agregarlo.' })
         : el('ul', { class: 'carrito-lineas' }, lineas.map(([variantId, cantidad]) => lineaCarrito(variantId, cantidad))),
 
+      promosAplicadas(armado.grupos),
+      ...packs.casiPromos(armado.sueltas, promos, productosEvento)
+        .map((texto) => el('p', { class: 'casi-promo', text: texto })),
+
       el('div', { class: 'carrito-total' }, [
         el('span', { text: 'Total' }),
-        el('span', { class: 'carrito-total-monto', text: formatearCLP(total) }),
+        el('span', {}, [
+          sinPromos > total ? el('span', { class: 'total-sin-promos', text: formatearCLP(sinPromos) }) : null,
+          el('span', { class: 'carrito-total-monto', text: formatearCLP(total) }),
+        ].filter(Boolean)),
       ]),
 
       seccionPago,
@@ -282,10 +331,31 @@ export function montarVistaCaja(contenedor, { alFaltarEvento, alEditarInventario
     ]);
   }
 
-  // Con los packs del evento ya aplicados: lo mismo que cobra registrarVenta.
-  function calcularTotal() {
+  // La misma promo dos veces va en una sola línea.
+  function promosAplicadas(grupos) {
+    if (!grupos.length) return null;
+    const porPromo = new Map();
+    for (const g of grupos) {
+      const acc = porPromo.get(g.promo.id) ?? { promo: g.promo, veces: 0, ahorro: 0 };
+      acc.veces += 1;
+      acc.ahorro += g.ahorro;
+      porPromo.set(g.promo.id, acc);
+    }
+    return el('ul', { class: 'promos-aplicadas' }, [...porPromo.values()].map(({ promo, veces, ahorro }) =>
+      el('li', { class: 'promo-aplicada' }, [
+        el('span', { text: packs.frase(promo, productosEvento) + (veces > 1 ? ` · ×${veces}` : '') }),
+        el('span', { class: 'promo-aplicada-monto', text: `−${formatearCLP(ahorro)}` }),
+      ])));
+  }
+
+  // Con las promos del evento ya aplicadas: lo mismo que cobra registrarVenta.
+  function armar() {
     const lineas = [...estado.carrito].map(([variantId, cantidad]) => ({ variantId, cantidad }));
-    return ventas.armarCarrito(lineas, (id) => porVariante.get(id), listaPacks).total;
+    return ventas.armarCarrito(lineas, (id) => porVariante.get(id), promos);
+  }
+
+  function calcularTotal() {
+    return armar().total;
   }
 
   function sumaMixtos() {

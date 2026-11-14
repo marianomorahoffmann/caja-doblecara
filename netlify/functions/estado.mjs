@@ -70,7 +70,8 @@ export default async (peticion) => {
          where v.sello_id = ${sello}`,
 
       sql`
-        select k.id, k.evento_id, k.nombre, k.precio, k.productos, k.creado_en
+        select k.id, k.evento_id, k.nombre, k.precio, k.productos, k.creado_en,
+               k.tipo, k.premio, k.activa
           from pack k
           join evento e on e.id = k.evento_id and (e.creado_en is not null or e.abierto_en is not null)
          where k.sello_id = ${sello}`,
@@ -147,6 +148,9 @@ export default async (peticion) => {
         price: k.precio,
         items: k.productos ?? [],
         createdAt: k.creado_en,
+        tipo: k.tipo ?? null,
+        premio: k.premio ?? null,
+        activa: k.activa !== false,
       })),
       eventos: eventos.map((e) => ({
         id: e.id,

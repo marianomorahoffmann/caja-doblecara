@@ -7,6 +7,7 @@
 import { el } from './ui.js';
 import * as turnos from './turnos.js';
 import { montarVistaProductos } from './vista-productos.js';
+import { montarVistaPromos } from './vista-promos.js';
 
 export function montarVistaArmado(contenedor, { alVolver } = {}) {
   let id = null;
@@ -14,9 +15,17 @@ export function montarVistaArmado(contenedor, { alVolver } = {}) {
 
   const cabecera = el('div', {});
   const zonaInventario = el('div', {});
-  contenedor.replaceChildren(cabecera, zonaInventario);
+  const zonaPromos = el('div', { class: 'armado-promos' });
+  contenedor.replaceChildren(cabecera, zonaInventario, zonaPromos);
 
+  let promos = null;
   const inventario = montarVistaProductos(zonaInventario, {
+    eventoActual: () => turnos.obtenerTurno(id),
+    conEncabezado: false,
+    // Un producto nuevo o borrado cambia lo que se puede elegir en las promos.
+    alCambiar: () => promos?.refrescar(),
+  });
+  promos = montarVistaPromos(zonaPromos, {
     eventoActual: () => turnos.obtenerTurno(id),
     conEncabezado: false,
   });
