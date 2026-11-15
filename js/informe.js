@@ -279,7 +279,7 @@ function hojaBanda(turno, datos, pctComision) {
   return el('div', { class: 'informe-hoja' }, [
     cabeceraHoja(turno, 'Ventas por banda'),
     el('div', { class: 'informe-metricas' }, [
-      metrica('Banda', nombreBanda, 'informe-metrica-texto'),
+      metrica('Banda', nombreBanda),
       metrica('Unidades', String(datos.unidades)),
       comision > 0
         ? metrica('A repartir', formatearCLP(neto))
