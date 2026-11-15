@@ -26,8 +26,9 @@ html.informe-abierto #informe-print {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
-.informe-barra-titulo { color: var(--text-muted); font-size: 0.9rem; }
-.informe-barra-acciones { display: flex; gap: var(--space-2); }
+.informe-barra-titulo { color: var(--text-muted); font-size: 0.9rem; min-width: 0; }
+.informe-barra-acciones { display: flex; gap: var(--space-2); flex-shrink: 0; }
+.informe-barra-acciones .btn { white-space: nowrap; }
 
 .informe {
   margin: 0 auto;
@@ -47,6 +48,15 @@ html.informe-abierto #informe-print {
   font-size: 12.5px;
   line-height: 1.6;
   box-shadow: 0 2px 14px rgba(0, 0, 0, 0.55);
+  overflow-wrap: anywhere;
+}
+
+/* En el celular la hoja no cabe a escala: se achica el margen, no la letra. */
+@media screen and (max-width: 600px) {
+  .informe { padding: var(--space-4) var(--space-3); }
+  .informe-hoja { min-height: 0; padding: 24px 18px; }
+  .informe-barra-titulo { display: none; }
+  .informe-barra-acciones { margin-left: auto; }
 }
 
 .informe-cabecera {
@@ -58,6 +68,7 @@ html.informe-abierto #informe-print {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: 12px;
   font-size: 10px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -77,12 +88,13 @@ html.informe-abierto #informe-print {
 
 /* ---- Métricas destacadas (tres o cuatro, en fila) ---- */
 .informe-metricas {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   gap: 14px;
   margin-bottom: 30px;
 }
 .informe-metrica {
-  flex: 1;
+  min-width: 0;
   border: 1px solid var(--papel-linea);
   border-radius: 8px;
   padding: 14px 16px;
@@ -101,6 +113,7 @@ html.informe-abierto #informe-print {
   font-family: var(--font-mono);
   margin-top: 6px;
 }
+.informe-metrica-texto { font-family: var(--font-ui); }
 
 /* ---- Secciones ---- */
 
@@ -147,6 +160,7 @@ html.informe-abierto #informe-print {
   letter-spacing: 0.05em;
   color: var(--papel-faint);
   padding: 0 0 7px;
+  vertical-align: bottom;
   border-bottom: 1px solid var(--papel-linea);
 }
 .informe-tabla td {
@@ -171,7 +185,11 @@ html.informe-abierto #informe-print {
 }
 .informe-grupo:first-child td { padding-top: 4px; }
 
-.informe-tabla .num { text-align: right; font-family: var(--font-mono); }
+/* Aire entre columnas: las celdas no tienen relleno lateral propio. */
+.informe-tabla th + th,
+.informe-tabla td + td { padding-left: 12px; }
+
+.informe-tabla .num { text-align: right; font-family: var(--font-mono); white-space: nowrap; }
 .informe-tabla th.num { text-align: right; }
 .informe-tabla .fuerte { font-weight: 600; }
 .informe-tabla tfoot td {
