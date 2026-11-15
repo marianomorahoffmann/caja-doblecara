@@ -9,12 +9,12 @@ una API chica en Netlify Functions sobre Postgres (Neon).
 **La cuenta del sello es dueña de los datos. Cada notebook guarda una copia
 de la cuenta y una cola de lo que todavía no subió.**
 
-- Sin señal se puede hacer todo: crear y armar eventos, vender, anular,
+- Sin señal se puede hacer todo menos crear un evento: armarlo, vender, anular,
   cerrar, editar el inventario, imprimir. Eso no se negocia.
 - Con señal, la cola sube sola y la copia se renueva sola. No hay botones
   de sincronizar, traer ni cargar.
 - Lo único que necesita internet es iniciar sesión por primera vez en un
-  equipo.
+  equipo y crear un evento.
 
 ## Los procesos
 
@@ -35,7 +35,7 @@ de la cuenta y una cola de lo que todavía no subió.**
 2. **Iniciar sesión.** Usuario y clave → token del equipo → sincronizar. El
    equipo queda con todos los eventos y su inventario.
 3. **Crear un evento.** Nombre y fecha del evento (sin fecha por
-   defecto: se crea por adelantado). Queda **en armado**; puede haber
+   defecto: se crea por adelantado). Necesita señal. Queda **en armado**; puede haber
    varios a la vez. En la lista tiene dos botones, porque suelen ser dos
    personas: cargar inventario y abrir caja, y un menú ⋯ para editar el
    nombre o la fecha y para eliminarlo.

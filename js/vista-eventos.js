@@ -15,6 +15,7 @@ import * as informe from './informe.js';
 import * as instalar from './instalar.js';
 import * as ventasDom from './ventas.js';
 import * as ajustes from './ajustes.js';
+import * as red from './red.js';
 import { cargarEvento, bloquesDeEvento, crearListaVentas } from './piezas-evento.js';
 
 export function montarVistaEventos(contenedor, { alVerArmado, alAbrirCaja, alReabrir } = {}) {
@@ -110,6 +111,8 @@ export function montarVistaEventos(contenedor, { alVerArmado, alAbrirCaja, alRea
         estado.error = null;
         let turno = null;
         try {
+          // Se crea con señal, para que el evento exista en el servidor antes de armarlo.
+          if (nuevo && !(await red.salud())) throw new Error('Sin señal. Para crear un evento necesitas conexión.');
           turno = await (nuevo ? turnos.crearEvento(b) : turnos.corregirDatos(b.id, b));
           estado.creando = null;
         } catch (err) {
