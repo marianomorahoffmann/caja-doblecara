@@ -86,6 +86,10 @@ const ESQUEMA = [
     columnas: [['evento', 'creado_en'], ['evento', 'fecha'], ['banda', 'evento_id'],
       ['venta_item', 'pack_nombre']],
   },
+  {
+    archivo: 'sql/11-promociones.sql',
+    columnas: [['pack', 'tipo'], ['pack', 'premio'], ['pack', 'activa']],
+  },
 ];
 
 const TABLAS = ESQUEMA.flatMap((e) => e.tablas ?? []);
