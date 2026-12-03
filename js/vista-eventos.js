@@ -141,6 +141,11 @@ export function montarVistaEventos(contenedor, { alVerArmado, alAbrirCaja, alRea
 
   // Instalar se hace una vez, con señal, antes del evento.
   function llamadaInstalar() {
+    if (instalar.iphoneSinInstalar()) {
+      return el('div', { class: 'tarjeta bloque' }, [
+        el('p', { class: 'ayuda', text: `Instala la aplicación ahora, con señal: en el evento puede no haber. ${instalar.PASOS_IPHONE}` }),
+      ]);
+    }
     if (!instalar.disponible()) return null;
     return el('div', { class: 'tarjeta bloque' }, [
       el('p', { class: 'ayuda', text: 'Hazlo ahora, con señal: en el evento puede no haber.' }),

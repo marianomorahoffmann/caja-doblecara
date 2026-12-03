@@ -195,5 +195,6 @@ export function bloque(resultados) {
           el('button', { class: 'btn btn-primary', text: 'Instalar aplicación', onclick: () => instalar.pedir() }),
         ])
       : null,
+    instalar.iphoneSinInstalar() ? el('p', { class: 'ayuda', text: instalar.PASOS_IPHONE }) : null,
   ]);
 }

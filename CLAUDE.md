@@ -300,7 +300,8 @@ node servidor-local.mjs      # la app + la API en http://localhost:8080, contra 
   el usuario.
 - **`CACHE_VERSION` se calcula sola** (hash del contenido, en `publicar.py`
   y en `servidor-local.mjs`). Lo único a mano: un archivo nuevo de la app
-  va en el `PRECACHE` de `sw.js`. Los equipos ven «Hay una versión nueva» y
+  va en el `PRECACHE` de `sw.js`. Los equipos buscan la versión nueva al
+  volver a la app y cada 30 s, ven «Hay una versión nueva» y
   actualizan a mano (no hay `skipWaiting`, para no cambiar de versión a
   mitad de una tocata).
 - **SQL antes que código.** Los archivos de `sql/` se corren a mano en el

@@ -60,6 +60,15 @@ async function registrar() {
 function vigilarActualizaciones(registro) {
   if (registro.waiting) mostrarBannerActualizacion(registro.waiting);
 
+  // El navegador solo revisa sw.js al cargar la página, y en el celular la
+  // app vuelve del fondo sin recargar: hay que pedírselo.
+  const buscar = () => registro.update().catch(() => {});
+  setInterval(buscar, 30_000);
+  window.addEventListener('online', buscar);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') buscar();
+  });
+
   registro.addEventListener('updatefound', () => {
     const entrante = registro.installing;
     if (!entrante) return;
