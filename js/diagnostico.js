@@ -1,16 +1,15 @@
 /* DIAGNOSTICO.JS — ¿puede este equipo funcionar sin internet?
 
    Seis chequeos: origen seguro, service worker, base local, persistencia,
-   espacio y servidor. Un 'error' enciende la franja roja de arriba. */
-
+   espacio y servidor. Corren al arrancar (el de 'offline' es el que
+   registra el service worker) y se miran en Configuración. Un 'error'
+   enciende la franja roja de arriba. */
 
 import { abrir } from './db.js';
 import { el } from './ui.js';
 import * as instalar from './instalar.js';
 import * as red from './red.js';
 
-// Los chequeos se miran en Configuración, pero corren al arrancar: el de
-// 'offline' es el que registra el service worker.
 const esArchivoLocal = () => location.protocol === 'file:';
 
 async function verificarOrigen() {

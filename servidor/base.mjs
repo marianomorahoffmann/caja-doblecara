@@ -2,7 +2,6 @@
    Neon: cada invocación serverless abre su conexión y la directa se agota
    con varias cajas a la vez (probar-base.mjs avisa). */
 
-
 import { neon } from '@neondatabase/serverless';
 
 let _sql = null;

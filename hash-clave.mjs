@@ -14,8 +14,8 @@ function preguntarOculto(texto) {
   return new Promise((resolver, rechazar) => {
     if (!process.stdin.isTTY) {
       rechazar(new Error(
-        'Esto necesita una terminal de verdad para poder ocultar lo que escribís.\n' +
-        'Corrélo directamente en PowerShell, no a través de otro programa.'
+        'Esto necesita una terminal de verdad para poder ocultar lo que escribes.\n' +
+        'Córrelo directamente en PowerShell, no a través de otro programa.'
       ));
       return;
     }
@@ -114,7 +114,7 @@ async function principal() {
 
   const otraVez = await preguntarOculto('Otra vez, para confirmar              : ');
   if (clave !== otraVez) {
-    return console.log('\nNo coinciden. Volvé a correrlo.');
+    return console.log('\nNo coinciden. Vuelve a correrlo.');
   }
 
   process.stdout.write('\nCalculando la huella (tarda a propósito)… ');

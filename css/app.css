@@ -321,11 +321,6 @@ body {
 
 .conteo-producto .grilla-tallas { justify-content: flex-end; }
 
-.grupo-banda.esta-oculto .grupo-titulo,
-.grupo-banda.esta-oculto .producto-datos,
-.grupo-banda.esta-oculto .vacio-productos,
-.producto-fila.esta-oculto .producto-datos { opacity: 0.4; }
-
 .toggle-visible {
   display: inline-flex;
   align-items: center;
@@ -435,7 +430,6 @@ body {
 .banda-nombre,
 .fila-sub.banda-nombre { color: var(--tono, inherit); }
 
-.confirmar-motivo { min-width: 160px; max-width: 220px; }
 .campo-motivo { margin-top: var(--space-3); }
 
 /* ---------- Contenido ---------- */
@@ -664,7 +658,6 @@ body {
 /* La línea que dice para qué sirve una pantalla, bajo su título. */
 .ayuda-pantalla { margin: calc(-1 * var(--space-2)) 0 var(--space-5); font-size: 0.9rem; color: var(--text-muted); }
 .caja-pie { margin-top: var(--space-5); text-align: center; }
-.armado-pie { margin-top: var(--space-5); }
 .caja-pie .enlace-toggle { margin: 0; }
 
 .btn-agregar {
@@ -759,17 +752,6 @@ body {
   box-shadow: var(--shadow);
 }
 .barra-guardar-texto { margin: 0; font-weight: 600; }
-
-/* ---------- Lo archivado ---------- */
-
-.bloque-archivo .lista-productos > li {
-  border-left: 3px solid var(--tono, var(--border));
-  padding-left: var(--space-3);
-}
-.bloque-archivo .producto-nombre { font-weight: 500; }
-
-.bloque-archivo .lista-eventos { margin-top: var(--space-3); }
-.bloque-archivo .evento-titulo { color: var(--text-muted); }
 
 /* ---------- Grilla de carga de tallas ---------- */
 

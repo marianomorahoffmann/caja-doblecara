@@ -279,34 +279,15 @@ export function montarVistaPromos(contenedor, { eventoActual, conEncabezado = tr
           el('button', { class: 'btn', text: 'Cancelar', onclick: () => { estado.ed = null; estado.error = null; pintar(); } }),
           el('button', {
             class: 'btn btn-primary', text: 'Guardar', disabled: estado.ocupado || null,
-            onclick: () => guardar(),
+            onclick: () => escribir(async () => {
+              await packs.guardarPromo(estado.ed, productos);
+              estado.ed = null;
+            }),
           }),
         ]),
       ]),
     ];
   }
-
-  async function guardar() {
-    if (estado.ocupado) return;
-    estado.ocupado = true;
-    try {
-      await packs.guardarPromo(estado.ed, productos);
-      estado.ed = null;
-      estado.error = null;
-    } catch (err) {
-      estado.error = err.message;
-    } finally {
-      estado.ocupado = false;
-      await refrescar();
-    }
-  }
-
-  // Un menú abierto se cierra al tocar fuera de él.
-  document.addEventListener('click', (ev) => {
-    for (const menu of contenedor.querySelectorAll('.menu-evento[open]')) {
-      if (!menu.contains(ev.target)) menu.open = false;
-    }
-  });
 
   return { refrescar };
 }

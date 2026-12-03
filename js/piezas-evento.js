@@ -1,7 +1,7 @@
 /* PIEZAS-EVENTO.JS — la pantalla de un evento, en bloques.
 
-   La comparten la fase de venta (pestaña Ventas) y el detalle de un evento
-   pasado: resumen, por banda, efectivo, inventario, registro de ventas y
+   La comparten la pestaña Historial con la caja abierta y el detalle de un
+   evento pasado: resumen, por banda, efectivo, inventario, registro de ventas y
    bitácora. cargarEvento junta los datos y bloquesDeEvento los dibuja. */
 
 import { el, formatearCLP, inputPesos, leerPesos } from './ui.js';
@@ -11,21 +11,17 @@ import * as ajustes from './ajustes.js';
 import * as turnos from './turnos.js';
 import * as bandas from './bandas.js';
 
-export function claseTono(tonos, nombre) {
+function claseTono(tonos, nombre) {
   const tono = tonos.get(nombre);
   return tono ? ` tono-${tono}` : '';
 }
 
-export function bloqueMovimientos(lista, {
-  tonos = new Map(),
-  titulo = 'Movimientos del evento',
-  ayuda = 'Cambios de stock y de precio hechos con la caja abierta.',
-  vacio = 'No se tocó el catálogo durante el evento.',
-} = {}) {
+function bloqueMovimientos(lista, tonos) {
+  const titulo = 'Movimientos del evento';
   if (lista.length === 0) {
     return el('div', { class: 'tarjeta bloque' }, [
       el('h3', { class: 'form-titulo', text: titulo }),
-      el('p', { class: 'ayuda', text: vacio }),
+      el('p', { class: 'ayuda', text: 'No se tocó el inventario con la caja abierta.' }),
     ]);
   }
 
@@ -34,7 +30,6 @@ export function bloqueMovimientos(lista, {
       el('h3', { class: 'form-titulo', text: titulo }),
       el('span', { class: 'chip', text: `${lista.length} cambio${lista.length === 1 ? '' : 's'}` }),
     ]),
-    el('p', { class: 'ayuda', text: ayuda }),
     el('ul', { class: 'lista-movimientos' }, lista.map((m) => filaMovimiento(m, tonos))),
   ]);
 }
@@ -64,7 +59,7 @@ function filaMovimiento(m, tonos) {
   ]);
 }
 
-export function bloqueResumen(turno, resumen, { titulo } = {}) {
+function bloqueResumen(turno, resumen) {
   const abierto = !turno.closedAt;
   const hora = new Date(turno.openedAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
 
@@ -80,7 +75,7 @@ export function bloqueResumen(turno, resumen, { titulo } = {}) {
 
   return el('div', { class: 'tarjeta bloque' }, [
     el('div', { class: 'bloque-cabecera' }, [
-      el('h3', { class: 'form-titulo', text: titulo ?? (abierto ? `Caja abierta desde las ${hora}` : 'Resumen del evento') }),
+      el('h3', { class: 'form-titulo', text: abierto ? `Caja abierta desde las ${hora}` : 'Resumen del evento' }),
       el('span', { class: 'chip', text: `${resumen.ventas.length} venta${resumen.ventas.length === 1 ? '' : 's'}` }),
     ]),
 
@@ -114,7 +109,7 @@ export function bloqueResumen(turno, resumen, { titulo } = {}) {
   ]);
 }
 
-export function bloquePorBanda(resumen, { pctComision = 0, tonos = new Map() } = {}) {
+function bloquePorBanda(resumen, pctComision, tonos) {
   const deBandas = resumen.porBanda ?? [];
   if (deBandas.length === 0) return null;
 
@@ -165,7 +160,7 @@ export function filaStock(s, tonos, numeros) {
   ].filter(Boolean));
 }
 
-export function bloqueInventario(turno, { tonos = new Map() } = {}) {
+function bloqueInventario(turno, tonos) {
   const apertura = turno.openingStock ?? [];
   const cierre = turno.closingStock ?? [];
   if (apertura.length === 0 && cierre.length === 0) return null;
@@ -206,7 +201,7 @@ export function bloqueInventario(turno, { tonos = new Map() } = {}) {
   ].filter(Boolean));
 }
 
-export function bloqueEfectivo(turno, resumen) {
+function bloqueEfectivo(turno, resumen) {
   const cerrado = !!turno.closedAt;
 
   return el('div', { class: 'tarjeta bloque' }, [
@@ -483,11 +478,11 @@ export function bloquesDeEvento(datos, { listaVentas, revision = false, comision
 
   return [
     bloqueResumen(turno, resumen),
-    revision ? bloquePorBanda(resumen, { pctComision, tonos }) : null,
+    revision ? bloquePorBanda(resumen, pctComision, tonos) : null,
     comision,
     bloqueEfectivo(turno, resumen),
-    bloqueInventario(turno, { tonos }),
+    bloqueInventario(turno, tonos),
     listaVentas.nodo(resumen),
-    bloqueMovimientos(movs, { tonos }),
+    bloqueMovimientos(movs, tonos),
   ].filter(Boolean);
 }

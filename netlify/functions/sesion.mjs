@@ -1,15 +1,10 @@
 /* POST /api/sesion — usuario y contraseña de un sello → un token propio
    de este equipo. Con límite de intentos (servidor/limite.mjs). */
 
-
 import { conectar } from '../../servidor/base.mjs';
-import { verificar, crearToken, hashearToken } from '../../servidor/clave.mjs';
-import { json, error, exigirPost, leerJson, fallaInterna } from '../../servidor/http.mjs';
+import { verificar, crearToken, hashearToken, SEÑUELO } from '../../servidor/clave.mjs';
+import { json, error, exigirPost, leerJson, fallaInterna, ES_UUID } from '../../servidor/http.mjs';
 import * as limite from '../../servidor/limite.mjs';
-
-const SEÑUELO = 'scrypt$32768$8$1$Quyvvgn2AV0SRODkt0OzrA==$AwXpk33alFhw4vAjASEqLEkDBSKy/NR4RMhwRhfWhyQ=';
-
-const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const RECHAZO = 'Usuario o contraseña incorrectos.';
 
@@ -38,7 +33,7 @@ export default async (peticion, contexto) => {
     const bloqueadoPor = await limite.revisar(sql, claves);
     if (bloqueadoPor) {
       return error(
-        `Demasiados intentos. Probá de nuevo en ${Math.ceil(bloqueadoPor / 60)} minuto(s).`,
+        `Demasiados intentos. Prueba de nuevo en ${Math.ceil(bloqueadoPor / 60)} minuto(s).`,
         429
       );
     }
@@ -66,7 +61,7 @@ export default async (peticion, contexto) => {
     }
 
     if (existente?.revocado) {
-      return error('Este equipo fue dado de baja. Pedile al sello que lo habilite.', 403);
+      return error('Este equipo fue dado de baja. Pídele al operador que lo habilite.', 403);
     }
 
     const token = crearToken();

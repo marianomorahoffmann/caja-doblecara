@@ -1,10 +1,9 @@
 /* OPERACIONES.JS — la cola de lo que hay que subir.
 
    Cada escritura que importa (venta, anulación, bitácora, inventario,
-   packs, efectivo, vida del evento) deja una operación acá, en la misma transacción que el dato.
-   Se manda qué se hizo, no cómo quedó. El 'id' es la clave de
+   packs, efectivo, vida del evento) deja una operación acá, en la misma
+   transacción que el dato. Se manda qué se hizo, no cómo quedó. El 'id' es la clave de
    idempotencia del servidor; 'orden' (autoincremental) el orden de subida. */
-
 
 import * as db from './db.js';
 import { TIPOS } from './tipos-de-operacion.js';
@@ -90,12 +89,6 @@ export const dePackEliminado = (pack) => crear({
   tipo: TIPOS.PACK_ELIMINADO,
   shiftId: pack.shiftId,
   payload: { packId: pack.id },
-});
-
-export const deMovimientoDeCaja = (movimiento) => crear({
-  tipo: TIPOS.CAJA_MOVIMIENTO,
-  shiftId: movimiento.shiftId,
-  payload: { movimiento },
 });
 
 export const deCreacionDeEvento = (turno) => crear({

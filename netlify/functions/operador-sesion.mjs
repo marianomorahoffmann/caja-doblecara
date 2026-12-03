@@ -1,15 +1,12 @@
 /* POST /api/operador-sesion — el login del operador. Su sesión vence a
    los 30 días (la de una caja no vence nunca). */
 
-
 import { conectar } from '../../servidor/base.mjs';
-import { verificar, crearToken, hashearToken } from '../../servidor/clave.mjs';
+import { verificar, crearToken, hashearToken, SEÑUELO } from '../../servidor/clave.mjs';
 import { json, error, exigirPost, leerJson, fallaInterna } from '../../servidor/http.mjs';
 import * as limite from '../../servidor/limite.mjs';
 
 const DIAS_DE_SESION = 30;
-
-const SEÑUELO = 'scrypt$32768$8$1$Quyvvgn2AV0SRODkt0OzrA==$AwXpk33alFhw4vAjASEqLEkDBSKy/NR4RMhwRhfWhyQ=';
 
 const RECHAZO = 'Usuario o contraseña incorrectos.';
 
@@ -34,7 +31,7 @@ export default async (peticion, contexto) => {
     const bloqueadoPor = await limite.revisar(sql, claves);
     if (bloqueadoPor) {
       return error(
-        `Demasiados intentos. Probá de nuevo en ${Math.ceil(bloqueadoPor / 60)} minuto(s).`,
+        `Demasiados intentos. Prueba de nuevo en ${Math.ceil(bloqueadoPor / 60)} minuto(s).`,
         429
       );
     }

@@ -5,8 +5,8 @@
 
 import { el, formatearCLP, inputPesos, leerPesos } from './ui.js';
 
-export const BILLETES = [20000, 10000, 5000, 2000, 1000];
-export const MONEDAS = [500, 100, 10];
+const BILLETES = [20000, 10000, 5000, 2000, 1000];
+const MONEDAS = [500, 100, 10];
 
 export const nuevoConteo = () => ({ porBilletes: false, monto: '', billetes: {} });
 

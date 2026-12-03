@@ -1,8 +1,9 @@
 /* GET /api/estado — la cuenta entera del sello, para que el equipo la copie.
 
    Eventos con su inventario y sus packs, ventas con sus líneas, bitácora
-   y movimientos de efectivo, con la forma de los almacenes del cliente. El equipo reemplaza su copia con esto (ver
-   js/sincronizar.js), así que lo que no viaja acá se pierde allá.
+   y movimientos de efectivo, con la forma de los almacenes del cliente. El
+   equipo reemplaza su copia con esto (ver js/sincronizar.js), así que lo
+   que no viaja acá se pierde allá.
 
    Antes de leer se aplica lo pendiente del log: si algo quedara sin
    aplicar, la foto no incluiría ventas que el equipo ya subió y, al

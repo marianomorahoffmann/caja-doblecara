@@ -1,51 +1,20 @@
-# ============================================================
-# Configuración de Netlify
-# ------------------------------------------------------------
-# Publicando desde GitHub, Netlify sube lo que haya en la carpeta
-# indicada en 'publish'. Acá esa carpeta es publicar/, que NO está en el
-# repo (la ignora .gitignore): la arma este build a partir del código.
-#
-# Por qué no publicar la raíz del repo, que sería más simple: adentro
-# está marca/, 1,5 MB de originales de la marca del colectivo que la app
-# no usa y que no tienen por qué quedar accesibles en una URL pública.
-# publicar.py existe justamente para dejarlos afuera.
-#
-# publicar.py es Python de biblioteca estándar, sin dependencias: no
-# hace falta instalar nada antes de correrlo.
-# ============================================================
+# Netlify publica publicar/, que arma publicar.py (Python sin dependencias)
+# para dejar afuera marca/ y lo de desarrollo.
 
 [build]
   command = "python3 publicar.py"
   publish = "publicar"
 
 [build.environment]
-  # Solo lo necesita el empaquetado de las funciones; el build en sí es
-  # Python. Se fija a propósito: el día que Netlify cambie su versión por
-  # defecto, esto no se entera. Una función que deja de compilar sola, en
-  # un proyecto que se toca cada varios meses, es de las cosas más caras
-  # de diagnosticar.
+  # Fijo a propósito: un cambio de versión por defecto no rompe las funciones.
   NODE_VERSION = "20"
 
-# ------------------------------------------------------------
-# La API (ver SINCRONIZACION.md)
-# ------------------------------------------------------------
-# Las funciones NO pasan por publicar.py y no viven en publicar/: no son
-# archivos que se sirven, son código que Netlify empaqueta aparte desde
-# el repo. Por eso tampoco entran al precache del service worker — ver
-# sw.js, donde /api/* es la única excepción a "cache first".
+# La API: Netlify empaqueta las funciones aparte, desde el repo.
 [functions]
   directory = "netlify/functions"
 
-# Un endpoint se llama /api/salud y no /.netlify/functions/salud.
-#
-# status 200 es una reescritura, no una redirección: el navegador nunca
-# ve la ruta interna, así que la URL que la app pide es la que aparece en
-# las herramientas de desarrollo. Con un 301 habría un salto de más en
-# cada llamada y las respuestas de error costarían el doble de leer.
-#
-# La regla es una sola y con comodín a propósito: cada endpoint nuevo de
-# la Fase 1 en adelante funciona con solo agregar el archivo. Un bloque
-# por endpoint es una lista que algún día va a quedar desactualizada.
+# /api/<archivo> sin redirección (200 es reescritura). Un endpoint nuevo
+# solo necesita su archivo.
 [[redirects]]
   from = "/api/*"
   to = "/.netlify/functions/:splat"

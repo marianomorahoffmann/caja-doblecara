@@ -16,7 +16,7 @@ import * as turnos from './turnos.js';
 
 // 'eventoActual' dice de qué evento es el inventario que se muestra.
 export function montarVistaProductos(contenedor, {
-  eventoActual, titulo = 'Editar inventario y precios', ayuda = null, conEncabezado = true, alCambiar,
+  eventoActual, ayuda = null, conEncabezado = true, alCambiar,
 } = {}) {
   const estado = {
     addBanda: { borrador: { name: '' }, error: null },
@@ -65,7 +65,7 @@ export function montarVistaProductos(contenedor, {
   function encabezado() {
     return el('div', { class: 'seccion-encabezado' }, [
       el('div', { class: 'detalle-titulo' }, [
-        el('h2', { text: titulo }),
+        el('h2', { text: 'Editar inventario y precios' }),
       ]),
       ayuda ? el('p', { class: 'ayuda ayuda-pantalla', text: ayuda }) : null,
     ].filter(Boolean));
@@ -138,7 +138,7 @@ export function montarVistaProductos(contenedor, {
         el('h3', { text: banda.name }),
       ]),
       el('div', { class: 'fila-acciones' }, confirmando
-        ? confirmacionInline((comentario) => eliminarBanda(banda, comentario), { texto: pregunta, conComentario: registra && cuantos > 0 })
+        ? confirmacionInline(() => eliminarBanda(banda), pregunta)
         : [
             // Con la caja abierta no se elimina: lo que se acabó se deja en 0.
             registra ? null : el('button', { class: 'btn btn-sm', text: 'Eliminar', onclick: () => pedirConfirmar('banda', banda.id) }),
@@ -212,8 +212,10 @@ export function montarVistaProductos(contenedor, {
     ].filter(Boolean));
   }
 
+  // Devuelve si quedó todo guardado (sin nada pendiente, también).
   async function guardarPendientes() {
-    if (estado.guardando) return;
+    if (estado.guardando) return false;
+    if (estado.pendientes.size === 0) return true;
 
     // Primero se revisa todo: o entra todo, o no entra nada.
     const porProducto = new Map();
@@ -225,7 +227,7 @@ export function montarVistaProductos(contenedor, {
           ? `El precio de ${c.producto.name} va en pesos, sin decimales (ej.: 15.000).`
           : `La cantidad de ${c.producto.name} va como un número entero, 0 o más.` };
         pintarBarra();
-        return;
+        return false;
       }
       if (!porProducto.has(c.producto.id)) porProducto.set(c.producto.id, { banda: c.banda, producto: c.producto, precio: null, tallas: [] });
       const g = porProducto.get(c.producto.id);
@@ -236,6 +238,7 @@ export function montarVistaProductos(contenedor, {
     pintarBarra();
     const motivo = estado.comentario.trim();
     let n = 0;
+    let ok = false;
     try {
       for (const { banda, producto, precio, tallas } of porProducto.values()) {
         const antes = new Map();
@@ -247,28 +250,30 @@ export function montarVistaProductos(contenedor, {
           despues.set(variantes.etiquetaTalla(variante.size), stock);
           n++;
         }
-        const precioNuevo = precio !== null && precio !== producto.basePrice ? precio : producto.basePrice;
+        const precioNuevo = precio ?? producto.basePrice;
         if (precioNuevo !== producto.basePrice) {
           await productos.actualizarProducto(producto.id, { name: producto.name, basePrice: precioNuevo, type: producto.type });
           n++;
         }
         if (registra) {
           await movimientos.registrarEdicion({
-            shiftId: evento.id, bandName: banda.name, motivo,
-            antes: { name: producto.name, basePrice: producto.basePrice, tallas: antes },
-            despues: { name: producto.name, basePrice: precioNuevo, tallas: despues },
+            shiftId: evento.id, productName: producto.name, bandName: banda.name, motivo,
+            antes: { basePrice: producto.basePrice, tallas: antes },
+            despues: { basePrice: precioNuevo, tallas: despues },
           });
         }
       }
       estado.pendientes.clear();
       estado.comentario = '';
       estado.nota = { texto: `${n} cambio${n === 1 ? '' : 's'} guardado${n === 1 ? '' : 's'}.` };
+      ok = true;
     } catch (err) {
       estado.nota = { error: true, texto: err.message };
     } finally {
       estado.guardando = false;
     }
     await refrescar();
+    return ok;
   }
 
   function nodoProducto(banda, producto) {
@@ -293,7 +298,7 @@ export function montarVistaProductos(contenedor, {
       ]),
       // Con la caja abierta todo se edita en las casillas.
       registra ? null : el('div', { class: 'fila-acciones' }, confirmando
-        ? confirmacionInline((comentario) => eliminarProducto(banda, producto, comentario), { texto: '¿Eliminar?' })
+        ? confirmacionInline(() => eliminarProducto(producto), '¿Eliminar?')
         : [
             el('button', { class: 'btn btn-sm', text: 'Editar', onclick: () => abrirEditarProducto(producto) }),
             el('button', { class: 'btn btn-sm', text: 'Eliminar', onclick: () => pedirConfirmar('producto', producto.id) }),
@@ -480,29 +485,16 @@ export function montarVistaProductos(contenedor, {
     return { nodo, input };
   }
 
-  function confirmacionInline(alConfirmar, { conComentario = false, texto = '¿Eliminar?' } = {}) {
-    const input = conComentario
-      ? el('input', {
-          type: 'text', class: 'input confirmar-motivo', maxlength: 80,
-          placeholder: 'Comentario (opcional)', autocomplete: 'off', 'aria-label': 'Comentario',
-        })
-      : null;
-
+  function confirmacionInline(alConfirmar, texto) {
     const si = el('button', {
       class: 'btn btn-sm btn-peligro', text: 'Sí',
-      onclick: () => { si.disabled = true; alConfirmar(input ? input.value.trim() : ''); },
+      onclick: () => { si.disabled = true; alConfirmar(); },
     });
-
     return [
       el('span', { class: 'confirmar-texto', text: texto }),
-      input,
       si,
       el('button', { class: 'btn btn-sm', text: 'No', onclick: cerrarConfirmacion }),
-    ].filter(Boolean);
-  }
-
-  function tallasDeProducto(producto) {
-    return new Map(producto.variantes.map((v) => [variantes.etiquetaTalla(v.size), v.stock]));
+    ];
   }
 
   function tallasDeGrilla(mapa) {
@@ -519,12 +511,6 @@ export function montarVistaProductos(contenedor, {
     let productId;
     let cantidades = datos.tallas;
 
-    const motivo = (datos.motivo ?? '').trim();
-
-    const antes = modo === 'editar'
-      ? { name: producto.name, basePrice: producto.basePrice, tallas: tallasDeProducto(producto) }
-      : null;
-
     if (modo === 'editar') {
       variantes.validarCantidades(cantidades);
       await productos.actualizarProducto(producto.id, { name: datos.name, basePrice: datos.basePrice, type: datos.type });
@@ -540,20 +526,15 @@ export function montarVistaProductos(contenedor, {
 
     await variantes.sincronizarTallas(productId, cantidades);
 
+    // Con la caja abierta solo se agregan productos, y el alta va a la bitácora.
     if (registra) {
-      const shiftId = evento.id;
-      const despues = { name: datos.name.trim(), basePrice: leerPesos(datos.basePrice), tallas: tallasDeGrilla(cantidades) };
-      if (modo === 'editar') {
-        await movimientos.registrarEdicion({ shiftId, antes, despues, bandName: banda.name, motivo });
-      } else {
-        await movimientos.registrarAlta({
-          shiftId,
-          producto: { name: despues.name, basePrice: despues.basePrice },
-          bandName: banda.name,
-          variantes: [...despues.tallas].map(([talla, stock]) => ({ talla, stock })),
-          motivo,
-        });
-      }
+      await movimientos.registrarAlta({
+        shiftId: evento.id,
+        producto: { name: datos.name.trim(), basePrice: leerPesos(datos.basePrice) },
+        bandName: banda.name,
+        variantes: [...tallasDeGrilla(cantidades)].map(([talla, stock]) => ({ talla, stock })),
+        motivo: (datos.motivo ?? '').trim(),
+      });
     }
 
     estado.activo = null;
@@ -601,29 +582,9 @@ export function montarVistaProductos(contenedor, {
       .catch((err) => { estado.confirmando = null; estado.error = err.message; return refrescar(); });
   }
 
-  // Con la caja abierta, lo que se va deja su línea en la bitácora.
-  async function anotarBaja(banda, producto, comentario) {
-    if (!registra) return;
-    await movimientos.registrarBaja({
-      shiftId: evento.id, producto, bandName: banda.name,
-      variantes: producto.variantes.map((v) => ({ talla: variantes.etiquetaTalla(v.size), stock: v.stock })),
-      motivo: comentario,
-    });
-  }
+  // Eliminar solo se puede en el armado, que no deja bitácora.
+  const eliminarBanda = (banda) => terminar(bandas.eliminarBanda(banda.id));
+  const eliminarProducto = (producto) => terminar(productos.eliminarProducto(producto.id));
 
-  function eliminarBanda(banda, comentario) {
-    terminar((async () => {
-      for (const producto of banda.productos) await anotarBaja(banda, producto, comentario);
-      await bandas.eliminarBanda(banda.id);
-    })());
-  }
-
-  function eliminarProducto(banda, producto, comentario) {
-    terminar((async () => {
-      await anotarBaja(banda, producto, comentario);
-      await productos.eliminarProducto(producto.id);
-    })());
-  }
-
-  return { refrescar };
+  return { refrescar, guardarPendientes };
 }

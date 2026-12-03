@@ -1,7 +1,6 @@
 /* Huellas de contraseñas (scrypt) y de tokens (sha256). En la base no se
    guarda nunca una contraseña ni un token. */
 
-
 import { scrypt, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 
@@ -38,6 +37,10 @@ export async function verificar(clave, guardada) {
     return false;
   }
 }
+
+// Se verifica contra esta huella cuando el usuario no existe, para que la
+// respuesta tarde lo mismo y no delate qué usuarios hay.
+export const SEÑUELO = 'scrypt$32768$8$1$Quyvvgn2AV0SRODkt0OzrA==$AwXpk33alFhw4vAjASEqLEkDBSKy/NR4RMhwRhfWhyQ=';
 
 export const crearToken = () => randomBytes(32).toString('base64url');
 

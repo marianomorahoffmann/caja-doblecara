@@ -148,17 +148,9 @@ function pintarIndicador(conSesion) {
 
 /* ---------- Router ---------- */
 
-// Las pestañas solo existen con la caja abierta: las de la venta y el botón
-// de cerrar. Fuera de un evento está solo la lista.
-const GRUPOS = [
-  {
-    pestanas: [['caja', 'Caja'], ['ventas', 'Historial'], ['inventario', 'Editar inventario y precios'], ['promos', 'Promociones']],
-    cerrar: true,
-  },
-];
+// Las pestañas solo existen con la caja abierta, junto al botón de cerrarla.
+const PESTANAS = [['caja', 'Caja'], ['ventas', 'Historial'], ['inventario', 'Editar inventario y precios'], ['promos', 'Promociones']];
 const EN_VENTA = ['caja', 'ventas', 'inventario', 'promos', 'cierre'];
-
-const grupoDe = (vista) => GRUPOS.find((g) => g.pestanas.some(([v]) => v === vista));
 
 function crearRouter(vistas) {
   const secciones = [...document.querySelectorAll('.view')];
@@ -180,12 +172,11 @@ function crearRouter(vistas) {
   }
 
   function pintarNav(nombre) {
-    const grupo = grupoDe(nombre);
-    nav.hidden = !grupo;
-    if (!grupo) return;
+    nav.hidden = !PESTANAS.some(([v]) => v === nombre);
+    if (nav.hidden) return;
 
     nav.replaceChildren(
-      ...grupo.pestanas.map(([vista, texto]) => {
+      ...PESTANAS.map(([vista, texto]) => {
         const activo = vista === nombre;
         return el('button', {
           class: `nav-btn${activo ? ' is-active' : ''}`,
@@ -194,10 +185,8 @@ function crearRouter(vistas) {
           onclick: () => mostrar(vista),
         });
       }),
-      ...(grupo.cerrar ? [
-        el('span', { class: 'nav-espaciador' }),
-        el('button', { class: 'btn btn-sm nav-cerrar', text: 'Cerrar caja', onclick: () => mostrar('cierre') }),
-      ] : []),
+      el('span', { class: 'nav-espaciador' }),
+      el('button', { class: 'btn btn-sm nav-cerrar', text: 'Cerrar caja', onclick: () => mostrar('cierre') }),
     );
   }
 
@@ -320,6 +309,13 @@ async function iniciar() {
     // El setTimeout deja pasar primero el click que viene después de soltar.
     document.addEventListener(tipo, () => { punteroAbajo = false; setTimeout(intentarRefresco, 0); }, true);
   }
+
+  // Un menú ⋯ abierto se cierra al tocar fuera de él.
+  document.addEventListener('click', (ev) => {
+    for (const menu of document.querySelectorAll('details.menu-evento[open]')) {
+      if (!menu.contains(ev.target)) menu.open = false;
+    }
+  });
 
   await abrirLaApp();
   sincronizar.arrancar();

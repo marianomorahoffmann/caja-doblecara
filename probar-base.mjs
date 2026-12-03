@@ -13,7 +13,7 @@ function leerCadena() {
   try {
     texto = readFileSync('.env', 'utf8');
   } catch {
-    return { error: 'No hay archivo .env en esta carpeta. Creá uno con una línea: DATABASE_URL=...' };
+    return { error: 'No hay archivo .env en esta carpeta. Crea uno con una línea: DATABASE_URL=...' };
   }
 
   const linea = texto.split(/\r?\n/).find((l) => l.startsWith('DATABASE_URL='));
@@ -21,7 +21,7 @@ function leerCadena() {
 
   const cadena = linea.slice('DATABASE_URL='.length).trim().replace(/^['"]|['"]$/g, '');
   if (!cadena || cadena.startsWith('pega-aca')) {
-    return { error: 'El .env todavía tiene el texto de relleno. Reemplazalo por tu cadena de Neon.' };
+    return { error: 'El .env todavía tiene el texto de relleno. Reemplázalo por tu cadena de Neon.' };
   }
   return { cadena };
 }
@@ -57,7 +57,7 @@ const ESQUEMA = [
   {
     archivo: 'sql/04-historial.sql',
     tablas: ['banda', 'producto', 'variante', 'evento', 'venta', 'venta_item',
-      'movimiento', 'importacion'],
+      'movimiento'],
   },
   {
     archivo: 'sql/05-operador.sql',
@@ -74,7 +74,6 @@ const ESQUEMA = [
   },
   {
     archivo: 'sql/08-que-se-lleva-a-la-tocata.sql',
-    columnas: [['evento', 'bandas_ocultas'], ['evento', 'productos_ocultos']],
   },
   {
     archivo: 'sql/09-error-al-aplicar.sql',
@@ -90,11 +89,16 @@ const ESQUEMA = [
     archivo: 'sql/11-promociones.sql',
     columnas: [['pack', 'tipo'], ['pack', 'premio'], ['pack', 'activa']],
   },
+  {
+    archivo: 'sql/12-limpieza.sql',
+    sinTablas: ['importacion'],
+    sinColumnas: [['evento', 'bandas_ocultas'], ['evento', 'productos_ocultos']],
+  },
 ];
 
-const TABLAS = ESQUEMA.flatMap((e) => e.tablas ?? []);
+const TABLAS = ESQUEMA.flatMap((e) => [...(e.tablas ?? []), ...(e.sinTablas ?? [])]);
 const INDICES = ESQUEMA.flatMap((e) => e.indices ?? []);
-const COLUMNAS = ESQUEMA.flatMap((e) => e.columnas ?? []);
+const COLUMNAS = ESQUEMA.flatMap((e) => [...(e.columnas ?? []), ...(e.sinColumnas ?? [])]);
 
 try {
   const sql = neon(cadena);
@@ -122,11 +126,13 @@ try {
   const sinCorrer = ESQUEMA.filter((e) =>
     (e.tablas ?? []).some((t) => !puestas.includes(t))
     || (e.indices ?? []).some((i) => !indicesPuestos.includes(i))
-    || (e.columnas ?? []).some(([t, c]) => !columnasPuestas.includes(`${t}.${c}`)));
+    || (e.columnas ?? []).some(([t, c]) => !columnasPuestas.includes(`${t}.${c}`))
+    || (e.sinTablas ?? []).some((t) => puestas.includes(t))
+    || (e.sinColumnas ?? []).some(([t, c]) => columnasPuestas.includes(`${t}.${c}`)));
 
   if (sinCorrer.length === ESQUEMA.length) {
     console.log('\nesquema: NO está puesto en esta base.');
-    console.log('Corré los archivos de sql/ en el editor de Neon, en orden.');
+    console.log('Corre los archivos de sql/ en el editor de Neon, en orden.');
   } else if (sinCorrer.length > 0) {
     console.log('\nesquema: faltan archivos por correr en esta base:');
     for (const e of sinCorrer) console.log(`  - ${e.archivo}`);
@@ -135,16 +141,16 @@ try {
     const [{ cuentas }] = await sql.query('select count(*)::int as cuentas from sello');
     console.log(`\nesquema: al día (${ESQUEMA.length} archivos de sql/).`);
     console.log(cuentas === 0
-      ? 'cuentas: ninguna todavía. Creá una con: node hash-clave.mjs'
+      ? 'cuentas: ninguna todavía. Crea una con: node hash-clave.mjs'
       : `cuentas: ${cuentas}.`);
   }
 } catch (err) {
   console.log('caida:', /not a valid URL/.test(err.message)
-    ? 'la cadena no parece una URL. Revisá que esté completa y en una sola línea.'
+    ? 'la cadena no parece una URL. Revisa que esté completa y en una sola línea.'
     : err.message);
 }
 
 if (esPooled === false) {
   console.log('\nOJO: esta cadena NO es la pooled (al host le falta "-pooler").');
-  console.log('En Neon: Connect -> prendé "Connection pooling" -> copiá esa.');
+  console.log('En Neon: Connect -> prende "Connection pooling" -> copia esa.');
 }

@@ -5,20 +5,16 @@
    para pedir que se aplique lo pendiente. Si una operación está mal, el
    400 dice cuál ('indice'). */
 
-
 import { conectar } from '../../servidor/base.mjs';
 import { autenticar } from '../../servidor/auth.mjs';
 import { aplicarPendientes } from '../../servidor/aplicar.mjs';
-import { json, error, exigirPost, leerJson, fallaInterna } from '../../servidor/http.mjs';
-
+import { json, error, exigirPost, leerJson, fallaInterna, ES_UUID } from '../../servidor/http.mjs';
 import { TIPOS_VALIDOS } from '../../js/tipos-de-operacion.js';
-
-const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const MAXIMO = 500;
 
-// jsonb no acepta el carácter nulo: con uno, el insert fallaba siempre y la
-// cola del equipo no avanzaba más.
+// jsonb no acepta el carácter nulo: con uno, el insert fallaría siempre y
+// trabaría la cola del equipo.
 const comoJson = (x) => JSON.stringify(x, (_, v) => (typeof v === 'string' ? v.replaceAll('\0', '') : v));
 
 function revisar(op) {
@@ -45,7 +41,7 @@ export default async (peticion) => {
     const lote = datos.operaciones;
     if (!Array.isArray(lote)) return error('Falta el arreglo "operaciones".');
     if (lote.length > MAXIMO) {
-      return error(`El lote no puede pasar de ${MAXIMO} operaciones. Mandá menos por vez.`, 413);
+      return error(`El lote no puede pasar de ${MAXIMO} operaciones. Manda menos por vez.`, 413);
     }
 
     for (const [i, op] of lote.entries()) {

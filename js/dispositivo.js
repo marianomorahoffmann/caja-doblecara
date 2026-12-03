@@ -25,7 +25,7 @@ export async function recordar(usuario, id) {
 
 export const idNuevo = () => db.crearId();
 
-export function nombrePorDefecto() {
+function nombrePorDefecto() {
   const datos = navigator.userAgentData;
 
   const sistema = datos?.platform || (() => {
@@ -53,7 +53,7 @@ export function nombrePorDefecto() {
   return `${sistema} · ${navegador}`;
 }
 
-export async function versionDeLaApp() {
+async function versionDeLaApp() {
   try {
     const nombres = await caches.keys();
     return nombres.find((n) => n.startsWith('caja-doblecara-')) ?? null;

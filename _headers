@@ -1,42 +1,20 @@
-# Cabeceras HTTP para Netlify (y compatibles: Cloudflare Pages las lee igual).
-#
-# no-cache NO significa "no guardes": significa "guarda, pero pregunta antes
-# de usar". Es exactamente lo que necesita esta app.
-#
-# ¿Por qué en TODO y no solo en el HTML? Porque los archivos no llevan hash en
-# el nombre (siempre son css/app.css, js/db.js...). Si el CDN se guarda una
-# copia por un año, al publicar una versión nueva el service worker pediría
-# los archivos y el CDN le devolvería los viejos — que es justo el bug que ya
-# nos mordió en desarrollo: subir la versión y seguir viendo lo de antes.
-#
-# El costo es cero en la práctica: la app pesa ~400 KB, se descarga una sola
-# vez, y de ahí en adelante la sirve el service worker desde su propio caché
-# (incluso sin conexión). La revalidación solo ocurre al buscar novedades.
+# Cabeceras HTTP para Netlify.
 
+# no-cache es «guarda, pero pregunta antes de usar». Va en todo porque los
+# archivos no llevan hash en el nombre: un CDN con una copia vieja le
+# daría al service worker la versión anterior.
 /*
   Cache-Control: no-cache
 
-# El service worker es la puerta por la que entran TODAS las actualizaciones.
-# Si se cachea, la app queda congelada en la versión vieja para siempre.
+# Por acá entran todas las actualizaciones.
 /sw.js
   Cache-Control: no-cache
   Service-Worker-Allowed: /
 
-# Netlify no reconoce la extensión .webmanifest y la sirve como
-# application/octet-stream. Con ese tipo, Chrome no la trata como un
-# manifiesto válido y la app deja de cumplir los criterios de instalación:
-# no aparece la opción de instalar en ningún lado, sin ningún error visible.
+# Netlify lo serviría como octet-stream y Chrome no ofrecería instalar.
 /manifest.webmanifest
   Content-Type: application/manifest+json
 
-# La API es lo único que NO se guarda ni un poquito.
-#
-# El /* de arriba alcanza a estas rutas también, y su no-cache ("guarda,
-# pero pregunta") es lo correcto para un .js que cambia cuando publico y
-# lo peor posible para una respuesta del servidor: una copia guardada de
-# /api/salud contestaría que sí con el servidor caído.
-#
-# La función ya manda su propio no-store; esta regla existe porque el /*
-# de arriba lo pisaría. Las dos dicen lo mismo a propósito.
+# La API no se guarda nunca (el /* de arriba lo pisaría).
 /api/*
   Cache-Control: no-store

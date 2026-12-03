@@ -1,8 +1,8 @@
 /* DB.JS — la única puerta a IndexedDB.
 
    Guarda la copia de la cuenta (eventos con su inventario, ventas,
-   bitácora, packs y movimientos de efectivo), la
-   cola de operaciones sin subir y la configuración de este equipo. Toda
+   bitácora, packs y movimientos de efectivo), la cola de operaciones sin
+   subir y la configuración de este equipo. Toda
    escritura que deja una operación en la cola la deja en la MISMA
    transacción que el dato: o entran los dos o ninguno. */
 
@@ -24,7 +24,7 @@ export const STORES = {
 };
 
 // La copia de la cuenta: lo que se reemplaza al sincronizar.
-export const ALMACENES_DATOS = [
+const ALMACENES_DATOS = [
   STORES.BANDAS, STORES.PRODUCTOS, STORES.VARIANTES, STORES.PACKS,
   STORES.TURNOS, STORES.VENTAS, STORES.ITEMS, STORES.MOVIMIENTOS, STORES.CAJA,
 ];
@@ -167,7 +167,7 @@ export async function obtenerTodos(store) {
   return promesa(db.transaction(store, 'readonly').objectStore(store).getAll());
 }
 
-export async function buscarPorIndice(store, indice, valor) {
+async function buscarPorIndice(store, indice, valor) {
   const db = await abrir();
   return promesa(db.transaction(store, 'readonly').objectStore(store).index(indice).getAll(valor));
 }

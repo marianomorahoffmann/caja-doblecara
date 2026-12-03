@@ -233,7 +233,7 @@ function hojaInventario(turno) {
         ].filter(Boolean))),
       ]),
       hayHuecos
-        ? el('p', { class: 'informe-nota', text: 'Un guión significa que esa talla no existía en ese momento: el producto se creó o se borró con la caja abierta. Los movimientos del evento dicen cuándo.' })
+        ? el('p', { class: 'informe-nota', text: 'Un guion significa que esa talla no estaba al abrir (se agregó con la caja abierta) o no se contó al cerrar.' })
         : null,
     ].filter(Boolean)),
   ]);

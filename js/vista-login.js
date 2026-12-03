@@ -51,8 +51,6 @@ export function montarVistaLogin(contenedor, { alEntrar } = {}) {
     el('form', { class: 'tarjeta login', onsubmit: enviar }, [
       el('h2', { class: 'form-titulo', text: 'Entrar con la cuenta del sello' }),
 
-      el('p', { class: 'ayuda', text: 'La contraseña se tipea una vez: después este equipo entra solo, con o sin señal.' }),
-
       el('div', { class: 'form-fila' }, [
         el('div', { class: 'campo campo-crece' }, [
           el('label', { for: 'login-usuario', text: 'Usuario' }), usuario,

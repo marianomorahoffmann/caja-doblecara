@@ -1,10 +1,10 @@
 /* MOVIMIENTOS.JS — la bitácora del inventario con la caja abierta.
 
-   Editar stock, precio o nombre pisa el dato anterior; la bitácora deja
-   una línea con el antes, el después y un comentario opcional (el campo
-   se llama 'motivo'), para que un faltante no se pueda tapar bajando el
-   stock. Solo se anotan las diferencias, con snapshots de los nombres. Lo
-   que se carga en armado no se anota: ahí se está montando el inventario. */
+   Editar stock o precio pisa el dato anterior; la bitácora deja una línea
+   con el antes, el después y un comentario opcional (el campo se llama
+   'motivo'), para que un faltante no se pueda tapar bajando el stock. Solo
+   se anotan las diferencias, con snapshots de los nombres. Lo que se carga
+   en armado no se anota: ahí se está montando el inventario. */
 
 import * as db from './db.js';
 import * as operaciones from './operaciones.js';
@@ -12,15 +12,11 @@ import * as variantes from './variantes.js';
 
 const STORE = db.STORES.MOVIMIENTOS;
 
-const TIPOS = {
-  ALTA:   { etiqueta: 'Alta',   descripcion: 'Producto nuevo' },
-  BAJA:   { etiqueta: 'Baja',   descripcion: 'Producto eliminado' },
-  STOCK:  { etiqueta: 'Stock',  descripcion: 'Cambio de unidades' },
-  PRECIO: { etiqueta: 'Precio', descripcion: 'Cambio de precio' },
-  NOMBRE: { etiqueta: 'Nombre', descripcion: 'Cambio de nombre' },
-};
+// Hoy se anotan ALTA, STOCK y PRECIO. BAJA y NOMBRE vienen de eventos de
+// cuando con la caja abierta se podía eliminar y renombrar.
+const ETIQUETAS = { ALTA: 'Alta', BAJA: 'Baja', STOCK: 'Stock', PRECIO: 'Precio', NOMBRE: 'Nombre' };
 
-export const etiquetaTipo = (tipo) => TIPOS[tipo]?.etiqueta ?? tipo;
+export const etiquetaTipo = (tipo) => ETIQUETAS[tipo] ?? tipo;
 
 function armar({ shiftId = null, tipo, productName, bandName, talla = null, desde = null, hasta = null, motivo }) {
   return {
@@ -54,43 +50,21 @@ export async function registrarAlta({ shiftId, producto, bandName, variantes, mo
       shiftId, tipo: 'ALTA', productName: producto.name, bandName,
       hasta: producto.basePrice, motivo,
     },
-    ...variantes.map((v) => ({
+    ...variantes.filter((v) => v.stock !== 0).map((v) => ({
       shiftId, tipo: 'STOCK', productName: producto.name, bandName,
       talla: v.talla, desde: 0, hasta: v.stock, motivo,
     })),
   ]);
 }
 
-export async function registrarBaja({ shiftId, producto, bandName, variantes, motivo }) {
-  const unidades = variantes.reduce((s, v) => s + v.stock, 0);
-  await registrar([
-    {
-      shiftId, tipo: 'BAJA', productName: producto.name, bandName,
-      desde: unidades, hasta: 0, motivo,
-    },
-    ...variantes
-      .filter((v) => v.stock > 0)
-      .map((v) => ({
-        shiftId, tipo: 'BAJA', productName: producto.name, bandName,
-        talla: v.talla, desde: v.stock, hasta: 0, motivo,
-      })),
-  ]);
-}
-
-export async function registrarEdicion({ shiftId, antes, despues, bandName, motivo }) {
+// Lo que cambió en las casillas de un producto: su precio y sus tallas
+// (Map de talla → unidades).
+export async function registrarEdicion({ shiftId, productName, bandName, antes, despues, motivo }) {
   const lineas = [];
-  const nombre = despues.name;
-
-  if (antes.name !== despues.name) {
-    lineas.push({
-      shiftId, tipo: 'NOMBRE', productName: nombre, bandName,
-      desde: antes.name, hasta: despues.name, motivo,
-    });
-  }
 
   if (antes.basePrice !== despues.basePrice) {
     lineas.push({
-      shiftId, tipo: 'PRECIO', productName: nombre, bandName,
+      shiftId, tipo: 'PRECIO', productName, bandName,
       desde: antes.basePrice, hasta: despues.basePrice, motivo,
     });
   }
@@ -100,7 +74,7 @@ export async function registrarEdicion({ shiftId, antes, despues, bandName, moti
     const desde = antes.tallas.get(talla) ?? 0;
     const hasta = despues.tallas.get(talla) ?? 0;
     if (desde === hasta) continue;
-    lineas.push({ shiftId, tipo: 'STOCK', productName: nombre, bandName, talla, desde, hasta, motivo });
+    lineas.push({ shiftId, tipo: 'STOCK', productName, bandName, talla, desde, hasta, motivo });
   }
 
   await registrar(lineas);

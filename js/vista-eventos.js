@@ -9,7 +9,7 @@
    evento cerrado es la comisión de tarjeta (no toca ventas ni arqueo).
    Un evento cerrado también se puede reabrir o eliminar. */
 
-import { el, formatearCLP } from './ui.js';
+import { el, formatearCLP, fechaLocal } from './ui.js';
 import * as turnos from './turnos.js';
 import * as informe from './informe.js';
 import * as instalar from './instalar.js';
@@ -240,7 +240,7 @@ export function montarVistaEventos(contenedor, { alVerArmado, alAbrirCaja, alRea
         el('button', {
           class: 'menu-opcion', text: 'Editar nombre o fecha',
           onclick: () => {
-            estado.creando = { id: turno.id, title: turno.title ?? '', date: turno.date ?? turnos.hoyISO() };
+            estado.creando = { id: turno.id, title: turno.title ?? '', date: turno.date ?? fechaLocal() };
             estado.error = null;
             estado.aviso = null;
             pintar();
@@ -251,13 +251,6 @@ export function montarVistaEventos(contenedor, { alVerArmado, alAbrirCaja, alRea
       ]),
     ]);
   }
-
-  // Un menú abierto se cierra al tocar fuera de él.
-  document.addEventListener('click', (ev) => {
-    for (const menu of contenedor.querySelectorAll('.menu-evento[open]')) {
-      if (!menu.contains(ev.target)) menu.open = false;
-    }
-  });
 
   /* ---------- El detalle de un evento ---------- */
 
@@ -374,7 +367,7 @@ export function montarVistaEventos(contenedor, { alVerArmado, alAbrirCaja, alRea
             onclick: () => ocupado(async () => {
               const actualizado = await turnos.fijarComisionTarjeta(turno.id, input.value);
               estado.comisionTexto = null;
-              estado.aviso = `Comisión de este evento: ${ajustes.formatearPorcentaje(actualizado.cardFeePct)}. Vuelve a generar el informe para que salga con el número nuevo.`;
+              estado.aviso = `Comisión de este evento: ${ajustes.formatearPorcentaje(actualizado.cardFeePct)}.`;
             }),
           }),
         ]),

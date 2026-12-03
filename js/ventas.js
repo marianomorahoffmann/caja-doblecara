@@ -7,7 +7,6 @@
    pregunta; con sinStock el stock puede quedar negativo. Anular no borra:
    marca la venta y devuelve el stock. */
 
-
 import * as db from './db.js';
 import { leerPesos } from './ui.js';
 import * as operaciones from './operaciones.js';
@@ -39,7 +38,7 @@ export const MOTIVOS_ANULACION = [
 ];
 
 // Las anuladas antes de que existiera el motivo eran todas devoluciones.
-export function motivoAnulacion(venta) {
+function motivoAnulacion(venta) {
   if (!venta?.voidedAt) return null;
   return venta.voidReason ?? DEVOLUCION;
 }
@@ -81,7 +80,7 @@ export function precioDeVariante(variante, producto) {
 
 // El carrito desarmado de a una unidad, para que las promos elijan.
 // 'buscar' devuelve { variante, producto } de un variantId.
-export function desarmar(lineas, buscar) {
+function desarmar(lineas, buscar) {
   const unidades = [];
   for (const { variantId, cantidad } of lineas) {
     const info = buscar(variantId);

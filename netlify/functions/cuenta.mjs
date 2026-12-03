@@ -1,4 +1,3 @@
-
 /* GET /api/cuenta?sello=<id> — un sello visto por el operador (panel/).
 
    Es la única excepción a «el sello sale del token»: el trabajo del
@@ -7,12 +6,10 @@
 
 import { conectar } from '../../servidor/base.mjs';
 import { autenticarOperador } from '../../servidor/auth.mjs';
-import { json, error, exigirGet, fallaInterna } from '../../servidor/http.mjs';
+import { json, error, exigirGet, fallaInterna, ES_UUID } from '../../servidor/http.mjs';
 
 const MAX_EVENTOS = 50;
 const MINUTOS_ENTRE_VISITAS = 30;
-
-const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async (peticion) => {
   const noEsGet = exigirGet(peticion);
@@ -57,7 +54,6 @@ export default async (peticion) => {
 
     return json({
       sello: guardado.sello,
-      comoOperador: sello.comoOperador,
 
       equipos: equipos.map((d) => ({
         id: d.id,
@@ -95,7 +91,7 @@ export default async (peticion) => {
 
 async function queSello(peticion, sql) {
   const operador = await autenticarOperador(peticion);
-  if (!operador) return { fallo: error('Token inválido o equipo dado de baja.', 401) };
+  if (!operador) return { fallo: error('Token inválido o sesión vencida.', 401) };
 
   const pedido = new URL(peticion.url).searchParams.get('sello') ?? '';
   if (!ES_UUID.test(pedido)) {
@@ -117,5 +113,5 @@ async function queSello(peticion, sql) {
      )
   `;
 
-  return { id: pedido, comoOperador: { id: operador.operadorId, nombre: operador.nombre } };
+  return { id: pedido };
 }

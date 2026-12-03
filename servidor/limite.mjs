@@ -1,7 +1,6 @@
 /* Límite de intentos de login: 10 fallos por usuario o 20 por IP en 15
    minutos, y quince minutos de espera. */
 
-
 const LIMITES = {
   ip:      { tope: 20, ventanaMin: 15, bloqueoMin: 15 },
   usuario: { tope: 10, ventanaMin: 15, bloqueoMin: 15 },

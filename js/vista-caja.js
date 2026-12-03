@@ -10,7 +10,6 @@
    que entra), su etiqueta junto a cada producto y, en la venta, las que se
    armaron y las que están a una unidad. */
 
-
 import { el, formatearCLP, iconoTipo, inputPesos, leerPesos } from './ui.js';
 import * as catalogo from './catalogo.js';
 import * as variantes from './variantes.js';
@@ -354,10 +353,6 @@ export function montarVistaCaja(contenedor, { alFaltarEvento, alEditarInventario
     return ventas.armarCarrito(lineas, (id) => porVariante.get(id), promos);
   }
 
-  function calcularTotal() {
-    return armar().total;
-  }
-
   function sumaMixtos() {
     return ventas.PAGOS.reduce((s, p) => s + (leerPesos(estado.montosMixtos[p.valor]) ?? 0), 0);
   }
@@ -396,7 +391,7 @@ export function montarVistaCaja(contenedor, { alFaltarEvento, alEditarInventario
 
 ${lineas}
 
-¿Está en la caja igual?
+¿Está en la mesa igual?
 
 Si contestas que sí, la venta se registra y la diferencia aparece en el conteo del cierre.`;
   }
@@ -414,7 +409,7 @@ Si contestas que sí, la venta se registra y la diferencia aparece en el conteo 
   }
 
   async function procesarCobro() {
-    const total = calcularTotal();
+    const total = armar().total;
     const lineas = [...estado.carrito.entries()].map(([variantId, cantidad]) => ({ variantId, cantidad }));
 
     const payments = estado.modoPago === 'simple'

@@ -6,7 +6,6 @@
    tiene nada que mostrar. Comparte con la caja tokens.css, red.js y ui.js.
    Su sesión vive en localStorage. */
 
-
 import { el, formatearCLP, hace, version } from '../js/ui.js';
 import * as red from '../js/red.js';
 
@@ -70,8 +69,8 @@ async function pedirApi(ruta, aMandar = null) {
   if (respuesta.status === 401) {
     olvidarSesion();
     sesion = null;
-    errorPuerta = 'La sesión venció. Volvé a entrar.';
-    return { ok: false, mensaje: 'La sesión venció. Volvé a entrar.' };
+    errorPuerta = 'La sesión venció. Vuelve a entrar.';
+    return { ok: false, mensaje: errorPuerta };
   }
   if (!respuesta.ok) {
     return { ok: false, mensaje: cuerpo?.error ?? 'No se pudo consultar.' };
@@ -189,7 +188,7 @@ function vistaPanel() {
     ]),
 
     red.modoDePrueba()
-      ? el('p', { class: 'aviso', text: `Red simulada: ${red.modoDePrueba()}. Quitá ?red= de la URL.` })
+      ? el('p', { class: 'aviso', text: `Red simulada: ${red.modoDePrueba()}. Quita ?red= de la URL.` })
       : null,
 
     cuerpoPortada(),
@@ -227,7 +226,7 @@ function tarjetaSello(sello) {
   const ultimo = sello.eventos.ultimo;
   const evento = ultimo
     ? `${ultimo.titulo || 'Evento'}${ultimo.cerradoEn ? '' : ' · abierto'} · ${fecha(ultimo.abiertoEn)}`
-    : 'sin eventos importados';
+    : 'sin eventos';
 
   return el('div', { class: 'sello' }, [
     el('button', {
@@ -298,11 +297,7 @@ function cuerpoDetalle() {
 }
 
 function filaEquipo(equipo) {
-  const resumen = {
-    nombre: equipo.nombre || 'Equipo sin nombre',
-    detalle: [version(equipo.version), hace(equipo.vistoEn)].filter(Boolean).join(' · ') || 'Todavía no subió nada.',
-    avisos: equipo.revocado ? ['Dado de baja: no puede subir ni volver a entrar.'] : [],
-  };
+  const detalle = [version(equipo.version), hace(equipo.vistoEn)].filter(Boolean).join(' · ') || 'Todavía no subió nada.';
   const abierto = editando === equipo.id;
   const error = errorEquipo?.id === equipo.id ? errorEquipo.mensaje : null;
 
@@ -311,15 +306,15 @@ function filaEquipo(equipo) {
       el('div', { class: 'equipo-titulo' }, abierto
         ? [campoNombre]
         : [
-          el('span', { text: resumen.nombre }),
+          el('span', { text: equipo.nombre || 'Equipo sin nombre' }),
           el('button', {
             class: 'btn btn-chico', text: 'Cambiar',
             onclick: () => abrirEdicion(equipo),
           }),
         ]),
 
-      el('div', { class: 'sub', text: resumen.detalle }),
-      ...resumen.avisos.map((aviso) => el('div', { class: 'sub', text: aviso })),
+      el('div', { class: 'sub', text: detalle }),
+      equipo.revocado ? el('div', { class: 'sub', text: 'Dado de baja: no puede subir ni volver a entrar.' }) : null,
 
       ...(abierto ? [bloqueEdicion(equipo)] : []),
       error ? el('p', { class: 'error', text: error }) : null,

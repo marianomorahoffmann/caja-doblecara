@@ -5,33 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#0a0a0a">
 
-  <!-- Detras de una contraseña y sin nada que ofrecerle a nadie mas. Que
-       no lo indexe ningun buscador no es seguridad —la seguridad es el
-       token— pero no hay una sola razon para que este en un resultado. -->
   <meta name="robots" content="noindex, nofollow">
 
   <title>Panel · Caja Doblecara</title>
 
-  <!-- ============================================================
-       ESTA PAGINA NO ES LA APP
-       ------------------------------------------------------------
-       No hay <link rel="manifest"> y no se registra ningun service
-       worker, las dos cosas a proposito.
-
-       La caja es un POS que se instala en la notebook del evento y que
-       tiene que funcionar sin señal. Esto es lo contrario: se abre en un
-       telefono, a treinta cuadras, para mirar como va la noche. Sin
-       señal no hay NADA que mostrar, asi que un modo offline seria un
-       cascaron vacio; e instalarlo pondria un segundo icono de la misma
-       marca que hace algo completamente distinto.
-
-       sw.js deja pasar /panel/ sin tocarlo (es la segunda excepcion a
-       cache-first, despues de /api/*). Ver el comentario de alla.
-       ============================================================ -->
-
-  <!-- La identidad es la misma y sale del mismo archivo. Lo unico que no
-       se comparte es la maqueta: app.css esta escrito para la pantalla
-       donde se cobra, que es una notebook, y esto se lee en un celular. -->
+  <!-- No es la app: sin manifest ni service worker, porque sin señal no
+       tiene nada que mostrar. Comparte la identidad (tokens.css), no la
+       maqueta: se lee en un celular. -->
   <link rel="stylesheet" href="../css/tokens.css">
   <link rel="stylesheet" href="panel.css">
 </head>
@@ -43,8 +23,7 @@
   </header>
 
   <main id="panel" class="contenido">
-    <!-- Lo dibuja panel.js. Este texto es lo unico que se ve si el
-         modulo no llega a cargar, que sin señal es un caso real. -->
+    <!-- Lo dibuja panel.js. -->
     <p class="apagado">Cargando…</p>
   </main>
 

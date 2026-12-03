@@ -1,5 +1,6 @@
 /* Respuestas JSON y validaciones comunes a todos los endpoints. */
 
+export const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const CABECERAS = { 'Cache-Control': 'no-store' };
 
@@ -35,5 +36,5 @@ export async function leerJson(peticion) {
 
 export function fallaInterna(err, donde) {
   console.error(`Error en ${donde}:`, err);
-  return error('El servidor no pudo procesar esto. Volvé a intentar.', 500);
+  return error('El servidor no pudo procesar esto. Vuelve a intentarlo.', 500);
 }

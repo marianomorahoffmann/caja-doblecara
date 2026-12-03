@@ -2,12 +2,9 @@
    de un equipo y su baja (para el notebook perdido). Cada cambio queda en
    acceso_operador. */
 
-
 import { conectar } from '../../servidor/base.mjs';
 import { autenticarOperador } from '../../servidor/auth.mjs';
-import { json, error, exigirPost, leerJson, fallaInterna } from '../../servidor/http.mjs';
-
-const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { json, error, exigirPost, leerJson, fallaInterna, ES_UUID } from '../../servidor/http.mjs';
 
 const MAX_NOMBRE = 60;
 
@@ -29,7 +26,7 @@ export default async (peticion) => {
     const pideRevocado = Object.hasOwn(datos, 'revocado');
 
     if (!pideNombre && !pideRevocado) {
-      return error('No hay nada que cambiar: mandá "nombre", "revocado", o los dos.');
+      return error('No hay nada que cambiar: manda "nombre", "revocado", o los dos.');
     }
 
     let nombre = null;

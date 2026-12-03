@@ -10,9 +10,9 @@
    guardada y se reintenta en la próxima. /api/estado no contesta mientras
    quede algo pendiente.
 
-   Todo valor pasa por comoEntero/comoFecha/comoPct antes de llegar a una
-   columna: un 92,15 en una columna int tumbaba la tanda entera y trababa
-   la cuenta. Si aun así una operación choca con la base por su contenido,
+   Todo valor pasa por comoEntero/comoFecha/comoDia/comoPct antes de llegar
+   a una columna: un 92,15 en una columna int tumbaría la tanda entera y
+   trabaría la cuenta. Si aun así una operación choca con la base por su contenido,
    se aplica de a una y la que no entra queda marcada en 'error_al_aplicar'
    (sigue en el log) para que el resto pase.
 
@@ -21,11 +21,11 @@
    con él al eliminarlo (on delete cascade). */
 
 import { TIPOS } from '../js/tipos-de-operacion.js';
+import { ES_UUID } from './http.mjs';
 
 const POR_PASADA = 100;
 const MAX_PASADAS = 5;
 
-const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuidONada = (x) => (ES_UUID.test(String(x ?? '')) ? String(x) : null);
 
 const comoTexto = (x) => (x == null ? null : String(x));
@@ -349,7 +349,6 @@ function sentenciasPara(sql, sello, fila) {
                     from jsonb_array_elements(${JSON.stringify(deltas)}::jsonb) as x
                    group by 1) d
            where v.id = d.id and v.sello_id = ${sello}`] : []),
-
       ];
     }
 
@@ -411,9 +410,8 @@ function sentenciasPara(sql, sello, fila) {
       ];
     }
 
-    // Tipos desconocidos (o viejos, como EVENTO_CERRANDO, EVENTO_ARCHIVADO y
-    // EVENTO_VISIBLES)
-    // se marcan aplicados para no trabar la cola.
+    // Tipos desconocidos o viejos (EVENTO_CERRANDO, EVENTO_ARCHIVADO,
+    // EVENTO_VISIBLES): se marcan aplicados para no trabar la cola.
     default:
       return [];
   }

@@ -4,7 +4,6 @@
    la app espera, y recién al cerrar se muestran las diferencias. El stock
    no se toca: lo contado queda en el evento, para el informe. */
 
-
 import { el, formatearCLP } from './ui.js';
 import { conteoEfectivo, nuevoConteo, totalDe, hayAlgo, mensajeError } from './conteo-efectivo.js';
 import * as turnos from './turnos.js';
@@ -93,7 +92,7 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
     pintarRevision();
 
     const pie = el('div', { class: 'apertura-pie' });
-    const btnCerrar = el('button', { class: 'btn btn-primary btn-cerrar-turno', onclick: cerrar });
+    const btnCerrar = el('button', { class: 'btn btn-primary btn-cerrar-turno', text: 'Cerrar la caja', onclick: cerrar });
     const aviso = el('p', { class: 'ayuda' });
 
     function actualizarPie() {
@@ -101,7 +100,6 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
       const sinEfectivo = !hayAlgo(estado.efectivo);
       const efectivoMal = !sinEfectivo && totalDe(estado.efectivo) === null;
       btnCerrar.disabled = faltan > 0 || sinEfectivo || efectivoMal;
-      btnCerrar.textContent = 'Cerrar la caja';
       aviso.textContent = sinEfectivo
         ? 'Falta anotar el efectivo contado.'
         : efectivoMal
@@ -125,11 +123,6 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
       estado.error ? el('p', { class: 'aviso-error', role: 'alert', text: estado.error }) : null,
 
       zonaRevision,
-
-      el('div', { class: 'aviso-atencion' }, [
-        el('strong', { text: 'Cuenta antes de escribir.' }),
-        el('span', { text: ' Que haya diferencias es normal.' }),
-      ]),
 
       conteoEfectivo(estado.efectivo, { titulo: 'Efectivo contado en la caja', alCambiar: () => actualizarPie() }),
 
@@ -157,12 +150,11 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
       ]);
     }
 
+    // soloEnJuego ya dejó afuera las bandas y productos sin nada que contar.
     const grupos = arbol
-      .filter((banda) => banda.productos.some((p) => p.variantes.length > 0))
       .map((banda) => el('div', { class: `conteo-banda tono-${banda.tono}` }, [
         el('h4', { class: 'conteo-banda-titulo', text: banda.name }),
         ...banda.productos
-          .filter((p) => p.variantes.length > 0)
           .map((producto) => el('div', { class: 'conteo-producto' }, [
             el('div', { class: 'conteo-producto-nombre', text: producto.name }),
             el('div', { class: 'grilla-tallas' }, producto.variantes.map((variante, _i, todas) => {
@@ -187,7 +179,6 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
 
     return el('div', { class: 'tarjeta bloque' }, [
       el('h3', { class: 'form-titulo', text: 'Inventario contado' }),
-      el('p', { class: 'ayuda', text: 'Incluidas las que estén en cero.' }),
       ...grupos,
     ]);
   }
@@ -204,8 +195,6 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
 
     try {
       await revisar();
-      if (!(await confirmarSiFaltaAlgo())) return;
-
       const cierre = await turnos.cerrarTurno(turno.id, {
         countedCash: totalDe(estado.efectivo), conteoFinal,
       });
@@ -217,11 +206,6 @@ export function montarVistaCierre(contenedor, { alCerrar, alCancelar } = {}) {
       estado.cerrando = false;
       pintar();
     }
-  }
-
-  async function confirmarSiFaltaAlgo() {
-    if (estado.revision !== 'sin-senal') return true;
-    return window.confirm('Sin señal: el arqueo se calcula con lo que hay en este equipo, y lo que haya vendido otra caja puede no estar.\n\n¿Cerrar el evento igual?');
   }
 
   function vistaResultado() {

@@ -6,7 +6,6 @@
    el efectivo inicial y se saca la foto del stock. Al cerrar se guarda lo
    contado. Hay a lo sumo una caja abierta por cuenta. */
 
-
 import * as db from './db.js';
 import { leerPesos } from './ui.js';
 import * as catalogo from './catalogo.js';
@@ -36,15 +35,9 @@ async function ordenHistoricoDeBandas() {
     .map(([nombre]) => nombre);
 }
 
-export function tituloPorFecha(fecha = new Date()) {
+function tituloPorFecha(fecha = new Date()) {
   const d = fecha instanceof Date ? fecha : new Date(fecha);
   return `Evento del ${d.toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })}`;
-}
-
-// 'YYYY-MM-DD' en hora local, para la fecha del evento.
-export function hoyISO() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 // La fecha del evento como Date local. Los eventos de antes del armado no

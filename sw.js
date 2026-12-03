@@ -24,7 +24,6 @@ const PRECACHE = [
   'js/conteo-efectivo.js',
   'js/db.js',
   'js/diagnostico.js',
-  'js/efectivo.js',
   'js/dispositivo.js',
   'js/informe.js',
   'js/instalar.js',

@@ -42,10 +42,21 @@ export function montarVistaArmado(contenedor, { alVolver } = {}) {
     await inventario.refrescar();
   }
 
+  // Si algo no entra, se queda acá con el error a la vista.
+  async function guardarYVolver(evento) {
+    const boton = evento.currentTarget;
+    boton.disabled = true;
+    try {
+      if (await inventario.guardarPendientes()) alVolver?.();
+    } finally {
+      boton.disabled = false;
+    }
+  }
+
   function pintar() {
     cabecera.replaceChildren(
       el('div', { class: 'seccion-encabezado' }, [
-        el('button', { class: 'btn btn-volver', text: 'Guardar y volver', onclick: () => alVolver?.() }),
+        el('button', { class: 'btn btn-volver', text: 'Guardar y volver', onclick: guardarYVolver }),
         el('div', { class: 'detalle-titulo' }, [
           el('h2', { text: turnos.tituloDe(turno) }),
           el('span', { class: 'chip', text: 'En armado' }),

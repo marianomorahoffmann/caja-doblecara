@@ -133,8 +133,9 @@ async function bajar(token) {
   return true;
 }
 
-// 401: la sesión no vale. 400: el servidor rechaza una operación y la cola
-// no avanza (es un bug que hay que arreglar). 500: un bug del servidor. 429 y 5xx: se reintenta.
+// 401: la sesión no vale. 400 y 413: el servidor rechaza una operación y la
+// cola no avanza (un bug que hay que arreglar). 500 y 503: falla del
+// servidor, se ve en rojo y se reintenta. 429: se reintenta sin avisar.
 async function rechazo(respuesta, lote) {
   estado.alDia = false;
   const cuerpo = await respuesta.json().catch(() => null);
@@ -149,7 +150,6 @@ async function rechazo(respuesta, lote) {
   } else if (respuesta.status === 503) {
     estado.error = cuerpo?.error ?? 'El servidor no está listo. Se reintenta solo.';
   } else if (respuesta.status === 500) {
-    // Un bug del servidor (o un SQL sin correr): sin esto quedaba «Sincronizando…» para siempre.
     estado.error = `El servidor falló: ${cuerpo?.error ?? 'error 500'}. Se reintenta solo.`;
   }
 }
@@ -166,7 +166,7 @@ async function ciclo() {
 }
 
 // Pedir una pasada ya (después de escribir algo, al volver la señal).
-export function pronto() {
+function pronto() {
   programar(300);
 }
 

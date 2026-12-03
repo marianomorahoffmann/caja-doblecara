@@ -6,7 +6,7 @@ import * as db from './db.js';
 
 const CLAVE_COMISION = 'comisionTarjeta';
 
-export const COMISION_POR_DEFECTO = 0;
+const COMISION_POR_DEFECTO = 0;
 
 export function normalizarComision(valor) {
   const texto = typeof valor === 'string' ? valor.trim().replace(',', '.') : valor;

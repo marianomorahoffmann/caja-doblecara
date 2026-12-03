@@ -2,7 +2,6 @@
    sesión). Son tablas distintas, así que un endpoint elige a cuál le
    pregunta y no hay forma de aceptar las dos sin darse cuenta. */
 
-
 import { conectar } from './base.mjs';
 import { hashearToken } from './clave.mjs';
 

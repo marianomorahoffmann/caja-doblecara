@@ -22,7 +22,8 @@ de la cuenta y una cola de lo que todavía no subió.**
    volver la señal y después de cada escritura:
    1. Sube la cola, en orden.
    2. Si quedó vacía, baja la cuenta entera (`GET /api/estado`) y
-      reemplaza la copia local en una transacción.
+      reemplaza la copia local en una transacción. Con `?desde=<seq>` y
+      nada nuevo, el servidor contesta `sinCambios` y no se baja nada.
    3. Si mientras bajaba entró algo nuevo a la cola, descarta lo bajado y
       reintenta en la próxima pasada. Nunca se pisa algo sin subir.
 
@@ -168,13 +169,13 @@ nombres de campo de `Band`, `Product` y `ProductVariant` vienen de la tienda
   efectivo + entradas − salidas.
 - **Comisión de tarjeta:** costo del medio de pago, no un reparto. Parte con la
   última usada y se fija en el detalle del evento cerrado, junto al
-  informe, que es donde importa. Se prorratea por línea y solo
-  aparece en el informe. **No hay comisiones de banda**: los tratos se hacen a
-  mano sobre el informe.
-- **`Movement`**: tipos ALTA, BAJA, STOCK, PRECIO y NOMBRE, con antes,
-  después, comentario opcional (el campo se llama `motivo`) y snapshots de
-  nombres. Solo con la caja abierta: el armado no registra, ahí se está
-  montando el inventario.
+  informe. Se prorratea por línea y se descuenta de lo de cada banda («A
+  repartir») en ese detalle y en el informe. **No hay comisiones de
+  banda**: los tratos se hacen a mano sobre lo que queda a repartir.
+- **`Movement`**: tipos ALTA, STOCK y PRECIO (BAJA y NOMBRE solo en
+  eventos viejos), con antes, después, comentario opcional (el campo se
+  llama `motivo`) y snapshots de nombres. Solo con la caja abierta: el
+  armado no registra, ahí se está montando el inventario.
 - **Locales del equipo:** `outbox` (la cola, clave autoincremental para
   conservar el orden) y `config` (token, id del equipo, última comisión
   usada). Ninguno baja ni se reemplaza al sincronizar.
@@ -201,6 +202,9 @@ nombres de campo de `Band`, `Product` y `ProductVariant` vienen de la tienda
   un evento esqueleto. Una banda sin evento (de un equipo sin actualizar)
   tampoco baja.
 - Eliminar un evento, una banda o un producto borra lo suyo en cascada.
+- Lo común a los endpoints vive en `servidor/`: `http.mjs` (respuestas,
+  `ES_UUID`), `auth.mjs` (quién llama), `clave.mjs` (huellas y el
+  señuelo del login), `limite.mjs` (intentos de login).
 - El sello sale **siempre del token**, nunca del cuerpo. Un token de caja no
   vence; la sesión del operador vence a los 30 días.
 - Los tipos de operación viven en `js/tipos-de-operacion.js`, que no importa
@@ -220,9 +224,9 @@ nombres de campo de `Band`, `Product` y `ProductVariant` vienen de la tienda
   `tono-N` define `--tono`.
 - **Todo color y medida vive en `css/tokens.css`**; ningún otro archivo
   escribe un color literal.
-- **Tipografía en tres roles:** Special Gothic Expanded solo para la marca;
-  grotescas del sistema (`--font-ui`) para la interfaz; monoespaciada
-  (`--font-mono`) para todo monto. Ver `fonts/README.md`.
+- **Tipografía en dos roles:** grotescas del sistema (`--font-ui`) para la
+  interfaz y monoespaciada (`--font-mono`) para todo monto. La marca es una
+  imagen (`img/`), no una fuente.
 - **Iconos de tipo:** SVG a mano en `ui.iconoTipo`, en trazo con
   `currentColor`, dibujados en 24×24 para verse a 16 px.
 - **Tres maquetas de etiqueta + número:** `.linea-calculo` para mostrar un
@@ -236,12 +240,13 @@ nombres de campo de `Band`, `Product` y `ProductVariant` vienen de la tienda
 
 ```
 index.html, manifest.webmanifest, sw.js   la PWA (sw.js: cache-first salvo /api/* y /panel/)
+_headers, netlify.toml   cabeceras y build de Netlify
+img/, icons/             logos e iconos de la app; marca/ son los originales (no se publican)
 css/tokens.css · app.css · informe.css
 js/db.js                 IndexedDB: esquema, migraciones y transacciones
 js/ui.js                 el(), formatearCLP(), fechaLocal(), iconos
 js/bandas.js · productos.js · variantes.js · catalogo.js   el inventario de un evento
 js/packs.js              las promos: guardarlas, su frase y cómo se aplican al carrito
-js/efectivo.js           efectivo que entra o sale sin ser venta
 js/conteo-efectivo.js    el efectivo: el total a mano o por billete y moneda; solo se guarda el total
 js/turnos.js             eventos: crear, abrir caja, resumen, arqueo, cierre
 js/ventas.js             venta atómica y anulación
@@ -302,8 +307,8 @@ node servidor-local.mjs      # la app + la API en http://localhost:8080, contra 
   y en `servidor-local.mjs`). Lo único a mano: un archivo nuevo de la app
   va en el `PRECACHE` de `sw.js`. Los equipos buscan la versión nueva al
   volver a la app y cada 30 s, ven «Hay una versión nueva» y
-  actualizan a mano (no hay `skipWaiting`, para no cambiar de versión a
-  mitad de una tocata).
+  actualizan a mano (`skipWaiting` solo con «Actualizar», para no cambiar
+  de versión a mitad de una tocata).
 - **SQL antes que código.** Los archivos de `sql/` se corren a mano en el
   editor de Neon, en orden, **en las dos ramas** (producción y `dev`), antes
   de publicar el código que los usa. Son idempotentes. En producción, solo
@@ -324,6 +329,7 @@ node servidor-local.mjs      # la app + la API en http://localhost:8080, contra 
 
 ## Para después
 
-- **Movimientos de efectivo en pantalla.** Los datos y el arqueo ya los
-  cuentan; falta dónde registrarlos con la caja abierta y el desglose al
-  cerrar.
+- **Movimientos de efectivo en pantalla.** El almacén local, el tipo de
+  operación `CAJA_MOVIMIENTO`, el servidor y el arqueo ya los cuentan;
+  falta el módulo del cliente que los registra, la pantalla con la caja
+  abierta y el desglose al cerrar.

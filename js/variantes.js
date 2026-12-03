@@ -6,6 +6,7 @@
 
 import * as db from './db.js';
 import * as operaciones from './operaciones.js';
+import * as productos from './productos.js';
 
 const STORE = db.STORES.VARIANTES;
 
@@ -18,6 +19,12 @@ export const TALLAS = [
   { valor: 'XL',  etiqueta: 'XL' },
   { valor: 'XXL', etiqueta: 'XXL' },
 ];
+
+// El evento de una talla es el de la banda de su producto.
+async function eventoDe(productId) {
+  const producto = await db.obtener(db.STORES.PRODUCTOS, productId);
+  return producto ? productos.eventoDe(producto) : null;
+}
 
 const ORDEN = TALLAS.map((t) => (t.valor === '' ? null : t.valor));
 
@@ -92,10 +99,8 @@ export async function sincronizarTallas(productId, mapa) {
   const lote = [{ store: STORE, guardar }];
 
   if (guardar.length > 0) {
-    const producto = await db.obtener(db.STORES.PRODUCTOS, productId);
-    const banda = producto ? await db.obtener(db.STORES.BANDAS, producto.bandId) : null;
     lote.push(operaciones.paraLote([
-      operaciones.deVariantes({ productId, altas, deltas }, banda?.shiftId ?? null),
+      operaciones.deVariantes({ productId, altas, deltas }, await eventoDe(productId)),
     ]));
   }
 
@@ -113,13 +118,11 @@ export async function fijarStock(variantId, stock) {
   if (!actual) throw new Error('Esa talla ya no existe.');
   if (actual.stock === stock) return null;
 
-  const producto = await db.obtener(db.STORES.PRODUCTOS, actual.productId);
-  const banda = producto ? await db.obtener(db.STORES.BANDAS, producto.bandId) : null;
   await db.escribirLote([
     { store: STORE, guardar: [{ ...actual, stock }] },
     operaciones.paraLote([operaciones.deVariantes({
       productId: actual.productId, altas: [], deltas: [{ id: variantId, delta: stock - actual.stock }],
-    }, banda?.shiftId ?? null)]),
+    }, await eventoDe(actual.productId))]),
   ]);
   return actual.stock;
 }

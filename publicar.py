@@ -22,7 +22,7 @@ DESTINO = RAIZ / 'publicar'
 
 # panel/ se publica pero no está en el PRECACHE: no es la app.
 ARCHIVOS = ['index.html', 'manifest.webmanifest', 'sw.js', '_headers']
-CARPETAS = ['css', 'js', 'img', 'icons', 'fonts', 'panel']
+CARPETAS = ['css', 'js', 'img', 'icons', 'panel']
 
 # Dentro de las carpetas, lo que no corresponde publicar.
 EXCLUIR = {'README.md', '.gitkeep'}
@@ -48,18 +48,10 @@ def verificar_precache():
     return faltan
 
 
-def css_completo():
-    """Todo el CSS junto, para saber qué recursos se usan de verdad."""
-    return '\n'.join(f.read_text(encoding='utf-8') for f in (RAIZ / 'css').glob('*.css'))
-
-
 def copiar():
     if DESTINO.exists():
         shutil.rmtree(DESTINO)
     DESTINO.mkdir()
-
-    css = css_completo()
-    omitidas = []
 
     copiados = 0
     for nombre in ARCHIVOS:
@@ -76,18 +68,11 @@ def copiar():
             if not archivo.is_file() or archivo.name in EXCLUIR:
                 continue
 
-            # Las fuentes solo viajan si alguna regla @font-face las nombra.
-            # Una fuente que está en la carpeta pero que el CSS todavía no usa
-            # es peso muerto en el paquete (y una .ttf pesa ~100 KB).
-            if carpeta == 'fonts' and archivo.name not in css:
-                omitidas.append(f'{carpeta}/{archivo.name}')
-                continue
-
             (DESTINO / carpeta).mkdir(exist_ok=True)
             shutil.copy2(archivo, DESTINO / carpeta / archivo.name)
             copiados += 1
 
-    return copiados, omitidas
+    return copiados
 
 
 def versionar():
@@ -118,17 +103,11 @@ def main():
         print('o agrega los archivos que faltan.')
         return 1
 
-    copiados, omitidas = copiar()
+    copiados = copiar()
     version = versionar()
 
     print(f'Listo: {copiados} archivos en publicar/  ({peso(DESTINO) / 1024:.0f} KB)')
     print(f'Version del cache: {version}')
-
-    if omitidas:
-        print('\nOmitidas por no estar usadas en el CSS:')
-        for ruta in omitidas:
-            print(f'  - {ruta}')
-
     return 0
 
 

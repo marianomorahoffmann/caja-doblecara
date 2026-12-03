@@ -1,7 +1,6 @@
 /* GET /api/operador-sellos — la portada del panel: todos los sellos con
    sus equipos, sus operaciones y su último evento. Solo el operador. */
 
-
 import { conectar } from '../../servidor/base.mjs';
 import { autenticarOperador } from '../../servidor/auth.mjs';
 import { json, error, exigirGet, fallaInterna } from '../../servidor/http.mjs';
