@@ -12,6 +12,8 @@ const STORE = db.STORES.VARIANTES;
 
 export const TALLAS = [
   { valor: '',    etiqueta: 'Única (sin talla)' },
+  { valor: '10',  etiqueta: '10' },
+  { valor: 'XXS', etiqueta: 'XXS' },
   { valor: 'XS',  etiqueta: 'XS' },
   { valor: 'S',   etiqueta: 'S' },
   { valor: 'M',   etiqueta: 'M' },
