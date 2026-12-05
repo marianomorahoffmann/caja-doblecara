@@ -139,6 +139,8 @@ async function bajar(token) {
 async function rechazo(respuesta, lote) {
   estado.alDia = false;
   const cuerpo = await respuesta.json().catch(() => null);
+  // Los mensajes del servidor ya traen su punto final.
+  const motivo = String(cuerpo?.error ?? `error ${respuesta.status}`).replace(/\.$/, '');
 
   if (respuesta.status === 401) {
     estado.sesionInvalida = true;
@@ -146,11 +148,11 @@ async function rechazo(respuesta, lote) {
   } else if (respuesta.status === 400 || respuesta.status === 413) {
     const op = Number.isInteger(cuerpo?.indice) ? lote[cuerpo.indice] : null;
     estado.error = `El servidor rechazó ${op ? `una operación ${op.tipo}` : 'lo que mandó este equipo'}: `
-      + `${cuerpo?.error ?? respuesta.status}. Lo guardado acá no se pierde, pero no sube hasta corregirlo.`;
+      + `${motivo}. Lo guardado acá no se pierde, pero no sube hasta corregirlo.`;
   } else if (respuesta.status === 503) {
     estado.error = cuerpo?.error ?? 'El servidor no está listo. Se reintenta solo.';
   } else if (respuesta.status === 500) {
-    estado.error = `El servidor falló: ${cuerpo?.error ?? 'error 500'}. Se reintenta solo.`;
+    estado.error = `El servidor falló: ${motivo}. Se reintenta solo.`;
   }
 }
 
